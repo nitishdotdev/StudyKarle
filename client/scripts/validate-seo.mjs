@@ -42,7 +42,18 @@ for (const page of pages) {
     "canonical",
     page.file
   );
-  const h1 = matchOne(html, /<h1\b/gi, "H1", page.file);
+  matchOne(html, /<h1\b/gi, "H1", page.file);
+  const h1 = matchOne(html, /<h1\b[^>]*>[\s\S]*?<\/h1>/gi, "complete H1", page.file);
+  const heading = h1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (!heading) throw new Error(`${page.file}: H1 must not be empty`);
+  if (page.path === "/") {
+    matchOne(landingSource, /<h1\b/gi, "React homepage H1", "LandingPage.jsx");
+    const visibleH1 = matchOne(landingSource, /<h1\b[^>]*>[\s\S]*?<\/h1>/gi, "complete React homepage H1", "LandingPage.jsx");
+    const visibleHeading = visibleH1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (heading !== "Engineering Notes, PYQs and Study Materials" || heading !== visibleHeading) {
+      throw new Error("Homepage H1 must be descriptive and match the React heading");
+    }
+  }
   const schema = matchOne(
     html,
     /<script id="studykarle-schema" type="application\/ld\+json">[\s\S]*?<\/script>/gi,

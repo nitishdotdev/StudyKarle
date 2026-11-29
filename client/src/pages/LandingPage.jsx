@@ -156,10 +156,10 @@ export default function LandingPage() {
 
                 <div className="space-y-5">
                   <h1 className="font-headline-xl text-headline-xl leading-tight text-text-primary">
-                    Your academic resources,
+                    Engineering Notes, PYQs and
                     <br />
                     <span className="text-primary">
-                      organized like a real product.
+                      Study Materials
                     </span>
                   </h1>
                   <p className="mx-auto max-w-2xl text-body-lg leading-relaxed text-text-secondary lg:mx-0">

@@ -11,7 +11,7 @@ const pages = {
     title: "StudyKarle | Engineering Notes, PYQs and Study Materials",
     description:
       "StudyKarle organizes engineering notes, previous-year papers, assignments, lab files and semester-wise study materials. Year 1 and Year 2 access currently costs ₹9 after account creation and approval.",
-    heading: "Engineering notes and study materials, organized for students.",
+    heading: "Engineering Notes, PYQs and Study Materials",
     intro:
       "StudyKarle brings notes, previous-year papers, assignments, lab files and semester-wise resources into one structured academic platform.",
   },

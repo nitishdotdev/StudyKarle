@@ -17,6 +17,8 @@ import {
   fetchAdminPayments,
   approveAdminPayment,
   rejectAdminPayment,
+  markAdminCredentialsSent,
+  reissueAdminCredentials,
 } from "../../api/paymentApi";
 import useAuthenticatedImage from "../../hooks/useAuthenticatedImage";
 
@@ -71,14 +73,19 @@ function PaymentRequests() {
   const [selected, setSelected] = useState(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState("");
 
   function handleApprove() {
     if (!selected) return;
     setBusy(true);
     approveAdminPayment(selected.id)
-      .then(function () {
+      .then(function (result) {
         toast.success("Payment approved");
-        setSelected(null);
+        if (result.temporaryPassword) {
+          setTemporaryPassword(result.temporaryPassword);
+        } else {
+          setSelected(null);
+        }
         load();
       })
       .catch(function (err) {
@@ -105,6 +112,28 @@ function PaymentRequests() {
       .finally(function () {
         setBusy(false);
       });
+  }
+
+  function handleCredentialsSent() {
+    if (!selected) return;
+    setBusy(true);
+    markAdminCredentialsSent(selected.id).then(function () {
+      toast.success("Credential delivery recorded"); setSelected(null); load();
+    }).catch(function (err) { toast.error(err.message); }).finally(function () { setBusy(false); });
+  }
+
+  async function handleReissue() {
+    setBusy(true);
+    try {
+      const result = await reissueAdminCredentials(selected.id);
+      setTemporaryPassword(result.temporaryPassword);
+      setSelected({ ...selected, credentialsSentAt: null });
+      load();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const payments = data && data.payments ? data.payments : [];
@@ -206,11 +235,14 @@ function PaymentRequests() {
       <Modal
         open={!!selected}
         onClose={function () {
-          if (!busy) setSelected(null);
+          if (!busy) {
+            setTemporaryPassword("");
+            setSelected(null);
+          }
         }}
         title={selected ? "Review " + selected.paymentReference : "Review payment"}
         footer={
-          selected && selected.status === "pending" ? (
+          temporaryPassword ? null : selected && selected.status === "pending" ? (
             <div className="flex flex-wrap gap-3 justify-end">
               <Button variant="danger" onClick={handleReject} loading={busy}>
                 Reject
@@ -218,6 +250,11 @@ function PaymentRequests() {
               <Button onClick={handleApprove} loading={busy}>
                 Approve
               </Button>
+            </div>
+          ) : selected?.status === "approved" ? (
+            <div className="flex flex-wrap gap-3 justify-end">
+              {selected.canReissueCredentials && <Button variant="secondary" onClick={handleReissue} loading={busy}>Reissue temporary password</Button>}
+              {selected.canReissueCredentials && !selected.credentialsSentAt && <Button onClick={handleCredentialsSent} loading={busy}>Mark credentials sent</Button>}
             </div>
           ) : null
         }
@@ -253,7 +290,12 @@ function PaymentRequests() {
               </div>
             </dl>
             {selected.hasScreenshot ? (
-              <AdminPaymentScreenshot paymentId={selected.id} />
+              <>
+                <p className="text-body-sm text-text-muted">
+                  The screenshot and UTR are supporting evidence submitted by the student. Neither is a verified bank transaction; confirm the payment before approving.
+                </p>
+                <AdminPaymentScreenshot paymentId={selected.id} />
+              </>
             ) : (
               <p className="text-body-sm text-text-muted">No screenshot uploaded yet.</p>
             )}
@@ -271,6 +313,13 @@ function PaymentRequests() {
                   className="w-full px-4 py-2.5 border border-border-subtle rounded-lg"
                 />
               </label>
+            ) : null}
+            {temporaryPassword ? (
+              <div className="rounded-lg border border-status-warning bg-surface-low p-4" role="status">
+                <p className="font-semibold">Temporary password — copy it now</p>
+                <code className="mt-2 block select-all break-all">{temporaryPassword}</code>
+                <button type="button" className="mt-3 text-primary underline" onClick={function () { setTemporaryPassword(""); setSelected(null); }}>I have recorded it</button>
+              </div>
             ) : null}
           </div>
         ) : null}

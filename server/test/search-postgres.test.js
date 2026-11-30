@@ -44,7 +44,8 @@ test("Year 4 PDF results survive two batches of nonmatching candidates", async (
       const { items, meta } = await searchLibrary(student, query, {year: "4", type: "pdf", page: 2, limit: 2});
       assert.equal(meta.total, 4);
       assert.equal(items.length, 2);
-      assert.ok(items.every((item) => item.academicYear === 4 && item.canPreview && !item.protected));
+      // Year 4 is paywalled: an unpaid student sees access metadata, not a preview.
+      assert.ok(items.every((item) => item.academicYear === 4 && item.protected && !item.canPreview));
       assert.ok(items.every((item) => item.ancestors.length === 1 && item.ancestors[0].name === "Fourth Year"));
       assert.equal(queries.filter((sql) => /"semester_access"/.test(sql)).length, 1);
       assert.equal(queries.filter((sql) => /"payment_requests"/.test(sql)).length, 1);

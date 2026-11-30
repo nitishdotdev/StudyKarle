@@ -7,6 +7,7 @@
 ## Public pages
 
 - [Home](https://www.studykarle.me/)
+- [Browse academic resources](https://www.studykarle.me/explore)
 - [Features](https://www.studykarle.me/features)
 - [How StudyKarle works](https://www.studykarle.me/how-it-works)
 - [About StudyKarle](https://www.studykarle.me/about)
@@ -14,5 +15,6 @@
 - [Privacy policy](https://www.studykarle.me/privacy)
 - [Terms of service](https://www.studykarle.me/terms)
 
-The authenticated library and individual files are not listed here because
-access is controlled by the StudyKarle application.
+The [academic resource sitemap](https://www.studykarle.me/sitemap.xml) lists Semester 3 and Semester 4 folders and resource pages.
+Academic folder and resource-information pages describe available material.
+Protected file contents remain accessible only through approved StudyKarle access.

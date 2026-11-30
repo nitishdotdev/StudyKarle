@@ -6,7 +6,7 @@ const ApiError = require("../utils/ApiError");
 
 function paymentError(decision) {
   const messages = {
-    PAYMENT_REQUIRED: "Semester access is required to view this material.",
+    PAYMENT_REQUIRED: "Approved StudyKarle access is required to view this material.",
     PAYMENT_PENDING: "Your payment is being verified. Access will unlock after approval.",
     PAYMENT_REJECTED: "Your payment was not approved. You can resubmit proof from the access page.",
     PAYMENT_REVOKED: "An administrator removed your semester access.",
@@ -48,21 +48,25 @@ async function classifyDriveNode(node) {
   return yearScope.isProtectedNode(withPath);
 }
 
+// Resolves the caller's entitlement. A missing user (or one without an id) is
+// rejected here as unauthenticated instead of reaching the entitlement lookup,
+// which would otherwise throw a TypeError and surface as a 500.
+async function resolveEntitlement(user) {
+  if (!user) throw ApiError.unauthorized("Authentication is required");
+  if (user.role === "admin") return { hasAccess: true, status: "approved" };
+  if (!user.id) throw ApiError.unauthorized("Authentication is required");
+  return accessEntitlementService.getEntitlementState(user.id);
+}
+
 async function authorizeDriveNode(user, node) {
   const withPath = await withAncestors(node);
-  const entitlement =
-    user && user.role === "admin"
-      ? { hasAccess: true, status: "approved" }
-      : await accessEntitlementService.getEntitlementState(user.id);
+  const entitlement = await resolveEntitlement(user);
   return materialAccess.authorizeMaterial(user, withPath, entitlement);
 }
 
 async function authorizeNote(user, note) {
   const node = noteAsNode(note);
-  const entitlement =
-    user && user.role === "admin"
-      ? { hasAccess: true, status: "approved" }
-      : await accessEntitlementService.getEntitlementState(user.id);
+  const entitlement = await resolveEntitlement(user);
   return materialAccess.authorizeMaterial(user, node, entitlement);
 }
 
@@ -113,7 +117,7 @@ async function assertNoteDownload(user, note) {
 }
 
 function denyProtectedShare() {
-  throw ApiError.forbidden("Protected Year 1 and Year 2 materials cannot be shared publicly.");
+  throw ApiError.forbidden("Protected StudyKarle materials cannot be shared publicly.");
 }
 
 module.exports = {

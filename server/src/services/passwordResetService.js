@@ -110,7 +110,11 @@ module.exports = {
     }
 
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    await userModel.updatePassword(user.id, newHash);
+    if (user.must_change_password) {
+      await userModel.completeTemporaryPasswordChange(user.id, newHash);
+    } else {
+      await userModel.updatePassword(user.id, newHash);
+    }
     await passwordResetAuthorizationModel.consume(record.id);
     await passwordResetAuthorizationModel.consumeAllForUser(user.id);
     await otpService.invalidatePasswordResetOtps(user.email);

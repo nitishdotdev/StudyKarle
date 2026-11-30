@@ -57,12 +57,35 @@ jobs:
           DB_USER: studykarle
         run: |
           npm run migrate
-          node --test test/course-publication-postgres.test.js test/search-postgres.test.js
+          node --test test/search-postgres.test.js
           node --test test/semester-access-postgres.test.js
+          node --test test/payment-provisioning-postgres.test.js
+          node --test test/community-retention-postgres.test.js
+          node --test test/community-orphan-postgres.test.js
+          node --test test/protected-resource-postgres.test.js
+          node --test test/resource-seo-postgres.test.js
+          node --test test/checkout-refresh-postgres.test.js
+          node --test test/password-change-revocation-postgres.test.js
+
+      - name: Rehearse database upgrade and recovery
+        working-directory: server
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.postgres.ports[5432] }}
+          DB_USER: studykarle
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER" createdb -U studykarle studykarle_course_test_upgrade
+          DB_NAME=studykarle_course_test_upgrade node test/upgrade-migration-postgres.cjs seed
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U studykarle --format=custom studykarle_course_test_upgrade > "$RUNNER_TEMP/studykarle-upgrade.dump"
+          DB_NAME=studykarle_course_test_upgrade node test/upgrade-migration-postgres.cjs upgrade
+          docker exec "$POSTGRES_CONTAINER" createdb -U studykarle studykarle_course_test_recovery
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U studykarle --exit-on-error --dbname=studykarle_course_test_recovery < "$RUNNER_TEMP/studykarle-upgrade.dump"
+          DB_NAME=studykarle_course_test_recovery node test/upgrade-migration-postgres.cjs upgrade
 
   frontend-build:
     name: Frontend production build (Node 20)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Check out repository
@@ -79,3 +102,19 @@ jobs:
       - name: Build frontend
         working-directory: client
         run: npm run build
+
+      - name: Install browser for isolated frontend verification
+        run: |
+          npm install --prefix "$RUNNER_TEMP/studykarle-browser" --no-save --package-lock=false playwright@1.57.0
+          "$RUNNER_TEMP/studykarle-browser/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Test public and student browser flows with synthetic API responses
+        working-directory: client
+        env:
+          NODE_PATH: ${{ runner.temp }}/studykarle-browser/node_modules
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/explore -o /dev/null
+          node --test scripts/test-discovery-browser.cjs

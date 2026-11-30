@@ -2,7 +2,8 @@ const express = require("express");
 const multer = require("multer");
 const adminController = require("../controllers/adminController");
 const paymentController = require("../controllers/paymentController");
-const publicCourseController = require("../controllers/publicCourseController");
+const communityController = require("../controllers/communityController");
+const feedbackController = require("../controllers/feedbackController");
 const authenticate = require("../middleware/authenticate");
 const authorize = require("../middleware/authorize");
 const validate = require("../middleware/validate");
@@ -17,7 +18,7 @@ const {
   updateSubjectValidator,
 } = require("../validators/subjectValidators");
 const constants = require("../config/constants");
-const { authenticatedActionLimiter } = require("../middleware/rateLimiter");
+const { authenticatedActionLimiter, sensitiveActionLimiter, credentialDeliveryLimiter } = require("../middleware/rateLimiter");
 
 const router = express.Router();
 
@@ -29,10 +30,6 @@ const upload = multer({
 router.use(authenticate, authorize("admin"), authenticatedActionLimiter);
 
 router.get("/stats", adminController.stats);
-router.get("/course-analytics", publicCourseController.adminAnalytics);
-router.get("/course-publications", publicCourseController.listManageableCourses);
-router.get("/course-publications/:folderId", publicCourseController.getPublication);
-router.put("/course-publications/:folderId", publicCourseController.savePublication);
 router.get("/activity", adminController.activity);
 router.get("/pdf-activity", adminController.pdfActivity);
 router.delete("/pdf-activity", adminController.clearPdfActivity);
@@ -111,5 +108,13 @@ router.get("/payments/:id", paymentController.adminGet);
 router.get("/payments/:id/screenshot", paymentController.adminScreenshot);
 router.post("/payments/:id/approve", paymentController.adminApprove);
 router.post("/payments/:id/reject", paymentController.adminReject);
+router.post("/payments/:id/reissue-credentials", sensitiveActionLimiter, credentialDeliveryLimiter, paymentController.adminReissueCredentials);
+router.post("/payments/:id/credentials-sent", credentialDeliveryLimiter, paymentController.adminMarkCredentialsSent);
+router.get("/community-submissions", communityController.list);
+router.patch("/community-submissions/:id", communityController.update);
+router.get("/community-submissions/:id/download", communityController.download);
+router.get("/feedback", feedbackController.list);
+router.patch("/feedback/:id", feedbackController.update);
+router.delete("/feedback/:id", feedbackController.remove);
 
 module.exports = router;

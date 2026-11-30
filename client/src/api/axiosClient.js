@@ -224,11 +224,13 @@ axiosClient.interceptors.response.use(
       null;
     const headers = (error.response && error.response.headers) || {};
     const retryAfter = headers["retry-after"] || headers["Retry-After"] || null;
+    const code = (error.response && error.response.data && error.response.data.code) || null;
     return Promise.reject({
       status: status,
       message: message,
       details: details,
       retryAfter: retryAfter,
+      code: code,
     });
   }
 );

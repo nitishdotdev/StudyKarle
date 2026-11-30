@@ -7,7 +7,7 @@ const landingSource = await readFile(
 );
 const pages = [
   { path: "/", file: "index.html" },
-  { path: "/courses", file: "courses/index.html" },
+  { path: "/explore", file: "explore/index.html" },
   { path: "/features", file: "features/index.html" },
   { path: "/how-it-works", file: "how-it-works/index.html" },
   { path: "/about", file: "about/index.html" },
@@ -121,3 +121,10 @@ for (const value of ["10K+", "8+", "1K+"]) {
 }
 
 console.log(`Validated ${pages.length} public SEO pages`);
+
+const resourceEntry = await readFile(new URL("resource-app.js", root), "utf8");
+const imports = [...resourceEntry.matchAll(/"(\/assets\/[^"]+\.(?:css|js))"/g)];
+if (!imports.some((match) => match[1].endsWith(".css")) || !imports.some((match) => match[1].endsWith(".js"))) {
+  throw new Error("Resource app bootstrap must load the built JavaScript and stylesheet");
+}
+for (const [, asset] of imports) await readFile(new URL("." + asset, root));

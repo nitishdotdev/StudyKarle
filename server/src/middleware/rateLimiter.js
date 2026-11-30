@@ -136,6 +136,18 @@ function sessionKey(req) {
   return clientIp(req);
 }
 
+// Admin-scoped cap on credential reissue and handover writes. Keyed by the
+// administrator's account, so one admin cannot flood credential generation
+// regardless of network, and a shared IP cannot starve other admins.
+const credentialDeliveryLimiter = buildLimiter({
+  windowMs: int("CREDENTIAL_DELIVERY_WINDOW_MS", 60 * 60 * 1000),
+  max: int("CREDENTIAL_DELIVERY_RATE_LIMIT_MAX", 30),
+  keyGenerator: function (req) {
+    return "cred:" + (req.user && req.user.id ? String(req.user.id) : clientIp(req));
+  },
+  message: "Too many credential actions. Please wait before issuing more temporary credentials.",
+});
+
 const sessionCheckLimiter = buildLimiter({
   windowMs: int("SESSION_RATE_LIMIT_WINDOW_MS", 60 * 1000),
   max: int("SESSION_RATE_LIMIT_MAX", 120),
@@ -153,6 +165,35 @@ const publicApiLimiter = rateLimit({
     success: false,
     message: "Too many requests. Please slow down.",
   },
+});
+
+// Guest checkout is anonymous, so limits are IP-scoped here. Per-email and
+// per-day limits are enforced in the payment service, where the email is known.
+const guestCheckoutLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: int("GUEST_CHECKOUT_RATE_LIMIT_MAX", 30),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  message: { success: false, message: "Too many checkout requests. Please try again later." },
+});
+
+const guestSubmitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: int("GUEST_SUBMIT_RATE_LIMIT_MAX", 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  message: { success: false, message: "Too many payment submissions. Please try again later." },
+});
+
+const communityUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: int("COMMUNITY_UPLOAD_RATE_LIMIT_MAX", 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  message: { success: false, message: "Too many uploads. Please try again later." },
 });
 
 const authenticatedActionLimiter = rateLimit({
@@ -178,5 +219,9 @@ module.exports = {
   sessionCheckLimiter: sessionCheckLimiter,
   sensitiveActionLimiter: sensitiveActionLimiter,
   publicApiLimiter: publicApiLimiter,
+  communityUploadLimiter: communityUploadLimiter,
+  guestCheckoutLimiter: guestCheckoutLimiter,
+  guestSubmitLimiter: guestSubmitLimiter,
+  credentialDeliveryLimiter: credentialDeliveryLimiter,
   authenticatedActionLimiter: authenticatedActionLimiter,
 };

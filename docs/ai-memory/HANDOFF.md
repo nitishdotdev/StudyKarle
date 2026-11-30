@@ -168,3 +168,11 @@ offline PDF/library/search/download (no service worker).
 ---
 
 *Verify `git log -1` and `git status` before acting.*
+
+## PR #47 continuation (2026-11-30)
+
+- Resumed the remote feature branch from `f0ed4fc`. See the root implementation ledger for the exact scope and CI evidence.
+- Committed stale-session handling for community submissions, scheduled quarantine retention, resource HTML and the Semester 3/4 sitemap, plus isolated CI coverage for PostgreSQL recovery and browser flows. Updated guest checkout to show UPI payment details before collecting contact information and proof.
+- Hosted end-to-end tests still need a staging backend, database and Drive folder. The current `client/vercel.json` no longer proxies Preview API calls to production; non-production `/api` traffic goes to `studykarle-staging-backend.onrender.com`, which does not exist yet (KNOWN_ISSUES I-009). Hosted Preview API calls fail until staging is provisioned.
+- Current head `d6146d1`: CI run 46411681077 and PR #47 run 46411670960 succeeded. Local `cd server && npm test` gave 411 pass, 0 fail. The release verdict is NO-GO; PR #47 stays a draft. Release order, rollback and gates are in `docs/pr47-release-runbook.md`.
+- Session note: the ai-memory MCP tools (`memory_handoff_list`, `memory_briefing`, `memory_query`, `memory_handoff_begin`) were not available in this session. This file and KNOWN_ISSUES.md were read and updated directly (Layer A).

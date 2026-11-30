@@ -2,12 +2,8 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { formatBytes } from "../../utils/formatBytes";
 import { formatDate } from "../../utils/formatDate";
-import { paymentAccessPath } from "../../utils/paymentRedirect";
 
 function resultHref(item) {
-  if (item.protected && !item.canPreview) {
-    return paymentAccessPath(item.accessCode);
-  }
   if (item.href) return item.href;
   if (item.source === "drive") {
     return item.kind === "folder"
@@ -24,7 +20,6 @@ function resultKey(item) {
 
 export default function SearchResultItem({ item }) {
   const isFolder = item.kind === "folder";
-  const locked = item.protected && !item.canPreview;
   const pathLabel = item.path || item.subjectName || "";
   const size = item.sizeBytes != null ? item.sizeBytes : item.size_bytes;
   const when = item.modifiedTime || item.created_at;
@@ -52,9 +47,9 @@ export default function SearchResultItem({ item }) {
         <Link
           to={resultHref(item)}
           className="inline-flex min-h-[44px] items-center font-semibold text-primary hover:underline"
-          aria-label={(locked ? "Unlock " : isFolder ? "Open folder " : "Preview ") + item.title}
+          aria-label={(isFolder ? "Open folder " : "Preview ") + item.title}
         >
-          {locked ? "Unlock" : isFolder ? "Open folder" : "Preview"}
+          {isFolder ? "Open folder" : "Preview"}
         </Link>
       </div>
     </article>

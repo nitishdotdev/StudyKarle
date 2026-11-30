@@ -24,7 +24,7 @@ test("matches Year 1 folder name variations", function () {
   ];
   names.forEach(function (name) {
     assert.equal(
-      yearScope.isYearOneOrTwoFolderName(name),
+      yearScope.isAcademicYearFolderName(name),
       true,
       "expected protected: " + name
     );
@@ -50,7 +50,7 @@ test("matches Year 2 folder name variations", function () {
   ];
   names.forEach(function (name) {
     assert.equal(
-      yearScope.isYearOneOrTwoFolderName(name),
+      yearScope.isAcademicYearFolderName(name),
       true,
       "expected protected: " + name
     );
@@ -58,21 +58,23 @@ test("matches Year 2 folder name variations", function () {
   });
 });
 
-test("does not match Year 3, Year 4, or unrelated folders", function () {
+test("matches Year 3 and Year 4, but not unrelated folders", function () {
+  ["Year 3", "3rd Year", "Third Year", "Y3"].forEach(function (name) {
+    assert.equal(yearScope.isAcademicYearFolderName(name), true, name);
+    assert.equal(yearScope.classifyYearFolder(name), 3, name);
+  });
+  ["Year 4", "4th Year"].forEach(function (name) {
+    assert.equal(yearScope.isAcademicYearFolderName(name), true, name);
+    assert.equal(yearScope.classifyYearFolder(name), 4, name);
+  });
   const names = [
-    "Year 3",
-    "Year 4",
     "Year 10",
     "Year 11",
     "Year 12",
     "Year 21",
-    "3rd Year",
-    "Third Year",
-    "4th Year",
     "Physics",
     "Library",
     "Misc",
-    "Y3",
     "Year",
     "1",
     "2",
@@ -81,7 +83,7 @@ test("does not match Year 3, Year 4, or unrelated folders", function () {
   ];
   names.forEach(function (name) {
     assert.equal(
-      yearScope.isYearOneOrTwoFolderName(name),
+      yearScope.isAcademicYearFolderName(name),
       false,
       "expected unprotected: " + name
     );
@@ -157,7 +159,7 @@ test("protects nested folders inside Year 2", function () {
   );
 });
 
-test("does not protect Year 3 descendants", function () {
+test("protects Year 3 descendants", function () {
   assert.equal(
     yearScope.isProtectedNode({
       name: "networks.pdf",
@@ -165,7 +167,7 @@ test("does not protect Year 3 descendants", function () {
       path: "Year 3/COA/networks.pdf",
       ancestors: [{ name: "Library" }, { name: "Year 3" }, { name: "COA" }],
     }),
-    false
+    true
   );
 });
 

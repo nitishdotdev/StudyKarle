@@ -29,10 +29,9 @@ const PdfPreview = lazy(function () {
   return import("../components/notes/PdfPreview");
 });
 
-export default function DriveFilePage({ courseNodeId, courseSlug, courseItemKey }) {
+export default function DriveFilePage() {
   const route = useParams();
-  const nodeId = courseNodeId || route.nodeId;
-  const paymentCourse = courseSlug ? { courseSlug, courseItemKey } : undefined;
+  const nodeId = route.nodeId;
   const navigate = useNavigate();
   const toast = useToast();
   const { isAdmin, user } = useAuth();
@@ -91,7 +90,7 @@ export default function DriveFilePage({ courseNodeId, courseSlug, courseItemKey 
 
   if (error && !data) {
     if (errorStatus === 402) {
-      return <Navigate to={paymentAccessPathFromError({ status: errorStatus, details: errorDetails }, paymentCourse)} replace />;
+      return <Navigate to={paymentAccessPathFromError({ status: errorStatus, details: errorDetails })} replace />;
     }
     if (errorStatus === 404) {
       return (
@@ -124,7 +123,7 @@ export default function DriveFilePage({ courseNodeId, courseSlug, courseItemKey 
   if (isProtected && !canPreview) {
     return (
       <Navigate
-        to={paymentAccessPath(node.accessCode || access.code, paymentCourse)}
+        to={paymentAccessPath(node.accessCode || access.code)}
         replace
       />
     );
@@ -154,7 +153,7 @@ export default function DriveFilePage({ courseNodeId, courseSlug, courseItemKey 
       })
       .catch(function (err) {
         if (err.status === 402) {
-          navigate(paymentAccessPathFromError(err, paymentCourse), { replace: true });
+          navigate(paymentAccessPathFromError(err), { replace: true });
           return;
         }
         toast.error(err.message);
@@ -246,7 +245,7 @@ export default function DriveFilePage({ courseNodeId, courseSlug, courseItemKey 
               previewUrl={getDrivePreviewUrl(nodeId)}
               fallbackUrl={"/drive/files/" + nodeId + "/preview"}
               onAccessDenied={function (err) {
-                navigate(paymentAccessPathFromError(err, paymentCourse), { replace: true });
+                navigate(paymentAccessPathFromError(err), { replace: true });
               }}
             />
           </Suspense>

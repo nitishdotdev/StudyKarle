@@ -44,6 +44,14 @@ function validateProductionSecret(name, rawValue) {
   return value;
 }
 
+// Integer from the environment, clamped to [min, max]. Invalid or missing
+// values fall back to the default instead of disabling a safeguard.
+function boundedInt(raw, fallback, min, max) {
+  const n = Number(raw);
+  if (raw === undefined || raw === "" || !Number.isInteger(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
 function deriveDevSecret(baseSecret, domain) {
   return crypto
     .createHmac("sha256", baseSecret)
@@ -56,7 +64,20 @@ function resolveSecrets(production) {
     const jwtSecret = validateProductionSecret("JWT_SECRET", process.env.JWT_SECRET);
     const csrfSecret = validateProductionSecret("CSRF_SECRET", process.env.CSRF_SECRET);
     const otpSecret = validateProductionSecret("OTP_SECRET", process.env.OTP_SECRET);
+    const checkoutSigningSecret = validateProductionSecret(
+      "CHECKOUT_SIGNING_SECRET",
+      process.env.CHECKOUT_SIGNING_SECRET
+    );
 
+    if (checkoutSigningSecret.trim() === jwtSecret.trim()) {
+      throw new Error("CHECKOUT_SIGNING_SECRET must be distinct from JWT_SECRET in production");
+    }
+    if (checkoutSigningSecret.trim() === csrfSecret.trim()) {
+      throw new Error("CHECKOUT_SIGNING_SECRET must be distinct from CSRF_SECRET in production");
+    }
+    if (checkoutSigningSecret.trim() === otpSecret.trim()) {
+      throw new Error("CHECKOUT_SIGNING_SECRET must be distinct from OTP_SECRET in production");
+    }
     if (jwtSecret.trim() === csrfSecret.trim()) {
       throw new Error("CSRF_SECRET must be distinct from JWT_SECRET in production");
     }
@@ -67,7 +88,7 @@ function resolveSecrets(production) {
       throw new Error("OTP_SECRET must be distinct from CSRF_SECRET in production");
     }
 
-    return { jwtSecret, csrfSecret, otpSecret };
+    return { jwtSecret, csrfSecret, otpSecret, checkoutSigningSecret };
   }
 
   const rawJwt = typeof process.env.JWT_SECRET === "string" ? process.env.JWT_SECRET : "";
@@ -77,8 +98,10 @@ function resolveSecrets(production) {
   const jwtSecret = rawJwt.trim() ? rawJwt : "dev_jwt_secret_change_me";
   const csrfSecret = rawCsrf.trim() ? rawCsrf : deriveDevSecret(jwtSecret, "csrf");
   const otpSecret = rawOtp.trim() ? rawOtp : deriveDevSecret(jwtSecret, "otp");
+  const rawCheckout = typeof process.env.CHECKOUT_SIGNING_SECRET === "string" ? process.env.CHECKOUT_SIGNING_SECRET : "";
+  const checkoutSigningSecret = rawCheckout.trim() ? rawCheckout : deriveDevSecret(jwtSecret, "checkout");
 
-  return { jwtSecret, csrfSecret, otpSecret };
+  return { jwtSecret, csrfSecret, otpSecret, checkoutSigningSecret };
 }
 
 function corsOrigins() {
@@ -168,6 +191,7 @@ module.exports = {
   jwtSecret: secrets.jwtSecret,
   csrfSecret: secrets.csrfSecret,
   otpSecret: secrets.otpSecret,
+  checkoutSigningSecret: secrets.checkoutSigningSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "7d",
   cookieName: process.env.COOKIE_NAME || "studykarle_token",
 
@@ -178,6 +202,7 @@ module.exports = {
     redirectUri:
       process.env.GOOGLE_REDIRECT_URI || "http://localhost:5000/oauth2callback",
     driveFolderId: process.env.GOOGLE_DRIVE_FOLDER_ID || "",
+    communityReviewFolderId: process.env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID || "",
     oauthClientId: googleOauthClientId,
     oauthClientSecret: googleOauthClientSecret,
     authRedirectUri: googleAuthRedirect,
@@ -189,6 +214,27 @@ module.exports = {
   driveSync: {
     intervalMs: Number(process.env.DRIVE_SYNC_INTERVAL_MS) || 0,
     onStart: process.env.DRIVE_SYNC_ON_START !== "false",
+  },
+  community: {
+    maxBytes: Number(process.env.COMMUNITY_UPLOAD_MAX_BYTES) || 20 * 1024 * 1024,
+    retentionDays: Number(process.env.COMMUNITY_REVIEW_RETENTION_DAYS) || 90,
+  },
+  temporaryPasswordExpiryDays: Number(process.env.TEMPORARY_PASSWORD_EXPIRY_DAYS) || 7,
+  seo: {
+    // Set SEO_INDEXABLE=false on staging so it cannot be indexed.
+    indexable: process.env.SEO_INDEXABLE !== "false",
+  },
+  guestPayment: {
+    dailySubmissionsPerEmail: Number(process.env.GUEST_PAYMENT_DAILY_SUBMISSIONS_PER_EMAIL) || 5,
+    maxPendingPerEmail: Number(process.env.GUEST_PAYMENT_MAX_PENDING_PER_EMAIL) || 2,
+    // Checkout token lifetime. Expired tokens can be refreshed for the same
+    // payment reference; the reference itself is never replaced.
+    tokenTtlMinutes: boundedInt(process.env.GUEST_CHECKOUT_TOKEN_TTL_MINUTES, 30, 5, 240),
+  },
+  credentialDelivery: {
+    // Admin-scoped cap on credential reissue and handover writes per window.
+    rateLimitMax: boundedInt(process.env.CREDENTIAL_DELIVERY_RATE_LIMIT_MAX, 30, 1, 1000),
+    windowMs: boundedInt(process.env.CREDENTIAL_DELIVERY_RATE_LIMIT_WINDOW_MS, 60 * 60 * 1000, 60 * 1000, 24 * 60 * 60 * 1000),
   },
 
   // FIXED: Proper default value with angle brackets

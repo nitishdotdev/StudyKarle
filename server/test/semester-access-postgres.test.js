@@ -20,10 +20,10 @@ test("admin revocation and restoration preserve payment data and affect protecte
       { email, name: "Fixture Student", role: "student" },
       { email: "admin-" + email, name: "Fixture Admin", role: "admin" },
     ]).returning("*");
-    const payment = await payments.create({
+    const [payment] = await db("payment_requests").insert({
       user_id: student.id, amount_rupees: 9, payment_reference: "SK-" + prefix.slice(0,8),
       status: "approved", source_course_slug: "fixture-course",
-    });
+    }).returning("*");
     assert.equal(payment.source_course_slug, "fixture-course");
     pass = await access.upsertForUser(student.id, {
       payment_request_id: payment.id,

@@ -1,14 +1,23 @@
 const express = require("express");
-const publicCourseService = require("../services/publicCourseService");
 const { publicApiLimiter } = require("../middleware/rateLimiter");
+const asyncHandler = require("../middleware/asyncHandler");
+const resourceSeo = require("../services/resourceSeoService");
 
 const router = express.Router();
+const env = require("../config/env");
+
+// Staging and other non-production backends must never be indexed, even if they
+// are reachable from a crawlable host. Canonical URLs still point at production.
+router.use(function (req, res, next) {
+  if (!env.seo.indexable) res.set("X-Robots-Tag", "noindex, nofollow");
+  next();
+});
 const SITE_URL = "https://www.studykarle.me";
 const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
 
 const STATIC_PUBLIC_PATHS = [
   "/",
-  "/courses",
+  "/explore",
   "/features",
   "/how-it-works",
   "/about",
@@ -74,311 +83,106 @@ function renderHtmlShell(opts) {
     "header,main,footer{max-width:960px;margin:0 auto;padding:24px 16px}" +
     "header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;background:#fff}" +
     "a{color:#2563eb;text-decoration:none}a:hover{text-decoration:underline}" +
-    ".stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:20px 0}" +
     ".card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px}" +
-    ".badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#eff6ff;color:#1d4ed8}" +
-    ".locked{background:#fef3c7;color:#92400e}" +
     ".cta{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600}" +
     "ul.items{list-style:none;padding:0;display:grid;gap:10px}" +
     "</style>\n" +
+    '<script type="module" src="/resource-app.js"></script>\n' +
     "</head>\n" +
-    "<body>\n" +
+    '<body><div id="root">\n' +
     '  <header><a href="' + SITE_URL + '/"><strong>StudyKarle</strong></a>' +
-    '<nav aria-label="Primary"><a href="' + SITE_URL + '/courses">Courses</a> &middot; ' +
+    '<nav aria-label="Primary"><a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/how-it-works">How It Works</a> &middot; ' +
     '<a href="' + SITE_URL + '/signup">Sign Up</a></nav></header>\n' +
     "  <main>\n" +
     opts.bodyHtml +
     "\n  </main>\n" +
-    '  <footer><p>&copy; StudyKarle &middot; <a href="' + SITE_URL + '/courses">All Courses</a> &middot; ' +
+    '  <footer><p>&copy; StudyKarle &middot; <a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/privacy">Privacy</a> &middot; <a href="' + SITE_URL + '/terms">Terms</a></p></footer>\n' +
-    "</body>\n" +
+    "</div></body>\n" +
     "</html>\n"
   );
 }
 
-router.get("/sitemap.xml", publicApiLimiter, async function (req, res) {
-  let courses;
-  try {
-    courses = await publicCourseService.listPublicCourses();
-  } catch (err) {
-    return res.status(503).set("Cache-Control", "no-store").send("Course catalog temporarily unavailable");
+const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n';
+const SITEMAP_NS = ' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+const SITEMAP_PAGE_SIZE = 10000;
+const PUBLIC_CACHE = "public, max-age=0, s-maxage=300";
+
+router.get("/sitemap.xml", publicApiLimiter, asyncHandler(async function (req, res) {
+  const entries = env.seo.indexable
+    ? STATIC_PUBLIC_PATHS.map((path) => ({ path })).concat(await resourceSeo.sitemapResources())
+    : [];
+  // An empty catalog is still a valid, empty first page rather than a 404.
+  const pageCount = Math.max(1, Math.ceil(entries.length / SITEMAP_PAGE_SIZE));
+  const requestedPage = req.query.page;
+  const page = Number(requestedPage ?? 1);
+
+  res.type("application/xml");
+  if (!Number.isInteger(page) || typeof requestedPage === "object" || page < 1 || page > pageCount) {
+    return res.status(404).set("Cache-Control", "no-store").send(XML_DECLARATION + "<urlset" + SITEMAP_NS + "/>");
   }
-
-  const staticUrls = STATIC_PUBLIC_PATHS.map(function (path) {
-    return (
-      "  <url><loc>" +
-      escapeXml(SITE_URL + (path === "/" ? "/" : path)) +
-      "</loc></url>"
-    );
-  });
-
-  const courseUrls = courses.map(function (course) {
-    const loc = escapeXml(SITE_URL + "/courses/" + course.slug);
-    const lastmod = course.updatedAt
-      ? "<lastmod>" + escapeXml(course.updatedAt.slice(0, 10)) + "</lastmod>"
-      : "";
-    return "  <url><loc>" + loc + "</loc>" + lastmod + "</url>";
-  });
-
-  res
-    .type("application/xml")
-    .set("Cache-Control", "no-store")
-    .send(
-      '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-        staticUrls.concat(courseUrls).join("\n") +
-        "\n</urlset>\n"
-    );
-});
-
-router.get("/courses", publicApiLimiter, async function (req, res) {
-  let courses;
-  try {
-    courses = await publicCourseService.listPublicCourses();
-  } catch (err) {
-    return res.status(503).set("Cache-Control", "no-store").send("Course catalog temporarily unavailable");
+  res.set("Cache-Control", PUBLIC_CACHE);
+  if (requestedPage === undefined && pageCount > 1) {
+    const pages = Array.from({ length: pageCount }, (_, index) =>
+      "<sitemap><loc>" + SITE_URL + "/sitemap.xml?page=" + (index + 1) + "</loc></sitemap>");
+    return res.send(XML_DECLARATION + "<sitemapindex" + SITEMAP_NS + ">\n" + pages.join("\n") + "\n</sitemapindex>");
   }
+  const urls = entries.slice((page - 1) * SITEMAP_PAGE_SIZE, page * SITEMAP_PAGE_SIZE).map(({ path, lastmod }) =>
+    "<url><loc>" + escapeXml(SITE_URL + path) + "</loc>" +
+    (lastmod ? "<lastmod>" + escapeXml(lastmod) + "</lastmod>" : "") + "</url>");
+  return res.send(XML_DECLARATION + "<urlset" + SITEMAP_NS + ">\n" + urls.join("\n") + "\n</urlset>");
+}));
 
-  const canonical = SITE_URL + "/courses";
-  const title = "Engineering Courses, Notes & PYQ Solutions | StudyKarle";
-  const description =
-    "Browse engineering subjects on StudyKarle with organized lecture notes, previous-year question papers (PYQs), and solutions. Unlock full semester access for ₹9.";
+function internalLink(path, name) {
+  return '<a href="' + escapeHtml(path) + '">' + escapeHtml(name) + "</a>";
+}
 
-  const schema = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": SITE_URL + "/#organization",
-        name: "StudyKarle",
-        url: SITE_URL + "/",
-      },
-      {
-        "@type": "WebSite",
-        "@id": SITE_URL + "/#website",
-        url: SITE_URL + "/",
-        name: "StudyKarle",
-        publisher: { "@id": SITE_URL + "/#organization" },
-      },
-      {
-        "@type": "CollectionPage",
+function renderResource(kind) {
+  return asyncHandler(async function (req, res) {
+    const { id, slug } = req.params;
+    let data;
+    try {
+      data = await resourceSeo.lookup(kind, id);
+    } catch (error) {
+      if (error.statusCode !== 404) throw error;
+      return res.status(404).set({
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow",
+      }).type("html").send('<!doctype html><html lang="en"><title>Resource not found | StudyKarle</title><main><h1>Resource not found</h1><p><a href="/explore">Browse Resources</a></p></main></html>');
+    }
+
+    const meta = resourceSeo.pageMetadata(data);
+    if (slug !== data.node.slug) return res.redirect(301, meta.path);
+
+    const canonical = SITE_URL + meta.path;
+    const crumbs = meta.breadcrumbItems.slice(0, -1).map(({ path, name }) => internalLink(path, name));
+    const context = data.ancestors.map((item) => item.name).join(" / ");
+    const children = kind === "folder" ? [...data.folders, ...data.files] : [];
+    const listing = children.length ? '<h2>Resources in this folder</h2><ul class="items">' +
+      children.map((node) => '<li class="card">' + internalLink(resourceSeo.resourcePath(node), node.name) + "</li>").join("") + "</ul>" : "";
+    const fileDetails = kind === "file" ? '<dl><dt>Format</dt><dd>' + escapeHtml(data.node.mimeType || "File") +
+      '</dd></dl><a class="cta" href="/access/guest?resource=' + encodeURIComponent(id) + '">Open File</a>' : "";
+    const bodyHtml = '<nav aria-label="Academic location">' + crumbs.join(" / ") + "</nav>" +
+      "<h1>" + escapeHtml(data.node.name) + "</h1>" +
+      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + listing + fileDetails;
+    const schema = {
+      "@context": "https://schema.org",
+      "@graph": [{
+        "@type": "WebPage",
         "@id": canonical + "#webpage",
         url: canonical,
-        name: title,
-        description: description,
-        isPartOf: { "@id": SITE_URL + "/#website" },
-      },
-      {
-        "@type": "ItemList",
-        name: "StudyKarle Engineering Courses",
-        numberOfItems: courses.length,
-        itemListElement: courses.map(function (c, idx) {
-          return {
-            "@type": "ListItem",
-            position: idx + 1,
-            name: c.title,
-            url: SITE_URL + "/courses/" + c.slug,
-          };
-        }),
-      },
-    ],
-  };
+        name: meta.title,
+        description: meta.description,
+        breadcrumb: { "@id": canonical + "#breadcrumbs" },
+      }, ...meta.extraGraph],
+    };
+    return res.type("html").set("Cache-Control", PUBLIC_CACHE)
+      .send(renderHtmlShell({ ...meta, noindex: meta.noindex || !env.seo.indexable, canonical, schema, bodyHtml }));
+  });
+}
 
-  const listHtml = courses.length
-    ? '<ul class="items">' +
-      courses
-        .map(function (c) {
-          return (
-            '<li class="card">' +
-            '<h2><a href="' + SITE_URL + "/courses/" + escapeHtml(c.slug) + '">' +
-            escapeHtml(c.title) +
-            "</a></h2>" +
-            "<p>" +
-            escapeHtml(c.yearLabel) +
-            " &middot; " +
-            c.counts.notes + " Notes &middot; " +
-            c.counts.pyqs + " PYQs &middot; " +
-            c.counts.solutions + " Solutions" +
-            (c.locked ? ' &middot; <span class="badge locked">Locked &middot; ' + escapeHtml(c.priceFormatted) + "</span>" : "") +
-            "</p></li>"
-          );
-        })
-        .join("") +
-      "</ul>"
-    : "<p>Courses are updated continuously as new semester notes and PYQs are synced.</p>";
-
-  const bodyHtml =
-    "<h1>Engineering Courses, Notes &amp; PYQ Solutions</h1>" +
-    "<p>" + escapeHtml(description) + "</p>" +
-    listHtml;
-
-  res
-    .type("text/html; charset=utf-8")
-    .set("Cache-Control", "no-store")
-    .send(
-      renderHtmlShell({
-        title: title,
-        description: description,
-        canonical: canonical,
-        schema: schema,
-        bodyHtml: bodyHtml,
-      })
-    );
-});
-
-router.get("/courses/:slug", publicApiLimiter, async function (req, res) {
-  let course;
-  try {
-    course = await publicCourseService.getPublicCourseBySlug(req.params.slug);
-  } catch (err) {
-    return res.status(503).set("Cache-Control", "no-store").send("Course catalog temporarily unavailable");
-  }
-
-  if (!course) {
-    const notFoundCanonical = SITE_URL + "/courses";
-    return res
-      .status(404)
-      .type("text/html; charset=utf-8")
-      .set("Cache-Control", "no-store")
-      .send(
-        renderHtmlShell({
-          title: "Course Not Found | StudyKarle",
-          description: "The requested StudyKarle course page could not be found.",
-          canonical: notFoundCanonical,
-          noindex: true,
-          schema: {
-            "@context": "https://schema.org",
-            "@type": "WebPage",
-            name: "Course Not Found",
-            url: notFoundCanonical,
-          },
-          bodyHtml:
-            '<h1>Course not found</h1><p>Explore all available engineering subjects in the <a href="' +
-            SITE_URL +
-            '/courses">StudyKarle course catalog</a>.</p>',
-        })
-      );
-  }
-
-  const canonical = course.seo.canonicalUrl;
-  const unlockUrl =
-    SITE_URL +
-    "/signup?returnTo=" +
-    encodeURIComponent("/access?course=" + course.slug);
-
-  const schema = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": SITE_URL + "/#organization",
-        name: "StudyKarle",
-        url: SITE_URL + "/",
-      },
-      {
-        "@type": "WebSite",
-        "@id": SITE_URL + "/#website",
-        url: SITE_URL + "/",
-        name: "StudyKarle",
-        publisher: { "@id": SITE_URL + "/#organization" },
-      },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL + "/" },
-          { "@type": "ListItem", position: 2, name: "Courses", item: SITE_URL + "/courses" },
-          { "@type": "ListItem", position: 3, name: course.title, item: canonical },
-        ],
-      },
-      {
-        "@type": "Course",
-        "@id": canonical + "#course",
-        name: course.title,
-        description: course.seo.description,
-        url: canonical,
-        provider: { "@id": SITE_URL + "/#organization" },
-        offers: course.locked ? {
-          "@type": "Offer",
-          price: String(course.priceRupees),
-          priceCurrency: "INR",
-          availability: "https://schema.org/InStock",
-          url: unlockUrl,
-        } : undefined,
-      },
-      {
-        "@type": "ItemList",
-        name: course.title + " Study Materials",
-        numberOfItems: course.items.length,
-        itemListElement: course.items.slice(0, 50).map(function (item, idx) {
-          return {
-            "@type": "ListItem",
-            position: idx + 1,
-            name: item.title,
-          };
-        }),
-      },
-    ],
-  };
-
-  const itemsHtml = course.items
-    .map(function (item) {
-      const catLabel =
-        item.category === "pyq_solution"
-          ? "PYQ + Solution"
-          : item.category === "pyqs"
-            ? "PYQ"
-            : item.category === "solutions"
-              ? "Solution"
-              : "Notes";
-      return (
-        '<li class="card">' +
-        "<strong>" + escapeHtml(item.title) + "</strong> " +
-        '<span class="badge">' + catLabel + "</span> " +
-        (item.locked ? '<span class="badge locked">Locked Preview</span>' : "") +
-        (item.unitLabel ? "<div><small>" + escapeHtml(item.unitLabel) + "</small></div>" : "") +
-        "</li>"
-      );
-    })
-    .join("");
-
-  const stepsHtml = course.unlockSteps
-    .map(function (step) {
-      return "<li>" + escapeHtml(step) + "</li>";
-    })
-    .join("");
-
-  const bodyHtml =
-    '<p><a href="' + SITE_URL + '/courses">&larr; All Courses</a> &middot; ' +
-    escapeHtml(course.yearLabel) + "</p>" +
-    "<h1>" + escapeHtml(course.title) + " — Notes, PYQs &amp; Solutions</h1>" +
-    "<p>" + escapeHtml(course.seo.description) + "</p>" +
-    '<section class="stats" aria-label="Material counts">' +
-    '<div class="card"><strong>' + course.counts.notes + "</strong><div>Notes</div></div>" +
-    '<div class="card"><strong>' + course.counts.pyqs + "</strong><div>PYQs</div></div>" +
-    '<div class="card"><strong>' + course.counts.solutions + "</strong><div>Solutions</div></div>" +
-    (course.locked ? '<div class="card"><strong>' + escapeHtml(course.priceFormatted) + "</strong><div>Semester Pass</div></div>" : "") +
-    "</section>" +
-    (course.locked ? '<section class="card"><h2>Unlock full access in 3 steps</h2><ol>' +
-    stepsHtml +
-    '</ol><a class="cta" href="' + escapeHtml(unlockUrl) + '">Unlock ' +
-    escapeHtml(course.title) + " (" + escapeHtml(course.priceFormatted) + ")</a></section>" : "") +
-    '<section><h2>Included Materials (' + course.counts.total + ')</h2><ul class="items">' +
-    itemsHtml +
-    "</ul></section>";
-
-  res
-    .type("text/html; charset=utf-8")
-    .set("Cache-Control", "no-store")
-    .send(
-      renderHtmlShell({
-        title: course.seo.title,
-        description: course.seo.description,
-        canonical: canonical,
-        schema: schema,
-        bodyHtml: bodyHtml,
-      })
-    );
-});
+router.get("/folder/:id/:slug", publicApiLimiter, renderResource("folder"));
+router.get("/resource/:id/:slug", publicApiLimiter, renderResource("file"));
 
 module.exports = router;

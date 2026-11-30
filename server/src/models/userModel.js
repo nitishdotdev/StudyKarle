@@ -25,6 +25,7 @@ function publicUser(row) {
     course: row.course,
     current_year: row.current_year,
     created_at: row.created_at,
+    must_change_password: !!row.must_change_password,
     has_password: !!row.password_hash,
     google_linked: !!row.google_sub,
   };
@@ -33,8 +34,8 @@ function publicUser(row) {
 module.exports = {
   publicUser: publicUser,
 
-  async create(data) {
-    const rows = await db(TABLE)
+  async create(data, trx) {
+    const rows = await (trx || db)(TABLE)
       .insert({
         name: data.name,
         email: data.email.toLowerCase(),
@@ -48,12 +49,13 @@ module.exports = {
     return rows[0];
   },
 
-  async findByEmail(email) {
-    return db(TABLE).where({ email: String(email).toLowerCase() }).first();
+  async findByEmail(email, trx) {
+    return (trx || db)(TABLE).where({ email: String(email).toLowerCase() }).first();
   },
 
-  async findById(id) {
-    return db(TABLE).where({ id: id }).first();
+  async findById(id, trx) {
+    const query = (trx || db)(TABLE).where({ id: id });
+    return (trx ? query.forUpdate() : query).first();
   },
 
   async findByGoogleSub(googleSub) {
@@ -81,11 +83,40 @@ module.exports = {
     return publicUser(rows[0]);
   },
 
-  async updatePassword(id, passwordHash) {
-    return db(TABLE).where({ id: id }).update({
+  async updatePassword(id, passwordHash, revokeSessions = false) {
+    const rows = await db(TABLE).where({ id: id }).update({
       password_hash: passwordHash,
+      ...(revokeSessions ? { token_version: db.raw("COALESCE(token_version, 0) + 1") } : {}),
       updated_at: db.fn.now(),
-    });
+    }).returning("*");
+    return rows[0];
+  },
+
+  async setTemporaryPassword(id, passwordHash, expiresAt, trx, revokeSessions = false) {
+    const rows = await (trx || db)(TABLE).where({ id: id }).update({
+      password_hash: passwordHash,
+      must_change_password: true,
+      temporary_password_expires_at: expiresAt,
+      ...(revokeSessions ? { token_version: db.raw("COALESCE(token_version, 0) + 1") } : {}),
+      updated_at: db.fn.now(),
+    }).returning("*");
+    return rows[0];
+  },
+
+  async completeTemporaryPasswordChange(id, passwordHash, expected) {
+    const query = db(TABLE).where({ id, must_change_password: true });
+    if (expected) {
+      query.where({ password_hash: expected.password_hash, token_version: expected.token_version })
+        .where("temporary_password_expires_at", ">", db.fn.now());
+    }
+    const rows = await query.update({
+      password_hash: passwordHash,
+      must_change_password: false,
+      temporary_password_expires_at: null,
+      token_version: db.raw("COALESCE(token_version, 0) + 1"),
+      updated_at: db.fn.now(),
+    }).returning("*");
+    return rows[0];
   },
 
   async incrementTokenVersion(id) {

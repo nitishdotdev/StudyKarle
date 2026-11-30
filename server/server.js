@@ -2,6 +2,7 @@ const app = require('./src/app');
 const env = require('./src/config/env');
 const logger = require('./src/utils/logger');
 const driveSyncService = require('./src/services/driveSyncService');
+const { startCommunityRetention } = require('./src/services/communityRetentionService');
 
 
 const server = app.listen(env.port, function () {
@@ -17,7 +18,10 @@ const server = app.listen(env.port, function () {
     });
   }
 
+  const stopCommunityRetention = env.google.communityReviewFolderId ? startCommunityRetention() : null;
+
   function shutdown() {
+    if (stopCommunityRetention) stopCommunityRetention();
     if (syncScheduler && syncScheduler.stop) {
       try {
         syncScheduler.stop();
@@ -27,25 +31,21 @@ const server = app.listen(env.port, function () {
     }
   }
 
-  process.once('SIGINT', function () {
-    logger.info('SIGINT received, shutting down gracefully');
+  function onShutdown(signal) {
+    logger.info(signal + ' received, shutting down gracefully');
     shutdown();
     server.close(function () {
       process.exit(0);
     });
-  });
+  }
+
+  process.once('SIGINT', onShutdown);
+  process.once('SIGTERM', onShutdown);
 });
 
 process.on('unhandledRejection', function (err) {
   logger.error('Unhandled promise rejection', err);
   server.close(function () {
     process.exit(1);
-  });
-});
-
-process.on('SIGTERM', function () {
-  logger.info('SIGTERM received, shutting down gracefully');
-  server.close(function () {
-    process.exit(0);
   });
 });

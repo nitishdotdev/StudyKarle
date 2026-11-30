@@ -14,16 +14,20 @@ export const SUBJECT_COLORS = {
 };
 
 export const NAV_ITEMS = [
-  { label: "Dashboard", icon: "dashboard", path: "/dashboard" },
+  { label: "Browse Resources", icon: "folder_open", path: "/dashboard" },
   { label: "Search", icon: "search", path: "/search" },
-  { label: "Saved", icon: "bookmark", path: "/saved" },
-  { label: "Profile", icon: "person", path: "/profile" },
+  { label: "Saved Notes", icon: "bookmark", path: "/saved" },
+  { label: "Community Upload", icon: "upload_file", path: "/community-upload" },
+  { label: "Feedback", icon: "feedback", path: "/feedback" },
+  { label: "My Access", icon: "payments", path: "/access" },
+  { label: "Settings", icon: "settings", path: "/profile" },
 ];
 
 export const ADMIN_NAV_ITEMS = [
   { label: "Overview", icon: "dashboard", path: "/admin" },
-  { label: "Course Publications", icon: "public", path: "/admin/course-publications" },
   { label: "Payments", icon: "payments", path: "/admin/payments" },
+  { label: "Community Submissions", icon: "upload_file", path: "/admin/community-submissions" },
+  { label: "Feedback", icon: "feedback", path: "/admin/feedback" },
   { label: "Upload Notes", icon: "cloud_upload", path: "/admin/upload" },
   { label: "All Notes", icon: "description", path: "/admin/notes" },
   { label: "Manage Subjects", icon: "category", path: "/admin/subjects" },

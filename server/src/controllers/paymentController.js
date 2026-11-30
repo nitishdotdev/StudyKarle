@@ -41,13 +41,7 @@ module.exports = {
 
   checkout: asyncHandler(async function (req, res) {
     const requestedReference = req.body && req.body.paymentReference;
-    const sourceCourseSlug = req.body && req.body.sourceCourseSlug;
-    const data = await paymentService.checkout(req.user, requestedReference, {
-      sourceCourseSlug: sourceCourseSlug,
-      ip: req.ip,
-      userAgent: req.get("user-agent"),
-      referrer: req.get("referer"),
-    });
+    const data = await paymentService.checkout(req.user, requestedReference);
     if (data.reused || data.alreadyActive) {
       return ApiResponse.ok(res, data);
     }
@@ -66,6 +60,21 @@ module.exports = {
     const utr = req.body && req.body.utr;
     const data = await paymentService.submitProof(req.user, file, utr);
     return ApiResponse.ok(res, data);
+  }),
+
+  guestCheckout: asyncHandler(async function (req, res) {
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.created(res, await paymentService.guestCheckout(req.body || {}));
+  }),
+
+  guestRefresh: asyncHandler(async function (req, res) {
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.ok(res, await paymentService.refreshGuestCheckout(req.body || {}));
+  }),
+
+  guestSubmit: asyncHandler(async function (req, res) {
+    const file = req.file ? { buffer: req.file.buffer, mimeType: req.file.mimetype, originalName: req.file.originalname, size: req.file.size } : null;
+    return ApiResponse.ok(res, await paymentService.submitGuestProof(req.body?.paymentReference, file, req.body || {}));
   }),
 
   me: asyncHandler(async function (req, res) {
@@ -120,11 +129,13 @@ module.exports = {
 
   adminApprove: asyncHandler(async function (req, res) {
     const result = await paymentService.approve(req.user, req.params.id);
+    res.set("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, {
       status: result.payment.status,
       reviewedAt: result.payment.reviewed_at,
       reviewedBy: result.payment.reviewed_by,
       endsAt: result.entitlement ? result.entitlement.ends_at : null,
+      temporaryPassword: result.temporaryPassword,
     });
   }),
 
@@ -135,6 +146,24 @@ module.exports = {
       status: result.payment.status,
       reviewedAt: result.payment.reviewed_at,
       reviewedBy: result.payment.reviewed_by,
+    });
+  }),
+
+  adminReissueCredentials: asyncHandler(async function (req, res) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw ApiError.badRequest("Invalid payment ID.");
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.ok(res, await paymentService.reissueCredentials(req.user, id));
+  }),
+
+  adminMarkCredentialsSent: asyncHandler(async function (req, res) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw ApiError.badRequest("Invalid payment ID.");
+    const result = await paymentService.markCredentialsSent(req.user, id);
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.ok(res, {
+      credentialsSentAt: result.payment.credentials_sent_at,
+      recorded: result.recorded,
     });
   }),
 };

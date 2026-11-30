@@ -22,6 +22,53 @@ function getDriveClient() {
 }
 
 module.exports = {
+  // Lists every permission on the library root and on each node beneath it that
+  // is granted to "anyone" or to a whole domain. Used by scripts/verify-library-acl.js.
+  async findPublicAccess(rootFolderId) {
+    const drive = getDriveClient();
+    const targets = [{ driveId: rootFolderId, path: "(library root)" }].concat(
+      (await this.walkTree(rootFolderId)).map((node) => ({ driveId: node.driveId, path: node.path }))
+    );
+    const findings = [];
+    for (const target of targets) {
+      let pageToken;
+      do {
+        const response = await drive.permissions.list({
+          fileId: target.driveId,
+          fields: "nextPageToken,permissions(id,type,role,deleted)",
+          pageToken,
+        });
+        for (const permission of response.data.permissions || []) {
+          if (!permission.deleted && (permission.type === "anyone" || permission.type === "domain")) {
+            findings.push({ driveId: target.driveId, path: target.path, type: permission.type, role: permission.role });
+          }
+        }
+        pageToken = response.data.nextPageToken;
+      } while (pageToken);
+    }
+    return { checked: targets.length, findings };
+  },
+
+  async assertPrivateReviewFolder(folderId, libraryId) {
+    if (!folderId || !libraryId || folderId === libraryId) throw new Error("Review folder is not safely configured");
+    const drive = getDriveClient();
+    const seen = new Set();
+    let current = folderId;
+    while (current) {
+      if (seen.has(current) || current === libraryId) throw new Error("Review folder is inside the library or has invalid ancestry");
+      seen.add(current);
+      const result = await drive.files.get({ fileId: current, fields: "id,mimeType,parents,driveId,shared,trashed,capabilities(canAddChildren)" });
+      const item = result.data;
+      if (!item || item.trashed || item.driveId || (current === folderId && (item.mimeType !== "application/vnd.google-apps.folder" || !item.capabilities?.canAddChildren))) throw new Error("Review folder cannot be verified as private and writable");
+      let pageToken;
+      do {
+        const permissions = await drive.permissions.list({ fileId: current, fields: "nextPageToken,permissions(type,deleted)", pageToken });
+        if ((permissions.data.permissions || []).some((p) => !p.deleted && (p.type === "anyone" || p.type === "domain"))) throw new Error("Review folder has public or domain-wide access");
+        pageToken = permissions.data.nextPageToken;
+      } while (pageToken);
+      current = item.parents && item.parents[0];
+    }
+  },
   async uploadFile(buffer, filename, mimeType, customFolderId) {
     const drive = getDriveClient();
     const bufferStream = new stream.PassThrough();
@@ -90,6 +137,24 @@ module.exports = {
         })
         .pipe(res);
     });
+  },
+
+  async deleteQuarantinedFile(fileId, folderId) {
+    const drive = getDriveClient();
+    try {
+      const { data } = await drive.files.get({
+        fileId,
+        fields: "parents,capabilities(canDelete)",
+      }, { timeout: 10000 });
+      if (data.parents?.length !== 1 || data.parents[0] !== folderId || !data.capabilities?.canDelete) {
+        throw new Error("The file is outside quarantine or cannot be deleted");
+      }
+      await drive.files.delete({ fileId }, { timeout: 10000 });
+    } catch (error) {
+      // A retry can see 404 after Drive deleted the file but before the
+      // database committed. The caller has already verified the folder.
+      if (Number(error.response?.status ?? error.code) !== 404) throw error;
+    }
   },
 
   async deleteFile(driveFileId) {

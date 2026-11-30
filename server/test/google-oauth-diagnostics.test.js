@@ -69,6 +69,7 @@ function loadEnv(extra) {
       {
         PATH: process.env.PATH,
         JWT_SECRET: "prod_test_jwt_secret_0123456789abcdef",
+        CHECKOUT_SIGNING_SECRET: "prod_test_checkout_secret_0123456789abcd",
         CSRF_SECRET: "prod_test_csrf_secret_0123456789abcdef",
         OTP_SECRET: "prod_test_otp_secret_0123456789abcdef",
       },

@@ -19,6 +19,7 @@ function toSessionUser(user) {
     created_at: user.created_at,
     has_password: !!user.password_hash,
     google_linked: !!user.google_sub,
+    must_change_password: !!user.must_change_password,
   };
 }
 
@@ -68,7 +69,11 @@ module.exports = {
       throw ApiError.unauthorized(GENERIC_LOGIN_ERROR);
     }
 
-    return toSessionUser(user);
+    if (user.must_change_password && (!user.temporary_password_expires_at || new Date(user.temporary_password_expires_at).getTime() <= Date.now())) {
+      throw ApiError.unauthorized(GENERIC_LOGIN_ERROR);
+    }
+
+    return user;
   },
 
   async changePassword(userId, currentPassword, newPassword) {
@@ -89,6 +94,17 @@ module.exports = {
     }
 
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    await userModel.updatePassword(userId, newHash);
+    if (user.must_change_password) {
+      if (user.temporary_password_expires_at && new Date(user.temporary_password_expires_at) <= new Date()) {
+        throw ApiError.forbidden("Your temporary password has expired. Contact StudyKarle support.");
+      }
+      const updated = await userModel.completeTemporaryPasswordChange(userId, newHash, user);
+      if (!updated) throw ApiError.conflict("The temporary password changed or expired. Log in again.");
+      return updated.token_version;
+    }
+    // Revoke every other session: bumping token_version invalidates existing
+    // cookies. The returned version re-signs the current session in the controller.
+    const updated = await userModel.updatePassword(userId, newHash, true);
+    return updated ? updated.token_version : null;
   },
 };

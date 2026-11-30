@@ -1,6 +1,21 @@
 {
   "headers": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": ".*\\.vercel\\.app"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/login",
       "headers": [
         {
@@ -109,6 +124,15 @@
       ]
     },
     {
+      "source": "/access/guest",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/admin",
       "headers": [
         {
@@ -130,44 +154,100 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
       "destination": "https://studykarle-backend.onrender.com/api/$1"
     },
     {
+      "source": "/api/(.*)",
+      "destination": "https://studykarle-staging-backend.onrender.com/api/$1"
+    },
+    {
       "source": "/sitemap.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
+      "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/sitemap.xml"
+    },
+    {
+      "source": "/seo/sitemap.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
       "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
     },
     {
       "source": "/seo/sitemap.xml",
-      "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/sitemap.xml"
     },
     {
-      "source": "/courses",
+      "source": "/explore",
+      "destination": "/explore/index.html"
+    },
+    {
+      "source": "/explore/f/:id/:slug",
       "has": [
         {
-          "type": "header",
-          "key": "user-agent",
-          "value": "(?i).*(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|applebot|crawler|spider|lighthouse).*"
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/seo/courses"
+      "destination": "https://studykarle-backend.onrender.com/seo/folder/:id/:slug"
     },
     {
-      "source": "/courses/:slug",
+      "source": "/explore/f/:id/:slug",
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/folder/:id/:slug"
+    },
+    {
+      "source": "/explore/(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/resource/:id/:slug",
       "has": [
         {
-          "type": "header",
-          "key": "user-agent",
-          "value": "(?i).*(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|applebot|crawler|spider|lighthouse).*"
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/seo/courses/:slug"
+      "destination": "https://studykarle-backend.onrender.com/seo/resource/:id/:slug"
     },
     {
-      "source": "/courses",
-      "destination": "/courses/index.html"
+      "source": "/resource/:id/:slug",
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/resource/:id/:slug"
     },
     {
-      "source": "/courses/(.*)",
+      "source": "/resource/(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/access/guest",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/community-upload",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/feedback",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/change-password",
       "destination": "/index.html"
     },
     {
@@ -249,6 +329,29 @@
     {
       "source": "/admin/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "studykarle.me"
+        }
+      ],
+      "destination": "https://www.studykarle.me/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/courses",
+      "destination": "/explore",
+      "permanent": true
+    },
+    {
+      "source": "/courses/:path*",
+      "destination": "/explore",
+      "permanent": true
     }
   ]
 }

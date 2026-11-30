@@ -29,12 +29,28 @@ module.exports = asyncHandler(async function authenticate(req, res, next) {
     throw ApiError.unauthorized('Session expired. Please log in again');
   }
 
+  if (user.must_change_password) {
+    const expires = user.temporary_password_expires_at && new Date(user.temporary_password_expires_at).getTime();
+    if (!expires || expires <= Date.now()) {
+      throw ApiError.unauthorized('Session expired. Please reset your password');
+    }
+    const path = req.originalUrl.split('?')[0];
+    const allowed = (req.method === 'GET' && path === '/api/auth/me') ||
+      (req.method === 'PATCH' && path === '/api/users/me/password');
+    if (!allowed) {
+      const err = ApiError.forbidden('You must change your temporary password before continuing.');
+      err.code = 'PASSWORD_CHANGE_REQUIRED';
+      throw err;
+    }
+  }
+
   req.user = {
     id: user.id,
     name: user.name,
     email: user.email,
     role: user.role,
     currentYear: user.current_year || null
+    ,mustChangePassword: !!user.must_change_password
   };
 
   next();

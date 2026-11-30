@@ -20,7 +20,11 @@ const base = {
 };
 
 module.exports = {
-  development: base,
+  // min: 0 lets idle connections close, so short-lived processes (tests,
+  // migrations, scripts) exit instead of waiting on open sockets.
+  development: Object.assign({}, base, {
+    pool: { min: 0, max: 10, idleTimeoutMillis: 10000 },
+  }),
   production: Object.assign({}, base, {
     connection: process.env.DATABASE_URL
       ? {

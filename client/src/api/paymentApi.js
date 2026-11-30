@@ -18,10 +18,9 @@ export function previewCheckout() {
   });
 }
 
-export function startCheckout(paymentReference, sourceCourseSlug) {
+export function startCheckout(paymentReference) {
   const body = {};
   if (paymentReference) body.paymentReference = paymentReference;
-  if (sourceCourseSlug) body.sourceCourseSlug = sourceCourseSlug;
   return axiosClient.post("/payments/checkout", body).then(function (res) {
     return res.data.data;
   });
@@ -79,6 +78,10 @@ export function rejectAdminPayment(id, note) {
     });
 }
 
+export function markAdminCredentialsSent(id) {
+  return axiosClient.post("/admin/payments/" + id + "/credentials-sent", {}).then(function (res) { return res.data.data; });
+}
+
 export function isPaymentRequiredStatus(status) {
   return status === 402;
 }
@@ -90,4 +93,9 @@ export function fetchAdminSemesterAccess(params) {
 export function setAdminSemesterAccessRevoked(id, revoked) {
   return axiosClient.patch("/admin/semester-access/" + encodeURIComponent(id), { revoked })
     .then((res) => res.data.data);
+}
+
+export function reissueAdminCredentials(id) {
+  return axiosClient.post("/admin/payments/" + encodeURIComponent(id) + "/reissue-credentials", {})
+    .then((response) => response.data.data);
 }

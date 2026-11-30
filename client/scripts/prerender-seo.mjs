@@ -10,18 +10,16 @@ const pages = {
   "/": {
     title: "StudyKarle | Engineering Notes, PYQs and Study Materials",
     description:
-      "StudyKarle organizes engineering notes, previous-year papers, assignments, lab files and semester-wise study materials. Year 1 and Year 2 access currently costs ₹9 after account creation and approval.",
+      "StudyKarle organizes engineering notes, previous-year papers, assignments, lab files and semester-wise study materials. Browse all four academic years and request access when opening a protected file.",
     heading: "Engineering Notes, PYQs and Study Materials",
     intro:
       "StudyKarle brings notes, previous-year papers, assignments, lab files and semester-wise resources into one structured academic platform.",
   },
-  "/courses": {
-    title: "Engineering Courses, Notes & PYQ Solutions | StudyKarle",
-    description:
-      "Browse engineering subjects on StudyKarle with organized lecture notes, previous-year question papers (PYQs), and solutions. Unlock full semester access for ₹9.",
-    heading: "Engineering Notes, Solutions and PYQs by Subject",
-    intro:
-      "Inspect subject-wise notes, previous-year question papers, and solutions across engineering years before unlocking full semester access for ₹9.",
+  "/explore": {
+    title: "Browse Engineering Study Resources | StudyKarle",
+    description: "Browse organized engineering academic folders, notes, question papers, and study resources on StudyKarle.",
+    heading: "Browse Engineering Study Resources",
+    intro: "Explore semester-wise academic folders and resource information on StudyKarle.",
   },
   "/features": {
     title: "StudyKarle Features | Organized Academic Resources",
@@ -34,7 +32,7 @@ const pages = {
   "/how-it-works": {
     title: "How StudyKarle Works | Find Study Materials Faster",
     description:
-      "Learn how StudyKarle organizes academic resources so students can create an account, request ₹9 Year 1 or Year 2 access, and study with less searching.",
+      "Learn how to browse academic resources across four years, request access to a protected file and start studying after approval.",
     heading: "A simple flow that keeps the focus on studying.",
     intro:
       "Create an account, browse organized academic resources, and open the notes or papers you need for preparation.",
@@ -152,7 +150,7 @@ function renderPage(path, page) {
         </nav>
         <h1>${escapeHtml(page.heading)}</h1>
         <p>${escapeHtml(page.intro)}</p>
-        <p><a href="/login">Sign in to browse the StudyKarle library</a></p>
+        <p><a href="/explore">Browse the StudyKarle resource library</a></p>
       </main>
     </div>`;
   return removeSchemaScript(base)
@@ -171,3 +169,18 @@ for (const [path, page] of Object.entries(pages)) {
   await mkdir(directory, { recursive: true });
   await writeFile(new URL("index.html", directory), renderPage(path, page));
 }
+
+// Give server-rendered catalog pages a stable URL for this build's Vite entry.
+const entry = base.match(/<script\b[^>]*type="module"[^>]*src="(\/assets\/[^"]+)"[^>]*>/)?.[1];
+if (!entry) throw new Error("Missing Vite entry for resource pages");
+const styles = Array.from(base.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="(\/assets\/[^"]+)"/g), (match) => match[1]);
+if (!styles.length) throw new Error("Missing Vite styles for resource pages");
+await writeFile(new URL("resource-app.js", root), `
+for (const href of ${JSON.stringify(styles)}) {
+  const stylesheet = document.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = href;
+  document.head.appendChild(stylesheet);
+}
+import(${JSON.stringify(entry)});
+`);

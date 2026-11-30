@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { courseMaterialPath, paymentAccessPath } from "../utils/paymentRedirect";
+import { paymentAccessPath } from "../utils/paymentRedirect";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import Button from "../components/common/Button";
@@ -46,7 +46,7 @@ const OFFER_FAQ = [
   },
   {
     question: "What happens when new resources are added?",
-    answer: "New material for your courses appears in your account automatically during the semester.",
+    answer: "New material in the resource library appears in your account automatically during the semester.",
   },
   {
     question: "I paid but closed the page",
@@ -75,7 +75,7 @@ const TROUBLESHOOT_FAQ = [
 
 function statusCopy(reason, status) {
   if (status === "pending" || reason === "PAYMENT_PENDING") {
-    return "Payment verification is in progress. You will get Year 1 and Year 2 access after an administrator approves your screenshot.";
+    return "Payment verification is in progress. You will get access to protected files across all four years after an administrator approves your screenshot.";
   }
   if (status === "rejected" || reason === "PAYMENT_REJECTED") {
     return "This payment was not approved. You can submit a clearer screenshot or a UTR and we will review it again.";
@@ -86,7 +86,7 @@ function statusCopy(reason, status) {
   if (status === "expired" || reason === "PAYMENT_EXPIRED") {
     return "Your previous semester access has ended. Pay ₹9 again for the current semester.";
   }
-  return "Pay ₹9 once to unlock every Year 1 and Year 2 note, PDF, question paper, and worksheet until the current semester ends.";
+  return "Pay ₹9 once to open protected notes, PDFs, question papers and worksheets across all four academic years until the current semester ends.";
 }
 
 function Card({ children, className }) {
@@ -108,13 +108,7 @@ export default function AccessPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const reason = params.get("reason");
-  const rawCourse = params.get("course") || "";
-  const rawItem = params.get("item") || "";
-  const courseSlug = rawCourse.length <= 160 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rawCourse) ? rawCourse : null;
-  const courseItemKey = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(rawItem) ? rawItem : null;
-  const returnPath = courseSlug && courseItemKey
-    ? courseMaterialPath(courseSlug, courseItemKey)
-    : courseSlug ? "/courses/" + encodeURIComponent(courseSlug) : "/dashboard";
+  const returnPath = "/dashboard";
 
   const [offer, setOffer] = useState(null);
   const [checkout, setCheckout] = useState(null);
@@ -197,7 +191,7 @@ export default function AccessPage() {
 
   function handleCompleteSetup() {
     setBusy(true);
-    startCheckout(checkout && checkout.paymentReference, courseSlug)
+    startCheckout(checkout && checkout.paymentReference)
       .then(function (data) {
         if (data.alreadyActive) {
           navigate(returnPath, { replace: true });
@@ -205,7 +199,7 @@ export default function AccessPage() {
         }
         setCheckout(data);
         setStage(data.submitted ? "submitted" : "proof");
-        navigate(paymentAccessPath("PAYMENT_PENDING", { courseSlug, courseItemKey }), { replace: true });
+        navigate(paymentAccessPath("PAYMENT_PENDING"), { replace: true });
       })
       .catch(function (err) {
         toast.error(err.message);
@@ -338,7 +332,7 @@ export default function AccessPage() {
                 </h2>
                 <ul className="mt-5 space-y-3.5 text-body-md leading-relaxed text-text-secondary">
                   {[
-                    "All Year 1 and Year 2 notes and PDFs",
+                    "Protected notes and PDFs across all four academic years",
                     "Question papers and worksheets",
                     "One payment covers every protected file",
                     "Access until the configured semester end date",

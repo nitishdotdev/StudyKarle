@@ -4,7 +4,7 @@ const paymentController = require("../controllers/paymentController");
 const authenticate = require("../middleware/authenticate");
 const requirePasswordChange = require("../middleware/requirePasswordChange");
 const authorize = require("../middleware/authorize");
-const { authenticatedActionLimiter } = require("../middleware/rateLimiter");
+const { authenticatedActionLimiter, guestCheckoutLimiter, guestSubmitLimiter } = require("../middleware/rateLimiter");
 const { MAX_PROOF_BYTES } = require("../config/paymentConfig");
 
 const router = express.Router();
@@ -14,8 +14,8 @@ const upload = multer({
   limits: { fileSize: MAX_PROOF_BYTES },
 });
 
-router.post("/payments/guest/checkout", authenticatedActionLimiter, paymentController.guestCheckout);
-router.post("/payments/guest/submit", authenticatedActionLimiter, upload.single("screenshot"), paymentController.guestSubmit);
+router.post("/payments/guest/checkout", guestCheckoutLimiter, paymentController.guestCheckout);
+router.post("/payments/guest/submit", guestSubmitLimiter, upload.single("screenshot"), paymentController.guestSubmit);
 
 router.use("/payments", authenticate, requirePasswordChange, authenticatedActionLimiter);
 

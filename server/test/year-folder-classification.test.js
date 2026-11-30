@@ -24,7 +24,7 @@ test("matches Year 1 folder name variations", function () {
   ];
   names.forEach(function (name) {
     assert.equal(
-      yearScope.isYearOneOrTwoFolderName(name),
+      yearScope.isAcademicYearFolderName(name),
       true,
       "expected protected: " + name
     );
@@ -50,7 +50,7 @@ test("matches Year 2 folder name variations", function () {
   ];
   names.forEach(function (name) {
     assert.equal(
-      yearScope.isYearOneOrTwoFolderName(name),
+      yearScope.isAcademicYearFolderName(name),
       true,
       "expected protected: " + name
     );
@@ -60,11 +60,11 @@ test("matches Year 2 folder name variations", function () {
 
 test("matches Year 3 and Year 4, but not unrelated folders", function () {
   ["Year 3", "3rd Year", "Third Year", "Y3"].forEach(function (name) {
-    assert.equal(yearScope.isYearOneOrTwoFolderName(name), true, name);
+    assert.equal(yearScope.isAcademicYearFolderName(name), true, name);
     assert.equal(yearScope.classifyYearFolder(name), 3, name);
   });
   ["Year 4", "4th Year"].forEach(function (name) {
-    assert.equal(yearScope.isYearOneOrTwoFolderName(name), true, name);
+    assert.equal(yearScope.isAcademicYearFolderName(name), true, name);
     assert.equal(yearScope.classifyYearFolder(name), 4, name);
   });
   const names = [
@@ -83,7 +83,7 @@ test("matches Year 3 and Year 4, but not unrelated folders", function () {
   ];
   names.forEach(function (name) {
     assert.equal(
-      yearScope.isYearOneOrTwoFolderName(name),
+      yearScope.isAcademicYearFolderName(name),
       false,
       "expected unprotected: " + name
     );

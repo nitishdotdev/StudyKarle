@@ -155,6 +155,26 @@ const publicApiLimiter = rateLimit({
   },
 });
 
+// Guest checkout is anonymous, so limits are IP-scoped here. Per-email and
+// per-day limits are enforced in the payment service, where the email is known.
+const guestCheckoutLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: int("GUEST_CHECKOUT_RATE_LIMIT_MAX", 30),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  message: { success: false, message: "Too many checkout requests. Please try again later." },
+});
+
+const guestSubmitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: int("GUEST_SUBMIT_RATE_LIMIT_MAX", 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  message: { success: false, message: "Too many payment submissions. Please try again later." },
+});
+
 const communityUploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: int("COMMUNITY_UPLOAD_RATE_LIMIT_MAX", 10),
@@ -188,5 +208,7 @@ module.exports = {
   sensitiveActionLimiter: sensitiveActionLimiter,
   publicApiLimiter: publicApiLimiter,
   communityUploadLimiter: communityUploadLimiter,
+  guestCheckoutLimiter: guestCheckoutLimiter,
+  guestSubmitLimiter: guestSubmitLimiter,
   authenticatedActionLimiter: authenticatedActionLimiter,
 };

@@ -1,6 +1,7 @@
 const db = require("../config/db");
 const env = require("../config/env");
 const driveService = require("./driveService");
+const { reconcileReviewUploads } = require("./communityReconciliationService");
 const logger = require("../utils/logger");
 
 const BATCH_SIZE = 50;
@@ -52,6 +53,13 @@ function startCommunityRetention() {
       const result = await cleanExpiredSubmissions({ afterId });
       afterId = result.nextId;
       if (result.deleted) logger.info("Community retention removed " + result.deleted + " expired submissions");
+      if (afterId === 0) {
+        // One reconciliation pass per completed retention cycle.
+        const reconciled = await reconcileReviewUploads().catch(() => null);
+        if (reconciled && !reconciled.skipped && (reconciled.orphanFiles || reconciled.staleReservations)) {
+          logger.info("Community reconciliation removed " + reconciled.orphanFiles + " orphaned files and " + reconciled.staleReservations + " stale reservations");
+        }
+      }
     } catch (_) {
       logger.warn("Community retention could not verify quarantine or query pending deletions");
     } finally {

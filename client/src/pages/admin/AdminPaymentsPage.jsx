@@ -290,7 +290,12 @@ function PaymentRequests() {
               </div>
             </dl>
             {selected.hasScreenshot ? (
-              <AdminPaymentScreenshot paymentId={selected.id} />
+              <>
+                <p className="text-body-sm text-text-muted">
+                  The screenshot and UTR are supporting evidence submitted by the student. Neither is a verified bank transaction; confirm the payment before approving.
+                </p>
+                <AdminPaymentScreenshot paymentId={selected.id} />
+              </>
             ) : (
               <p className="text-body-sm text-text-muted">No screenshot uploaded yet.</p>
             )}

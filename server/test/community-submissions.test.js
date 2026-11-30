@@ -19,21 +19,39 @@ const folderChecks = [];
 let safeFolder = true;
 
 const dbPath = require.resolve("../src/config/db");
-require.cache[dbPath] = {
-  exports(table) {
-    assert.equal(table, "community_submissions");
-    return {
-      insert(values) {
-        const row = { ...values, id: submissions.length + 1, status: "pending" };
-        submissions.push(row);
-        return { returning: async () => [row] };
-      },
-      where({ id }) {
-        return { first: async () => submissions.find((row) => row.id === Number(id)) };
-      },
-    };
-  },
-};
+function communityTable(name) {
+  assert.equal(name, "community_submissions");
+  return {
+    insert(values) {
+      const row = { ...values, id: submissions.length + 1 };
+      submissions.push(row);
+      return { returning: async () => [row] };
+    },
+    where(criteria) {
+      const matches = () => submissions.filter((row) =>
+        row.id === Number(criteria.id) && (criteria.status === undefined || row.status === criteria.status));
+      return {
+        first: async () => matches()[0],
+        update(patch) {
+          return {
+            returning: async () => {
+              const found = matches();
+              for (const row of found) Object.assign(row, patch);
+              return found;
+            },
+          };
+        },
+        del: async () => {
+          const found = matches();
+          for (const row of found) submissions.splice(submissions.indexOf(row), 1);
+          return found.length;
+        },
+      };
+    },
+  };
+}
+communityTable.fn = { now: () => new Date() };
+require.cache[dbPath] = { exports: communityTable };
 
 const drivePath = require.resolve("../src/services/driveService");
 require.cache[drivePath] = {

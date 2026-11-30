@@ -4,6 +4,14 @@ const asyncHandler = require("../middleware/asyncHandler");
 const resourceSeo = require("../services/resourceSeoService");
 
 const router = express.Router();
+const env = require("../config/env");
+
+// Staging and other non-production backends must never be indexed, even if they
+// are reachable from a crawlable host. Canonical URLs still point at production.
+router.use(function (req, res, next) {
+  if (!env.seo.indexable) res.set("X-Robots-Tag", "noindex, nofollow");
+  next();
+});
 const SITE_URL = "https://www.studykarle.me";
 const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
 
@@ -102,8 +110,11 @@ const SITEMAP_PAGE_SIZE = 10000;
 const PUBLIC_CACHE = "public, max-age=0, s-maxage=300";
 
 router.get("/sitemap.xml", publicApiLimiter, asyncHandler(async function (req, res) {
-  const entries = STATIC_PUBLIC_PATHS.map((path) => ({ path })).concat(await resourceSeo.sitemapResources());
-  const pageCount = Math.ceil(entries.length / SITEMAP_PAGE_SIZE);
+  const entries = env.seo.indexable
+    ? STATIC_PUBLIC_PATHS.map((path) => ({ path })).concat(await resourceSeo.sitemapResources())
+    : [];
+  // An empty catalog is still a valid, empty first page rather than a 404.
+  const pageCount = Math.max(1, Math.ceil(entries.length / SITEMAP_PAGE_SIZE));
   const requestedPage = req.query.page;
   const page = Number(requestedPage ?? 1);
 
@@ -167,7 +178,7 @@ function renderResource(kind) {
       }, ...meta.extraGraph],
     };
     return res.type("html").set("Cache-Control", PUBLIC_CACHE)
-      .send(renderHtmlShell({ ...meta, canonical, schema, bodyHtml }));
+      .send(renderHtmlShell({ ...meta, noindex: meta.noindex || !env.seo.indexable, canonical, schema, bodyHtml }));
   });
 }
 

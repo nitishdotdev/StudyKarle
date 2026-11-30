@@ -80,8 +80,14 @@ function GuestCheckout({ resource }) {
             <input name="email" type="email" required maxLength={254} className="mt-1 w-full rounded-lg border p-2" />
           </label>
           <label className="block font-semibold">
+            UPI transaction reference (optional)
+            <input name="utr" maxLength={35} pattern="[A-Za-z0-9]{6,35}" className="mt-1 w-full rounded-lg border p-2 font-mono" />
+            <span className="mt-1 block text-body-sm font-normal text-text-muted">Letters and digits only. Helps us match your payment faster.</span>
+          </label>
+          <label className="block font-semibold">
             Payment screenshot
             <input name="screenshot" required type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block" />
+            <span className="mt-1 block text-body-sm font-normal text-text-muted">The screenshot is supporting evidence for manual review. It is not a verified bank transaction.</span>
           </label>
           {error && <p className="text-error" role="alert">{error}</p>}
           <button disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-white">

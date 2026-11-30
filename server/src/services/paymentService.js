@@ -175,28 +175,50 @@ function guestPayment(cfg, reference, driveId) {
   };
 }
 
+// Guest checkout is stateless until proof is submitted: the quote returns a signed
+// token bound to (reference, resource) and writes no payment row. The earlier
+// body-email branch was removed; no client or production consumer depended on it.
 async function guestCheckout(input = {}) {
   const cfg = requireAvailableConfig();
+  if (input.email != null || input.name != null) {
+    throw ApiError.badRequest("Contact details are collected after the payment details are shown. Reload the page and try again.");
+  }
   const driveId = String(input.driveId || "").trim();
-  const legacyDetails = input.email != null || input.name != null ? guestIdentity(input) : null;
   if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
   const reference = await uniqueReference();
-
-  if (legacyDetails) {
-    await paymentRequestModel.create({ ...guestPayment(cfg, reference, driveId), ...legacyDetails });
-    return checkoutPayload(cfg, reference, { persisted: true, status: "pending", guest: true });
-  }
   return checkoutPayload(cfg, reference, {
     guest: true,
     checkoutToken: guestCheckoutToken(reference, driveId).toString("base64url"),
   });
 }
 
+const GUEST_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+// UPI transaction references are alphanumeric. Format is checked here; the value
+// is not verified against the bank, so administrators still review the screenshot.
+function normalizeUtr(value) {
+  if (value == null || value === "") return null;
+  const utr = String(value).trim().toUpperCase();
+  if (!/^[A-Z0-9]{6,35}$/.test(utr)) {
+    throw ApiError.badRequest("Enter the UPI transaction reference using 6 to 35 letters or digits.");
+  }
+  return utr;
+}
+
 async function submitGuestProof(reference, file, input = {}) {
   const ref = sanitizeReference(reference);
   if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
+  const driveId = String(input.driveId || "").trim();
+  const token = input.checkoutToken;
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
+      !crypto.timingSafeEqual(Buffer.from(token, "base64url"), guestCheckoutToken(ref, driveId))) {
+    throw ApiError.badRequest("Payment details could not be verified. Open the file again to start checkout.");
+  }
+  const identity = guestIdentity(input);
+  const utr = normalizeUtr(input.utr);
   const check = validatePaymentProof(file);
   if (!check.ok) throw ApiError.badRequest(check.error);
+  const cfg = requireAvailableConfig();
   const proof = {
     proof_bytes: file.buffer,
     proof_mime_type: check.mimeType,
@@ -204,31 +226,38 @@ async function submitGuestProof(reference, file, input = {}) {
     proof_size_bytes: check.size,
     submitted_at: new Date(),
   };
+  const limits = env.guestPayment;
 
-  if (input.checkoutToken != null) {
-    const driveId = String(input.driveId || "").trim();
-    const token = input.checkoutToken;
-    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
-        !crypto.timingSafeEqual(Buffer.from(token, "base64url"), guestCheckoutToken(ref, driveId))) {
-      throw ApiError.badRequest("Payment details could not be verified. Open the file again to start checkout.");
+  return db.transaction(async (trx) => {
+    // Serialize per email so concurrent submissions cannot both pass the caps.
+    await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["guest-email:" + identity.guest_email]);
+    const [recent] = await trx("payment_requests")
+      .where({ guest_email: identity.guest_email })
+      .whereNotNull("submitted_at")
+      .andWhere("submitted_at", ">=", new Date(Date.now() - GUEST_EMAIL_WINDOW_MS))
+      .count("id as n");
+    if (Number(recent.n) >= limits.dailySubmissionsPerEmail) {
+      throw new ApiError(429, "Too many payment submissions for this email today. Try again tomorrow.");
     }
-    const identity = guestIdentity(input);
-    const cfg = requireAvailableConfig();
-    const [payment] = await db("payment_requests")
-      .insert({ ...guestPayment(cfg, ref, driveId), ...identity, ...proof })
+    const [pending] = await trx("payment_requests")
+      .where({ guest_email: identity.guest_email, status: "pending" })
+      .whereNotNull("submitted_at")
+      .count("id as n");
+    if (Number(pending.n) >= limits.maxPendingPerEmail) {
+      throw ApiError.conflict("An earlier payment for this email is still awaiting review.");
+    }
+    if (utr) {
+      await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["utr:" + utr]);
+      const duplicate = await trx("payment_requests").where({ utr }).whereNot({ status: "rejected" }).first("id");
+      if (duplicate) {
+        throw ApiError.conflict("This transaction reference has already been submitted. Contact StudyKarle support if you believe this is an error.");
+      }
+    }
+    const [payment] = await trx("payment_requests")
+      .insert({ ...guestPayment(cfg, ref, driveId), ...identity, ...proof, utr })
       .onConflict("payment_reference").ignore().returning("payment_reference");
     if (!payment) throw ApiError.conflict("This payment can no longer accept proof.");
     return { paymentReference: payment.payment_reference, status: "pending" };
-  }
-
-  return db.transaction(async (trx) => {
-    const row = await trx("payment_requests").where({ payment_reference: ref }).forUpdate().first();
-    if (!row || !row.guest_email) throw ApiError.notFound("Payment request not found.");
-    if (row.status !== "pending" || row.submitted_at) {
-      throw ApiError.conflict("This payment can no longer accept proof.");
-    }
-    const updated = await paymentRequestModel.update(row.id, proof, trx);
-    return { paymentReference: updated.payment_reference, status: updated.status };
   });
 }
 
@@ -478,11 +507,33 @@ async function reissueCredentials(admin, id) {
   });
 }
 
-async function markCredentialsSent(id) {
-  const row = await paymentRequestModel.findById(id);
-  if (!row) throw ApiError.notFound("Payment not found");
-  if (row.status !== "approved") throw ApiError.badRequest("Approve the payment before marking credentials as sent.");
-  return paymentRequestModel.markCredentialsSent(id);
+// Records that a temporary credential handover happened. Only the timestamp and
+// account reference are stored; no password or token is read or logged here.
+async function markCredentialsSent(admin, id) {
+  return db.transaction(async (trx) => {
+    const payment = await trx("payment_requests").where({ id }).forUpdate().first();
+    if (!payment) throw ApiError.notFound("Payment not found.");
+    if (payment.status !== "approved") {
+      throw ApiError.conflict("Approve the payment before marking credentials as sent.");
+    }
+    if (!payment.guest_email || !payment.user_id) {
+      throw ApiError.conflict("This payment does not have a temporary student account.");
+    }
+    if (payment.credentials_sent_at) {
+      // Repeated requests are idempotent: keep the first timestamp, write no second audit row.
+      return { payment, recorded: false };
+    }
+    const updated = await paymentRequestModel.update(id, { credentials_sent_at: new Date() }, trx);
+    await adminActivity.log(
+      admin.id,
+      "temporary_credentials_marked_sent",
+      "payment_requests",
+      payment.id,
+      { userId: payment.user_id },
+      trx
+    );
+    return { payment: updated, recorded: true };
+  });
 }
 
 module.exports = {

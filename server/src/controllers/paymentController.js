@@ -152,7 +152,13 @@ module.exports = {
   }),
 
   adminMarkCredentialsSent: asyncHandler(async function (req, res) {
-    const payment = await paymentService.markCredentialsSent(req.params.id);
-    return ApiResponse.ok(res, { credentialsSentAt: payment.credentials_sent_at });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw ApiError.badRequest("Invalid payment ID.");
+    const result = await paymentService.markCredentialsSent(req.user, id);
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.ok(res, {
+      credentialsSentAt: result.payment.credentials_sent_at,
+      recorded: result.recorded,
+    });
   }),
 };

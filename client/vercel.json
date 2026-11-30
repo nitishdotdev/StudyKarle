@@ -1,6 +1,21 @@
 {
   "headers": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": ".*\\.vercel\\.app"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/login",
       "headers": [
         {
@@ -139,15 +154,45 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
       "destination": "https://studykarle-backend.onrender.com/api/$1"
     },
     {
+      "source": "/api/(.*)",
+      "destination": "https://studykarle-staging-backend.onrender.com/api/$1"
+    },
+    {
       "source": "/sitemap.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
+      "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/sitemap.xml"
+    },
+    {
+      "source": "/seo/sitemap.xml",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
       "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
     },
     {
       "source": "/seo/sitemap.xml",
-      "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/sitemap.xml"
     },
     {
       "source": "/explore",
@@ -158,10 +203,14 @@
       "has": [
         {
           "type": "host",
-          "value": "www\\.studykarle\\.me"
+          "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
       "destination": "https://studykarle-backend.onrender.com/seo/folder/:id/:slug"
+    },
+    {
+      "source": "/explore/f/:id/:slug",
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/folder/:id/:slug"
     },
     {
       "source": "/explore/(.*)",
@@ -172,10 +221,14 @@
       "has": [
         {
           "type": "host",
-          "value": "www\\.studykarle\\.me"
+          "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
       "destination": "https://studykarle-backend.onrender.com/seo/resource/:id/:slug"
+    },
+    {
+      "source": "/resource/:id/:slug",
+      "destination": "https://studykarle-staging-backend.onrender.com/seo/resource/:id/:slug"
     },
     {
       "source": "/resource/(.*)",
@@ -279,6 +332,17 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "studykarle.me"
+        }
+      ],
+      "destination": "https://www.studykarle.me/:path*",
+      "permanent": true
+    },
     {
       "source": "/courses",
       "destination": "/explore",

@@ -37,9 +37,15 @@ async function decorateListing(data) {
 }
 
 async function root() { return decorateListing(await driveNodeService.listRoot()); }
-async function folder(id) { return decorateListing(await driveNodeService.listFolder(id)); }
+async function folder(id) {
+  const data = await driveNodeService.listFolder(id);
+  if (!data || !data.node || data.node.kind !== "folder") throw ApiError.notFound("Resource not found");
+  return decorateListing(data);
+}
 async function file(id) {
   const data = await driveNodeService.getFile(id);
+  // Identifier manipulation (e.g. a folder id sent to the file endpoint) must not return other kinds.
+  if (!data || !data.node || data.node.kind !== "file") throw ApiError.notFound("Resource not found");
   return {
     node: publicNode(data.node),
     parent: data.parent ? publicNode(data.parent) : null,

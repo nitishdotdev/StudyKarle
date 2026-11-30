@@ -16,7 +16,7 @@ function classifyYearFolder(name) {
   return null;
 }
 
-function isYearOneOrTwoFolderName(name) {
+function isAcademicYearFolderName(name) {
   return classifyYearFolder(name) !== null;
 }
 
@@ -42,7 +42,7 @@ function folderNamesFromPath(path, kind) {
 
 function isProtectedNode(node) {
   if (!node) return false;
-  if (node.kind === "folder" && isYearOneOrTwoFolderName(node.name)) {
+  if (node.kind === "folder" && isAcademicYearFolderName(node.name)) {
     return true;
   }
   if (isProtectedByAncestry(node.ancestors)) {
@@ -50,7 +50,7 @@ function isProtectedNode(node) {
   }
   const folders = folderNamesFromPath(node.path, node.kind);
   for (let i = 0; i < folders.length; i++) {
-    if (isYearOneOrTwoFolderName(folders[i])) return true;
+    if (isAcademicYearFolderName(folders[i])) return true;
   }
   return false;
 }
@@ -58,7 +58,7 @@ function isProtectedNode(node) {
 module.exports = {
   normalizeName,
   classifyYearFolder,
-  isYearOneOrTwoFolderName,
+  isAcademicYearFolderName,
   isProtectedByAncestry,
   isProtectedNode,
 };

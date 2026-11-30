@@ -11,6 +11,9 @@ process.env.JWT_SECRET = "payment_integration_test_secret";
 process.env.PAYMENT_UPI_ID = "test@upi";
 process.env.PAYMENT_ACCESS_ENDS_AT = "2099-12-31T18:30:00Z";
 process.env.GOOGLE_DRIVE_FOLDER_ID = "test-payment-root";
+// Every test here shares one loopback IP; the per-email caps are what these tests exercise.
+process.env.GUEST_SUBMIT_RATE_LIMIT_MAX = "500";
+process.env.GUEST_CHECKOUT_RATE_LIMIT_MAX = "500";
 const db = require("../src/config/db");
 const payments = require("../src/services/paymentService");
 const auth = require("../src/services/authService");
@@ -187,6 +190,40 @@ test("reissue is admin-only, expires old credentials and rotates sessions throug
   assert.ok(!JSON.stringify(logs).includes(temporaryPassword));
 });
 
+test("credential-delivery marking is admin-only, validated, idempotent and audited without secrets", async () => {
+  const row = await payment(address("delivery"));
+  const unapproved = await payment(address("delivery-pending"));
+  const approved = await payments.approve(admin, row.id);
+  const path = (id) => "/api/admin/payments/" + id + "/credentials-sent";
+  const options = { method: "POST", body: {} };
+  const plain = await student(address("plain-student"));
+
+  assert.equal((await request(path(row.id), options)).status, 401);
+  assert.equal((await request(path(row.id), { ...options, session: cookie(plain) })).status, 403);
+  assert.equal((await request(path("not-a-number"), { ...options, session: cookie(admin) })).status, 400);
+  assert.equal((await request(path("0"), { ...options, session: cookie(admin) })).status, 400);
+  assert.equal((await request(path(unapproved.id), { ...options, session: cookie(admin) })).status, 409);
+
+  const first = await request(path(row.id), { ...options, session: cookie(admin) });
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("cache-control"), "private, no-store");
+  const firstBody = (await first.json()).data;
+  assert.equal(firstBody.recorded, true);
+  assert.ok(firstBody.credentialsSentAt);
+
+  const repeat = await request(path(row.id), { ...options, session: cookie(admin) });
+  assert.equal(repeat.status, 200);
+  const repeatBody = (await repeat.json()).data;
+  assert.equal(repeatBody.recorded, false);
+  assert.equal(new Date(repeatBody.credentialsSentAt).getTime(), new Date(firstBody.credentialsSentAt).getTime());
+
+  const logs = await db("admin_activity").where({ admin_id: admin.id, action: "temporary_credentials_marked_sent" });
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].entity_type, "payment_requests");
+  assert.equal(logs[0].entity_id, row.id);
+  assert.ok(!JSON.stringify(logs).includes(approved.temporaryPassword));
+});
+
 test("all four years expose public metadata while direct file endpoints require paid access", async () => {
   const account = await student(address("four-year-file-gate"));
   const session = cookie(account);
@@ -265,16 +302,57 @@ test("guest can view UPI details before sharing identity, then submit email and 
   assert.equal(row.status, "pending");
 });
 
-test("a previously persisted guest checkout can still accept proof", async () => {
-  const email = address("old-checkout");
+test("the legacy body-email checkout is rejected and writes no payment row", async () => {
+  const email = address("legacy-checkout");
   const checkout = await request("/api/payments/guest/checkout", {
     method: "POST",
-    body: { driveId: prefix + "-pdf", email, name: "Existing guest checkout" },
+    body: { driveId: prefix + "-pdf", email, name: "Legacy guest checkout" },
   });
-  assert.equal(checkout.status, 201);
-  const { data } = await checkout.json();
-  const row = await db("payment_requests").where({ payment_reference: data.paymentReference }).first();
-  paymentIds.push(row.id);
-  assert.equal(row.guest_email, email);
-  assert.equal((await paymentProof({ paymentReference: data.paymentReference })).status, 200);
+  assert.equal(checkout.status, 400);
+  assert.equal(await db("payment_requests").where({ guest_email: email }).first(), undefined);
+});
+
+test("proof submission requires the signed checkout token for its own reference", async () => {
+  const row = await payment(address("no-token"));
+  await db("payment_requests").where({ id: row.id }).update({ submitted_at: null, proof_size_bytes: null, status: "pending" });
+  const attempt = await paymentProof({ paymentReference: row.payment_reference, driveId: prefix + "-pdf", name: "No Token", email: address("no-token") });
+  assert.equal(attempt.status, 400);
+  const stored = await db("payment_requests").where({ id: row.id }).first();
+  assert.equal(stored.submitted_at, null);
+});
+
+async function quoteAndSubmit(email, extra = {}) {
+  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: prefix + "-pdf" } });
+  const { data } = await quote.json();
+  const result = await paymentProof({
+    driveId: prefix + "-pdf",
+    paymentReference: data.paymentReference,
+    checkoutToken: data.checkoutToken,
+    name: "Cap Test",
+    email,
+    ...extra,
+  });
+  if (result.status === 200) {
+    const row = await db("payment_requests").where({ payment_reference: data.paymentReference }).first();
+    paymentIds.push(row.id);
+  }
+  return result;
+}
+
+test("guest submissions cap pending reviews per email, reject malformed or duplicate UTR references", async () => {
+  const email = address("caps");
+  assert.equal((await quoteAndSubmit(email, { utr: "BAD!REF" })).status, 400);
+  assert.equal((await quoteAndSubmit(email, { utr: "ABC12345" })).status, 200);
+  assert.equal((await quoteAndSubmit(email, { utr: "abc12345" })).status, 409, "UTR comparison is case-insensitive");
+  assert.equal((await quoteAndSubmit(address("other-caps"), { utr: "ABC12345" })).status, 409);
+  assert.equal((await quoteAndSubmit(email, { utr: "XYZ98765" })).status, 200);
+  assert.equal((await quoteAndSubmit(email, { utr: "QRS55555" })).status, 409, "pending-review cap of two per email");
+
+  const stored = await db("payment_requests").where({ guest_email: email }).orderBy("id");
+  assert.equal(stored.length, 2);
+  assert.deepEqual(stored.map((row) => row.utr), ["ABC12345", "XYZ98765"]);
+
+  const rejected = stored[0];
+  await payments.reject(admin, rejected.id, "Screenshot did not match");
+  assert.equal((await quoteAndSubmit(address("reuse-after-reject"), { utr: "ABC12345" })).status, 200, "rejected references are released");
 });

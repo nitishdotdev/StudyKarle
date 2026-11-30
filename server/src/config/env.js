@@ -196,6 +196,14 @@ module.exports = {
     retentionDays: Number(process.env.COMMUNITY_REVIEW_RETENTION_DAYS) || 90,
   },
   temporaryPasswordExpiryDays: Number(process.env.TEMPORARY_PASSWORD_EXPIRY_DAYS) || 7,
+  seo: {
+    // Set SEO_INDEXABLE=false on staging so it cannot be indexed.
+    indexable: process.env.SEO_INDEXABLE !== "false",
+  },
+  guestPayment: {
+    dailySubmissionsPerEmail: Number(process.env.GUEST_PAYMENT_DAILY_SUBMISSIONS_PER_EMAIL) || 5,
+    maxPendingPerEmail: Number(process.env.GUEST_PAYMENT_MAX_PENDING_PER_EMAIL) || 2,
+  },
 
   // FIXED: Proper default value with angle brackets
   resendApiKey: process.env.RESEND_API_KEY || "",

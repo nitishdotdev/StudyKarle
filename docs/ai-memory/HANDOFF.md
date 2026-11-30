@@ -168,3 +168,9 @@ offline PDF/library/search/download (no service worker).
 ---
 
 *Verify `git log -1` and `git status` before acting.*
+
+## PR #47 continuation (2026-11-30)
+
+- Resumed the remote feature branch from `f0ed4fc`. See the root implementation ledger for the exact scope and CI evidence.
+- Shipped stale-session handling for community submissions, scheduled quarantine retention, resource HTML and the Semester 3/4 sitemap, plus isolated CI coverage for PostgreSQL recovery and browser flows.
+- Hosted end-to-end tests still need a staging backend, database and Drive folder. Preview continues to proxy API calls to the existing production backend.

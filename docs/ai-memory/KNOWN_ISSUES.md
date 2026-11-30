@@ -131,7 +131,7 @@ course.
 
 ---
 
-### I-008 — Recovered branch regresses backend tests [FIXED LOCALLY — CI PENDING]
+### I-008 — Recovered branch regresses backend tests [RESOLVED IN CI]
 
 **Symptom**: On `feat/public-dashboard-resource-discovery` (local `ac59a3a`, remote `7242569`, identical tree `f0fcd6f6`), `cd server && npm test` gives 368 pass and 21 fail out of 389. The base `f41c564` passes all 389. PR #47 CI shows `Backend tests (Node 20)` and `CodeQL` failing; the frontend build and Vercel preview pass.
 
@@ -155,3 +155,7 @@ Keep this issue OPEN until CI is green on the PR head.
 
 *Add new issues above this line with the next sequential ID (I-007, ...).*
 *Move resolved issues to the RESOLVED section with evidence.*
+
+## PR #47 hosted verification
+
+The current Preview is connected to the production Render API. Isolated CI covers checkout and authorization, retention, migrations, resource SEO and synthetic browser flows. Real Drive quarantine and hosted payment/file testing remain release blockers until a separate staging backend is available.

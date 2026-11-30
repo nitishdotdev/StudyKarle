@@ -155,6 +155,15 @@ const publicApiLimiter = rateLimit({
   },
 });
 
+const communityUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: int("COMMUNITY_UPLOAD_RATE_LIMIT_MAX", 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipKey,
+  message: { success: false, message: "Too many uploads. Please try again later." },
+});
+
 const authenticatedActionLimiter = rateLimit({
   windowMs: int("USER_RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000),
   max: int("USER_RATE_LIMIT_MAX", 600),
@@ -178,5 +187,6 @@ module.exports = {
   sessionCheckLimiter: sessionCheckLimiter,
   sensitiveActionLimiter: sensitiveActionLimiter,
   publicApiLimiter: publicApiLimiter,
+  communityUploadLimiter: communityUploadLimiter,
   authenticatedActionLimiter: authenticatedActionLimiter,
 };

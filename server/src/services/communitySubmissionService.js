@@ -16,10 +16,10 @@ function sniff(file) {
 function cleanName(value) { return String(value || "upload").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 255); }
 
 async function create(user, title, file) {
-  const name = String(title || "").trim();
+  const name = typeof title === "string" ? title.trim() : "";
   if (name.length < 2 || name.length > 255) throw ApiError.badRequest("A notes title between 2 and 255 characters is required.");
   if (!file || !file.buffer || !file.buffer.length) throw ApiError.badRequest("A notes file is required.");
-  if (file.size > env.community.maxBytes) throw ApiError.badRequest("Community uploads must be 20MB or smaller.");
+  if (file.size > env.community.maxBytes) throw ApiError.badRequest("The notes file exceeds the community upload size limit.");
   const mime = sniff(file);
   if (!mime || (file.mimetype && file.mimetype !== mime)) throw ApiError.badRequest("Upload a valid PDF, JPEG, or PNG file.");
   if (!env.google.communityReviewFolderId) throw new ApiError(503, "Community uploads are temporarily unavailable.");

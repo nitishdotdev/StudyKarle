@@ -11,7 +11,7 @@ module.exports = {
   update: asyncHandler(async function (req, res) { return ApiResponse.ok(res, await service.update(req.params.id, req.body && req.body.status, req.body && req.body.note, req.user.id)); }),
   download: asyncHandler(async function (req, res) {
     const row = await service.download(req.params.id);
-    res.type(row.mime_type); res.set("Content-Disposition", 'attachment; filename="' + row.original_filename.replace(/"/g, "_") + '"');
+    res.attachment(row.original_filename).type(row.mime_type).set("Cache-Control", "private, no-store");
     await driveService.streamFile(row.drive_file_id, res);
   }),
 };

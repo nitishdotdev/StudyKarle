@@ -1,0 +1,139 @@
+process.env.NODE_ENV = "test";
+process.env.JWT_SECRET = "test_secret_change_me";
+process.env.COOKIE_NAME = "community_test_session";
+process.env.GOOGLE_DRIVE_FOLDER_ID = "academic-library";
+process.env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID = "quarantine";
+
+const assert = require("node:assert/strict");
+const { before, after, test } = require("node:test");
+
+const submissions = [];
+const uploads = [];
+const users = {
+  "1": { id: 1, role: "student" },
+  "2": { id: 2, role: "admin" },
+};
+const folderChecks = [];
+let safeFolder = true;
+
+const dbPath = require.resolve("../src/config/db");
+require.cache[dbPath] = {
+  exports(table) {
+    assert.equal(table, "community_submissions");
+    return {
+      insert(values) {
+        const row = { ...values, id: submissions.length + 1, status: "pending" };
+        submissions.push(row);
+        return { returning: async () => [row] };
+      },
+      where({ id }) {
+        return { first: async () => submissions.find((row) => row.id === Number(id)) };
+      },
+    };
+  },
+};
+
+const drivePath = require.resolve("../src/services/driveService");
+require.cache[drivePath] = {
+  exports: {
+    async assertPrivateReviewFolder(folder, library) {
+      folderChecks.push([folder, library]);
+      if (!safeFolder) throw new Error("Quarantine is inside the academic library");
+    },
+    async uploadFile(buffer, filename, mime, parent) {
+      uploads.push({ filename, mime, parent });
+      return { driveFileId: "private-fixture-" + uploads.length };
+    },
+    async streamFile(id, response) {
+      assert.match(id, /^private-fixture-/);
+      response.send(Buffer.from("%PDF-test"));
+    },
+  },
+};
+
+require.cache[require.resolve("../src/models/userModel")] = {
+  exports: { findById: async (id) => users[id] },
+};
+
+const jwt = require("jsonwebtoken");
+const app = require("../src/app");
+let listener;
+let origin;
+
+before(async () => {
+  listener = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => listener.once("listening", resolve).once("error", reject));
+  origin = "http://127.0.0.1:" + listener.address().port;
+});
+
+after(async () => {
+  if (listener) await new Promise((resolve) => listener.close(resolve));
+});
+
+function session(user) {
+  return process.env.COOKIE_NAME + "=" + jwt.sign({ sub: String(user), tv: 0 }, process.env.JWT_SECRET);
+}
+
+async function submit({ user, title = "Discrete mathematics", contents = "%PDF-test", mime = "application/pdf" } = {}) {
+  const csrfResponse = await fetch(origin + "/api/csrf-token");
+  const csrf = (await csrfResponse.json()).data.csrfToken;
+  const form = new FormData();
+  form.set("title", title);
+  if (contents !== null) form.set("file", new Blob([contents], { type: mime }), "notes.pdf");
+  const cookies = [csrfResponse.headers.get("set-cookie").split(";")[0]];
+  if (user) cookies.push(session(user));
+  return fetch(origin + "/api/community-submissions", {
+    method: "POST",
+    headers: { cookie: cookies.join("; "), "x-csrf-token": csrf, "x-requested-with": "XMLHttpRequest" },
+    body: form,
+  });
+}
+
+test("guest upload stores private quarantine metadata without exposing the Drive ID", async () => {
+  const response = await submit();
+  assert.equal(response.status, 201);
+  assert.deepEqual((await response.json()).data, { id: 1, status: "pending" });
+  assert.equal(submissions[0].user_id, null);
+  assert.deepEqual(folderChecks[0], ["quarantine", "academic-library"]);
+  assert.equal(uploads[0].parent, "quarantine");
+});
+
+test("student upload associates the account using the configured cookie name", async () => {
+  const response = await submit({ user: 1 });
+  assert.equal(response.status, 201);
+  assert.equal(submissions[1].user_id, 1);
+});
+
+test("invalid titles, missing files and mismatched media never reach Drive", async () => {
+  const count = uploads.length;
+  for (const input of [{ title: " " }, { contents: null }, { contents: "<html>" }, { mime: "image/png" }]) {
+    const response = await submit(input);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(uploads.length, count);
+});
+
+test("an unsafe review folder fails closed before storing either file or submission", async () => {
+  const count = uploads.length;
+  safeFolder = false;
+  try {
+    assert.equal((await submit()).status, 503);
+    assert.equal(uploads.length, count);
+    assert.equal(submissions.length, count);
+  } finally {
+    safeFolder = true;
+  }
+});
+
+test("review and download require administrator authorization", async () => {
+  for (const suffix of ["", "/1/download"]) {
+    const url = origin + "/api/admin/community-submissions" + suffix;
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { cookie: session(1) } })).status, 403);
+  }
+  const response = await fetch(origin + "/api/admin/community-submissions/1/download", { headers: { cookie: session(2) } });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-disposition"), /^attachment/);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.equal(await response.text(), "%PDF-test");
+});

@@ -166,6 +166,18 @@
       "destination": "/index.html"
     },
     {
+      "source": "/community-upload",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/feedback",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/change-password",
+      "destination": "/index.html"
+    },
+    {
       "source": "/features",
       "destination": "/features/index.html"
     },

@@ -1,12 +1,33 @@
 const express = require("express");
 const multer = require("multer");
+const env = require("../config/env");
+const ApiError = require("../utils/ApiError");
 const controller = require("../controllers/communityController");
 const authenticate = require("../middleware/authenticate");
-const { publicApiLimiter, authenticatedActionLimiter } = require("../middleware/rateLimiter");
+const { communityUploadLimiter, authenticatedActionLimiter } = require("../middleware/rateLimiter");
+
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
-router.post("/community-submissions", publicApiLimiter, upload.single("file"), function (req, res, next) {
-  if (!req.cookies || !req.cookies.studykarle_token) return next();
-  authenticate(req, res, function (err) { if (err) return next(err); authenticatedActionLimiter(req, res, next); });
-}, controller.submit);
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: env.community.maxBytes, fields: 1, files: 1, parts: 3, fieldSize: 1024 },
+});
+
+function identifyContributor(req, res, next) {
+  if (!req.cookies?.[env.cookieName]) return next();
+  return authenticate(req, res, () => authenticatedActionLimiter(req, res, next));
+}
+
+const singleFile = upload.single("file");
+function parseSubmission(req, res, next) {
+  singleFile(req, res, (error) => {
+    if (error instanceof multer.MulterError) {
+      return next(ApiError.badRequest(error.code === "LIMIT_FILE_SIZE"
+        ? "The notes file exceeds the community upload size limit."
+        : "Submit one notes title and one file."));
+    }
+    return next(error);
+  });
+}
+
+router.post("/community-submissions", communityUploadLimiter, identifyContributor, parseSubmission, controller.submit);
 module.exports = router;

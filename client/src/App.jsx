@@ -224,7 +224,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      <Route path="/community-upload" element={<ProtectedRoute><SuspenseRoute><CommunityUploadPage /></SuspenseRoute></ProtectedRoute>} />
+      <Route path="/community-upload" element={<SuspenseRoute><CommunityUploadPage /></SuspenseRoute>} />
       <Route path="/feedback" element={<ProtectedRoute><SuspenseRoute><FeedbackPage /></SuspenseRoute></ProtectedRoute>} />
       <Route
         path="/admin"

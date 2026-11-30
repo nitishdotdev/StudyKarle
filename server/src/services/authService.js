@@ -73,7 +73,7 @@ module.exports = {
       throw ApiError.unauthorized(GENERIC_LOGIN_ERROR);
     }
 
-    return toSessionUser(user);
+    return user;
   },
 
   async changePassword(userId, currentPassword, newPassword) {
@@ -98,10 +98,11 @@ module.exports = {
       if (user.temporary_password_expires_at && new Date(user.temporary_password_expires_at) <= new Date()) {
         throw ApiError.forbidden("Your temporary password has expired. Contact StudyKarle support.");
       }
-      await userModel.completeTemporaryPasswordChange(userId, newHash);
-      return true;
+      const updated = await userModel.completeTemporaryPasswordChange(userId, newHash, user);
+      if (!updated) throw ApiError.conflict("The temporary password changed or expired. Log in again.");
+      return updated.token_version;
     }
     await userModel.updatePassword(userId, newHash);
-    return false;
+    return null;
   },
 };

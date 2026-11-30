@@ -132,10 +132,9 @@ module.exports = {
 
   login: asyncHandler(async function (req, res) {
     const user = await authService.login(req.body.email, req.body.password);
-    const full = await userModel.findById(user.id);
-    issueSession(res, full || user);
-    await pdfActivityService.recordLogin((full || user).id);
-    return ApiResponse.ok(res, user);
+    issueSession(res, user);
+    await pdfActivityService.recordLogin(user.id);
+    return ApiResponse.ok(res, authService.toSessionUser(user));
   }),
 
   logout: asyncHandler(async function (req, res) {

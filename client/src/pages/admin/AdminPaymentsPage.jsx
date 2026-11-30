@@ -18,6 +18,7 @@ import {
   approveAdminPayment,
   rejectAdminPayment,
   markAdminCredentialsSent,
+  reissueAdminCredentials,
 } from "../../api/paymentApi";
 import useAuthenticatedImage from "../../hooks/useAuthenticatedImage";
 
@@ -121,6 +122,20 @@ function PaymentRequests() {
     }).catch(function (err) { toast.error(err.message); }).finally(function () { setBusy(false); });
   }
 
+  async function handleReissue() {
+    setBusy(true);
+    try {
+      const result = await reissueAdminCredentials(selected.id);
+      setTemporaryPassword(result.temporaryPassword);
+      setSelected({ ...selected, credentialsSentAt: null });
+      load();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const payments = data && data.payments ? data.payments : [];
 
   return (
@@ -220,11 +235,14 @@ function PaymentRequests() {
       <Modal
         open={!!selected}
         onClose={function () {
-          if (!busy) setSelected(null);
+          if (!busy) {
+            setTemporaryPassword("");
+            setSelected(null);
+          }
         }}
         title={selected ? "Review " + selected.paymentReference : "Review payment"}
         footer={
-          selected && selected.status === "pending" ? (
+          temporaryPassword ? null : selected && selected.status === "pending" ? (
             <div className="flex flex-wrap gap-3 justify-end">
               <Button variant="danger" onClick={handleReject} loading={busy}>
                 Reject
@@ -233,8 +251,11 @@ function PaymentRequests() {
                 Approve
               </Button>
             </div>
-          ) : selected && selected.status === "approved" && !selected.credentialsSentAt ? (
-            <Button onClick={handleCredentialsSent} loading={busy}>Mark credentials sent</Button>
+          ) : selected?.status === "approved" ? (
+            <div className="flex flex-wrap gap-3 justify-end">
+              {selected.canReissueCredentials && <Button variant="secondary" onClick={handleReissue} loading={busy}>Reissue temporary password</Button>}
+              {selected.canReissueCredentials && !selected.credentialsSentAt && <Button onClick={handleCredentialsSent} loading={busy}>Mark credentials sent</Button>}
+            </div>
           ) : null
         }
       >

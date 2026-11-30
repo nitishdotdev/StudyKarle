@@ -85,6 +85,7 @@ module.exports = {
         }).concat([
           "users.name as student_name",
           "users.email as student_email",
+          "users.must_change_password",
           "payment_requests.guest_email",
           "payment_requests.guest_name",
           "payment_requests.requested_drive_id",

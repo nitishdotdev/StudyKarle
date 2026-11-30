@@ -10,6 +10,7 @@ const logger = require("../utils/logger");
 const userModel = require("../models/userModel");
 const bcrypt = require("bcryptjs");
 const env = require("../config/env");
+const adminActivity = require("../models/adminActivityModel");
 const driveNodeModel = require("../models/driveNodeModel");
 
 function hasSubmittedProof(row) {
@@ -29,7 +30,7 @@ async function qrDataUrl(upiUri) {
 }
 
 function randomReference() {
-  return "SK-" + crypto.randomBytes(4).toString("hex").toUpperCase();
+  return "SK-" + crypto.randomBytes(8).toString("hex").toUpperCase();
 }
 
 async function uniqueReference() {
@@ -38,7 +39,7 @@ async function uniqueReference() {
     const existing = await paymentRequestModel.findByReference(ref);
     if (!existing) return ref;
   }
-  return "SK-" + Date.now().toString(36).toUpperCase();
+  throw ApiError.conflict("Could not generate a payment reference. Please try again.");
 }
 
 function toStudentPaymentView(row) {
@@ -155,8 +156,6 @@ async function guestCheckout(input) {
   if (!isPlausibleEmail(email)) throw ApiError.badRequest("A valid student email address is required.");
   if (name.length < 2 || name.length > 120) throw ApiError.badRequest("Your name must be between 2 and 120 characters.");
   if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
-  const pending = await paymentRequestModel.findPendingByEmail(email);
-  if (pending && pending.submitted_at) return pendingCheckoutPayload(cfg, pending);
   const reference = await uniqueReference();
   await paymentRequestModel.create({
     payment_reference: reference, amount_rupees: cfg.amountRupees, currency: cfg.currency,
@@ -169,16 +168,20 @@ async function guestCheckout(input) {
 async function submitGuestProof(reference, file) {
   const ref = sanitizeReference(reference);
   if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
-  const row = await paymentRequestModel.findByReference(ref);
-  if (!row || !row.guest_email) throw ApiError.notFound("Payment request not found.");
-  if (row.submitted_at) throw ApiError.conflict("Payment proof has already been submitted.");
   const check = validatePaymentProof(file);
   if (!check.ok) throw ApiError.badRequest(check.error);
-  const updated = await paymentRequestModel.update(row.id, {
-    proof_bytes: file.buffer, proof_mime_type: check.mimeType, proof_filename: check.originalName,
-    proof_size_bytes: check.size, submitted_at: new Date(), status: "pending",
+  return db.transaction(async (trx) => {
+    const row = await trx("payment_requests").where({ payment_reference: ref }).forUpdate().first();
+    if (!row || !row.guest_email) throw ApiError.notFound("Payment request not found.");
+    if (row.status !== "pending" || row.submitted_at) {
+      throw ApiError.conflict("This payment can no longer accept proof.");
+    }
+    const updated = await paymentRequestModel.update(row.id, {
+      proof_bytes: file.buffer, proof_mime_type: check.mimeType, proof_filename: check.originalName,
+      proof_size_bytes: check.size, submitted_at: new Date(),
+    }, trx);
+    return { paymentReference: updated.payment_reference, status: updated.status };
   });
-  return { paymentReference: updated.payment_reference, status: updated.status };
 }
 
 async function checkout(user, requestedReference) {
@@ -288,6 +291,7 @@ function toAdminPaymentView(row) {
     provisioningStatus: row.provisioning_status || "not_required",
     provisionedAt: row.provisioned_at || null,
     credentialsSentAt: row.credentials_sent_at || null,
+    canReissueCredentials: row.status === "approved" && !!row.guest_email && !!row.must_change_password,
   };
 }
 
@@ -345,7 +349,7 @@ async function approve(adminUser, id) {
       if (existing && existing.role !== "student") throw ApiError.badRequest("Payment email belongs to a non-student account.");
       if (existing) userId = existing.id;
       else {
-        temporaryPassword = crypto.randomBytes(9).toString("base64url");
+        temporaryPassword = crypto.randomBytes(18).toString("base64url");
         const hash = await bcrypt.hash(temporaryPassword, 10);
         const user = await userModel.create({ name: row.guest_name, email: row.guest_email, passwordHash: hash, role: "student" }, trx);
         await userModel.setTemporaryPassword(user.id, hash, new Date(Date.now() + env.temporaryPasswordExpiryDays * 86400000), trx);
@@ -353,6 +357,8 @@ async function approve(adminUser, id) {
       }
     }
     if (!userId) throw ApiError.badRequest("Payment request is missing a student account.");
+    const student = await userModel.findById(userId, trx);
+    if (!student || student.role !== "student") throw ApiError.badRequest("Payment must belong to a student account.");
     const updated = await paymentRequestModel.update(
       id,
       {
@@ -402,6 +408,28 @@ async function reject(adminUser, id, note) {
   });
 }
 
+async function reissueCredentials(admin, id) {
+  const temporaryPassword = crypto.randomBytes(18).toString("base64url");
+  const hash = await bcrypt.hash(temporaryPassword, 10);
+
+  return db.transaction(async (trx) => {
+    const payment = await trx("payment_requests").where({ id }).forUpdate().first();
+    if (!payment) throw ApiError.notFound("Payment not found.");
+    if (payment.status !== "approved" || !payment.guest_email || !payment.user_id) {
+      throw ApiError.conflict("This payment does not have a temporary student account.");
+    }
+    const user = await userModel.findById(payment.user_id, trx);
+    if (!user || user.role !== "student" || !user.must_change_password) {
+      throw ApiError.conflict("This account no longer uses temporary credentials.");
+    }
+    const expiresAt = new Date(Date.now() + env.temporaryPasswordExpiryDays * 86400000);
+    await userModel.setTemporaryPassword(user.id, hash, expiresAt, trx, true);
+    await paymentRequestModel.update(id, { credentials_sent_at: null }, trx);
+    await adminActivity.log(admin.id, "temporary_credentials_reissued", "payment_requests", payment.id, { userId: user.id }, trx);
+    return { email: user.email, temporaryPassword, expiresAt };
+  });
+}
+
 async function markCredentialsSent(id) {
   const row = await paymentRequestModel.findById(id);
   if (!row) throw ApiError.notFound("Payment not found");
@@ -422,6 +450,7 @@ module.exports = {
   approve,
   reject,
   markCredentialsSent,
+  reissueCredentials,
   guestCheckout,
   submitGuestProof,
   toStudentPaymentView,

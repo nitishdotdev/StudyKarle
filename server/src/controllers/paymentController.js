@@ -123,6 +123,7 @@ module.exports = {
 
   adminApprove: asyncHandler(async function (req, res) {
     const result = await paymentService.approve(req.user, req.params.id);
+    res.set("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, {
       status: result.payment.status,
       reviewedAt: result.payment.reviewed_at,
@@ -140,6 +141,13 @@ module.exports = {
       reviewedAt: result.payment.reviewed_at,
       reviewedBy: result.payment.reviewed_by,
     });
+  }),
+
+  adminReissueCredentials: asyncHandler(async function (req, res) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw ApiError.badRequest("Invalid payment ID.");
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.ok(res, await paymentService.reissueCredentials(req.user, id));
   }),
 
   adminMarkCredentialsSent: asyncHandler(async function (req, res) {

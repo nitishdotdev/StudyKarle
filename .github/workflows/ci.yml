@@ -59,6 +59,7 @@ jobs:
           npm run migrate
           node --test test/search-postgres.test.js
           node --test test/semester-access-postgres.test.js
+          node --test test/payment-provisioning-postgres.test.js
 
   frontend-build:
     name: Frontend production build (Node 20)

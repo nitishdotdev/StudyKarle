@@ -94,3 +94,8 @@ export function setAdminSemesterAccessRevoked(id, revoked) {
   return axiosClient.patch("/admin/semester-access/" + encodeURIComponent(id), { revoked })
     .then((res) => res.data.data);
 }
+
+export function reissueAdminCredentials(id) {
+  return axiosClient.post("/admin/payments/" + encodeURIComponent(id) + "/reissue-credentials", {})
+    .then((response) => response.data.data);
+}

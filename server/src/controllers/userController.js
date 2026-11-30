@@ -33,12 +33,11 @@ module.exports = {
   }),
 
   changePassword: asyncHandler(async function (req, res) {
-    const rotated = await authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword);
-    if (rotated) {
-      const fresh = await userModel.findById(req.user.id);
-      tokenService.setAuthCookie(res, tokenService.signToken(fresh.id, fresh.token_version || 0));
+    const version = await authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword);
+    if (version !== null) {
+      tokenService.setAuthCookie(res, tokenService.signToken(req.user.id, version));
     }
-    return ApiResponse.ok(res, { updated: true, sessionRotated: rotated });
+    return ApiResponse.ok(res, { updated: true, sessionRotated: version !== null });
   }),
 
   continueStudying: asyncHandler(async function (req, res) {

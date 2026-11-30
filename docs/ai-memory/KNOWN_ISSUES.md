@@ -131,5 +131,27 @@ course.
 
 ---
 
+### I-008 — Recovered branch regresses backend tests [FIXED LOCALLY — CI PENDING]
+
+**Symptom**: On `feat/public-dashboard-resource-discovery` (local `ac59a3a`, remote `7242569`, identical tree `f0fcd6f6`), `cd server && npm test` gives 368 pass and 21 fail out of 389. The base `f41c564` passes all 389. PR #47 CI shows `Backend tests (Node 20)` and `CodeQL` failing; the frontend build and Vercel preview pass.
+
+**Evidence and causes**:
+- Test double: the `config/db.js` stub in `payment-http.test.js` gives `transaction()` a non-callable `trx`. Patch 2 `approve`/`reject` call `trx(...)` and `trx.raw(...)`. Five failures show `TypeError: trx is not a function`.
+- Year 3/4 paywall: patch 1 classifies Year 3 and 4 as protected (`yearScopeService.js`). Tests that expect Year 3 to be free fail, for example `search-http` "Year 3 hits ... remain free" and the `y3-pdf` fixture in `payment-http`. The owner confirmed Year 3 and 4 are paywalled, so these expectations are stale.
+- `public-seo-courses` sitemap test expects `/courses`, which was removed on purpose.
+- Not yet traced: the remaining Drive and share access failures.
+
+**Environment limit**: no PostgreSQL server in this sandbox (`ECONNREFUSED 127.0.0.1:5432`), so DB-backed payment paths are not verified.
+
+**Evidence of the fix (local, 2026-11-30)**:
+- `cd server && npm test` without a database: 397 of 397 pass (base `f41c564`: 389 of 389).
+- Fresh PostgreSQL 19.0 (local, not production's version): `npm run migrate` applies all 31 migrations; `course-publication-postgres`, `search-postgres` and `semester-access-postgres` pass.
+- Year 3 and Year 4 expectations updated to the paywall policy (owner-confirmed); `trx` stub made callable; `/courses` sitemap expectation updated.
+- Not yet verified: GitHub CI on the new head commit and the CodeQL rerun.
+
+Keep this issue OPEN until CI is green on the PR head.
+
+**Next step**: confirm CI and CodeQL on the new head; then close I-008.
+
 *Add new issues above this line with the next sequential ID (I-007, ...).*
 *Move resolved issues to the RESOLVED section with evidence.*

@@ -197,12 +197,11 @@ test("SSR SEO course pages and dynamic sitemap render valid canonicals, JSON-LD,
     const sitemapRes = await request(port, "GET", "/seo/sitemap.xml");
     assert.equal(sitemapRes.status, 200);
     assert.match(sitemapRes.headers["content-type"], /application\/xml/);
-    assert.ok(sitemapRes.text.includes("<loc>https://www.studykarle.me/courses</loc>"));
-    assert.ok(
-      sitemapRes.text.includes(
-        "<loc>https://www.studykarle.me/courses/elements-of-aiml</loc><lastmod>2026-10-18</lastmod>"
-      )
-    );
+    // Courses are retired from public discovery: the sitemap lists the
+    // resource dashboard instead and no course URLs.
+    assert.equal(sitemapRes.text.includes("<loc>https://www.studykarle.me/courses</loc>"), false);
+    assert.equal(sitemapRes.text.includes("/courses/elements-of-aiml"), false);
+    assert.ok(sitemapRes.text.includes("<loc>https://www.studykarle.me/explore</loc>"));
 
     const catalogRes = await request(port, "GET", "/seo/courses");
     assert.equal(catalogRes.status, 200);

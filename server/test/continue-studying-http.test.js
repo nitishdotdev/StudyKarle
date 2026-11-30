@@ -745,7 +745,8 @@ test("Drive and legacy note items include current metadata and navigation hrefs"
   assert.equal(items[0].title, "Current Networks.pdf");
   assert.equal(items[0].context, "Computer Science");
   assert.equal(items[0].href, "/drive/file/renamed");
-  assert.equal(items[0].canPreview, true);
+  // Year 3 material is paywalled; an unpaid student must not see a preview.
+  assert.equal(items[0].canPreview, false);
   assert.equal(items[1].resourceType, "note");
   assert.equal(items[1].title, "Handwritten OS");
   assert.equal(items[1].context, "Operating Systems");

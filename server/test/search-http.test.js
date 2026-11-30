@@ -126,6 +126,17 @@ function seedLibrary() {
     size_bytes: 8000,
     modified_time: "2026-03-01T00:00:00.000Z",
   });
+  driveNodes.set("open-guide", {
+    drive_id: "open-guide",
+    parent_drive_id: "root-folder",
+    name: "Open Study Guide.pdf",
+    mime_type: "application/pdf",
+    kind: "file",
+    depth: 1,
+    path: "Open Study Guide.pdf",
+    size_bytes: 1000,
+    modified_time: "2026-03-03T00:00:00.000Z",
+  });
   driveNodes.set("gdoc", {
     drive_id: "gdoc",
     parent_drive_id: "year3",
@@ -618,14 +629,27 @@ test("protected Drive hits keep 402 flags and never leak file contents", async f
 
 test("unprotected Drive hits remain previewable without paying", async function () {
   const student = await createStudent("Open");
+  const res = await authedGet(student, "/api/search?q=Open%20Study%20Guide");
+  assert.equal(res.status, 200);
+  const hit = resultItems(res).find(function (row) {
+    return row.nodeId === "open-guide";
+  });
+  assert.ok(hit);
+  assert.equal(hit.protected, false);
+  assert.equal(hit.canPreview, true);
+  assert.equal(hit.canDownload, false);
+});
+
+test("Year 3 Drive hits are paywalled in search results", async function () {
+  const student = await createStudent("Year3Hit");
   const res = await authedGet(student, "/api/search?q=thermo&year=3");
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
     return row.nodeId === "thermo";
   });
   assert.ok(hit);
-  assert.equal(hit.protected, false);
-  assert.equal(hit.canPreview, true);
+  assert.equal(hit.protected, true);
+  assert.equal(hit.canPreview, false);
   assert.equal(hit.canDownload, false);
 });
 
@@ -697,7 +721,7 @@ test("unpaid search stays 200 with access flags, never 403", async function () {
   assert.equal(hit.canPreview, false);
 });
 
-test("Year 3 hits carry their academic year and remain free", async function () {
+test("Year 3 hits carry their academic year and remain paywalled", async function () {
   const student = await createStudent("Year3");
   const res = await authedGet(student, "/api/search?q=thermo&year=3");
   assert.equal(res.status, 200);
@@ -706,5 +730,5 @@ test("Year 3 hits carry their academic year and remain free", async function () 
   });
   assert.ok(hit);
   assert.equal(hit.academicYear, 3);
-  assert.equal(hit.protected, false);
+  assert.equal(hit.protected, true);
 });

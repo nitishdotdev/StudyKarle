@@ -2,6 +2,13 @@
 
 Status: **draft / not production-ready**. This document preserves the implementation context for the next coding agent. It is based on the original “StudyKarle — Public Dashboard, Payment Workflow, Community Contributions and SEO/AEO/GEO Implementation” requirements and the later release-blocker requirements. Do not treat any item below as production verified unless explicitly marked verified.
 
+## Follow-up status (2026-11-30)
+
+- Year 3 and Year 4 are paywalled at file level (owner-confirmed). Test expectations were updated to match.
+- Backend suite: 397/397 locally without a database. PostgreSQL integration tests pass on a freshly migrated local database.
+- CodeQL findings addressed locally: feedback route rate limit; guest email check replaced with a linear-time structural check.
+- Still open: resource-level SEO pages, Courses backend routes and course-publication admin still exist, community upload is not reachable without login at `/community-upload`, credential reissue, retention cleanup, browser end-to-end verification, production migration rehearsal. Do not merge or deploy from this document alone.
+
 ## Repository and branch
 
 - Repository: `nitishdotdev/StudyKarle`

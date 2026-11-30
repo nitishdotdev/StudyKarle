@@ -84,13 +84,13 @@ function renderHtmlShell(opts) {
     "</head>\n" +
     "<body>\n" +
     '  <header><a href="' + SITE_URL + '/"><strong>StudyKarle</strong></a>' +
-    '<nav aria-label="Primary"><a href="' + SITE_URL + '/courses">Courses</a> &middot; ' +
+    '<nav aria-label="Primary"><a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/how-it-works">How It Works</a> &middot; ' +
     '<a href="' + SITE_URL + '/signup">Sign Up</a></nav></header>\n' +
     "  <main>\n" +
     opts.bodyHtml +
     "\n  </main>\n" +
-    '  <footer><p>&copy; StudyKarle &middot; <a href="' + SITE_URL + '/courses">All Courses</a> &middot; ' +
+    '  <footer><p>&copy; StudyKarle &middot; <a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/privacy">Privacy</a> &middot; <a href="' + SITE_URL + '/terms">Terms</a></p></footer>\n' +
     "</body>\n" +
     "</html>\n"

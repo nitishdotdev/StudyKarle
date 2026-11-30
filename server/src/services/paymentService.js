@@ -136,12 +136,25 @@ async function previewCheckout(user) {
   });
 }
 
+// Linear-time structural check. A backtracking-prone pattern over untrusted
+// input is avoided deliberately (CodeQL: polynomial regular expression).
+function isPlausibleEmail(value) {
+  if (typeof value !== "string" || value.length < 3 || value.length > 254) return false;
+  if (/\s/.test(value)) return false;
+  const at = value.indexOf("@");
+  if (at <= 0 || value.indexOf("@", at + 1) !== -1) return false;
+  const labels = value.slice(at + 1).split(".");
+  return labels.length >= 2 && labels.every(function (label) {
+    return label.length > 0;
+  });
+}
+
 async function guestCheckout(input) {
   const cfg = requireAvailableConfig();
   const email = String(input && input.email || "").trim().toLowerCase();
   const name = String(input && input.name || "").trim();
   const driveId = String(input && input.driveId || "").trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw ApiError.badRequest("A valid student email address is required.");
+  if (!isPlausibleEmail(email)) throw ApiError.badRequest("A valid student email address is required.");
   if (name.length < 2 || name.length > 120) throw ApiError.badRequest("Your name must be between 2 and 120 characters.");
   if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
   const pending = await paymentRequestModel.findPendingByEmail(email);
@@ -442,6 +455,7 @@ async function markCredentialsSent(id) {
 }
 
 module.exports = {
+  isPlausibleEmail,
   previewCheckout,
   checkout,
   submitProof,

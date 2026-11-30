@@ -51,9 +51,9 @@ async function request(path, { method = "GET", session, body } = {}) {
     headers.cookie = [headers.cookie, csrfResponse.headers.get("set-cookie").split(";")[0]].filter(Boolean).join("; ");
     headers["x-requested-with"] = "XMLHttpRequest";
     headers["x-csrf-token"] = csrf;
-    headers["content-type"] = "application/json";
+    if (!(body instanceof FormData)) headers["content-type"] = "application/json";
   }
-  return fetch(origin + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  return fetch(origin + path, { method, headers, body: body && (body instanceof FormData ? body : JSON.stringify(body)) });
 }
 
 before(async () => {
@@ -222,4 +222,59 @@ test("all four years expose public metadata while direct file endpoints require 
     const response = await request("/api/drive/files/" + driveId, { session });
     assert.equal(response.status, 200);
   }
+});
+
+function paymentProof(input) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(input)) form.set(key, value);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  form.set("screenshot", new Blob([png], { type: "image/png" }), "proof.png");
+  return request("/api/payments/guest/submit", { method: "POST", body: form });
+}
+
+test("guest can view UPI details before sharing identity, then submit email and proof once", async () => {
+  const driveId = prefix + "-pdf";
+  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId } });
+  assert.equal(quote.status, 201);
+  assert.equal(quote.headers.get("cache-control"), "private, no-store");
+  const { data } = await quote.json();
+  assert.equal(data.amountRupees, 9);
+  assert.equal(data.persisted, false);
+  assert.ok(data.qrDataUrl);
+  assert.equal(await db("payment_requests").where({ payment_reference: data.paymentReference }).first(), undefined);
+
+  const details = {
+    driveId,
+    paymentReference: data.paymentReference,
+    checkoutToken: data.checkoutToken,
+    name: "Fixture Guest",
+    email: address("pay-first").toUpperCase(),
+  };
+  assert.equal((await paymentProof({ ...details, driveId: "wrong-resource" })).status, 400);
+  assert.equal((await paymentProof({ ...details, email: "invalid" })).status, 400);
+  assert.equal(await db("payment_requests").where({ payment_reference: data.paymentReference }).first(), undefined);
+
+  const results = await Promise.all([paymentProof(details), paymentProof(details)]);
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+  const row = await db("payment_requests").where({ payment_reference: data.paymentReference }).first();
+  paymentIds.push(row.id);
+  assert.equal(row.guest_email, address("pay-first"));
+  assert.equal(row.requested_drive_id, driveId);
+  assert.equal(row.proof_size_bytes, 8);
+  assert.ok(row.submitted_at);
+  assert.equal(row.status, "pending");
+});
+
+test("a previously persisted guest checkout can still accept proof", async () => {
+  const email = address("old-checkout");
+  const checkout = await request("/api/payments/guest/checkout", {
+    method: "POST",
+    body: { driveId: prefix + "-pdf", email, name: "Existing guest checkout" },
+  });
+  assert.equal(checkout.status, 201);
+  const { data } = await checkout.json();
+  const row = await db("payment_requests").where({ payment_reference: data.paymentReference }).first();
+  paymentIds.push(row.id);
+  assert.equal(row.guest_email, email);
+  assert.equal((await paymentProof({ paymentReference: data.paymentReference })).status, 200);
 });

@@ -148,38 +148,86 @@ function isPlausibleEmail(value) {
   });
 }
 
-async function guestCheckout(input) {
-  const cfg = requireAvailableConfig();
-  const email = String(input && input.email || "").trim().toLowerCase();
-  const name = String(input && input.name || "").trim();
-  const driveId = String(input && input.driveId || "").trim();
+function guestIdentity(input) {
+  const email = String(input.email || "").trim().toLowerCase();
+  const name = String(input.name || "").trim();
   if (!isPlausibleEmail(email)) throw ApiError.badRequest("A valid student email address is required.");
   if (name.length < 2 || name.length > 120) throw ApiError.badRequest("Your name must be between 2 and 120 characters.");
-  if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
-  const reference = await uniqueReference();
-  await paymentRequestModel.create({
-    payment_reference: reference, amount_rupees: cfg.amountRupees, currency: cfg.currency,
-    upi_id: cfg.upiId, payee_name: cfg.payeeName, status: "pending", guest_email: email,
-    guest_name: name, requested_drive_id: driveId, provisioning_status: "pending",
-  });
-  return checkoutPayload(cfg, reference, { persisted: true, status: "pending", guest: true });
+  return { guest_email: email, guest_name: name };
 }
 
-async function submitGuestProof(reference, file) {
+function guestCheckoutToken(reference, driveId) {
+  return crypto.createHmac("sha256", env.jwtSecret)
+    .update(JSON.stringify(["studykarle-guest-checkout-v1", reference, driveId]))
+    .digest();
+}
+
+function guestPayment(cfg, reference, driveId) {
+  return {
+    payment_reference: reference,
+    amount_rupees: cfg.amountRupees,
+    currency: cfg.currency,
+    upi_id: cfg.upiId,
+    payee_name: cfg.payeeName,
+    status: "pending",
+    requested_drive_id: driveId,
+    provisioning_status: "pending",
+  };
+}
+
+async function guestCheckout(input = {}) {
+  const cfg = requireAvailableConfig();
+  const driveId = String(input.driveId || "").trim();
+  const legacyDetails = input.email != null || input.name != null ? guestIdentity(input) : null;
+  if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
+  const reference = await uniqueReference();
+
+  if (legacyDetails) {
+    await paymentRequestModel.create({ ...guestPayment(cfg, reference, driveId), ...legacyDetails });
+    return checkoutPayload(cfg, reference, { persisted: true, status: "pending", guest: true });
+  }
+  return checkoutPayload(cfg, reference, {
+    guest: true,
+    checkoutToken: guestCheckoutToken(reference, driveId).toString("base64url"),
+  });
+}
+
+async function submitGuestProof(reference, file, input = {}) {
   const ref = sanitizeReference(reference);
   if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
   const check = validatePaymentProof(file);
   if (!check.ok) throw ApiError.badRequest(check.error);
+  const proof = {
+    proof_bytes: file.buffer,
+    proof_mime_type: check.mimeType,
+    proof_filename: check.originalName,
+    proof_size_bytes: check.size,
+    submitted_at: new Date(),
+  };
+
+  if (input.checkoutToken != null) {
+    const driveId = String(input.driveId || "").trim();
+    const token = input.checkoutToken;
+    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
+        !crypto.timingSafeEqual(Buffer.from(token, "base64url"), guestCheckoutToken(ref, driveId))) {
+      throw ApiError.badRequest("Payment details could not be verified. Open the file again to start checkout.");
+    }
+    const identity = guestIdentity(input);
+    const cfg = requireAvailableConfig();
+    const [payment] = await db("payment_requests")
+      .insert({ ...guestPayment(cfg, ref, driveId), ...identity, ...proof })
+      .onConflict("payment_reference").ignore().returning("payment_reference");
+    if (!payment) throw ApiError.conflict("This payment can no longer accept proof.");
+    return { paymentReference: payment.payment_reference, status: "pending" };
+  }
+
   return db.transaction(async (trx) => {
     const row = await trx("payment_requests").where({ payment_reference: ref }).forUpdate().first();
     if (!row || !row.guest_email) throw ApiError.notFound("Payment request not found.");
     if (row.status !== "pending" || row.submitted_at) {
       throw ApiError.conflict("This payment can no longer accept proof.");
     }
-    const updated = await paymentRequestModel.update(row.id, {
-      proof_bytes: file.buffer, proof_mime_type: check.mimeType, proof_filename: check.originalName,
-      proof_size_bytes: check.size, submitted_at: new Date(),
-    }, trx);
+    const updated = await paymentRequestModel.update(row.id, proof, trx);
     return { paymentReference: updated.payment_reference, status: updated.status };
   });
 }

@@ -54,7 +54,7 @@ async function fixture(t, { student = false, mobile = false } = {}) {
     if (path === "/csrf-token") return respond({ csrfToken: "test-token" });
     if (path === "/community-submissions") return respond({ id: 1, status: "pending" }, 201);
     if (path === "/payments/guest/checkout") {
-      return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE" });
+      return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE", checkoutToken: "fixture-quote" });
     }
     if (path === "/payments/guest/submit") return respond({ status: "pending" }, 201);
     if (path === "/drive") return respond({ folders: [], files: [file] });
@@ -90,10 +90,11 @@ test("guest browses all years without payment prompts and starts checkout only w
   await page.getByRole("button", { name: file.name }).click();
   await page.waitForURL((url) => url.pathname === "/access/guest" && url.searchParams.get("resource") === file.nodeId);
   await page.getByRole("heading", { name: "Get StudyKarle access" }).waitFor();
+  await page.getByText("₹9 · Fixture Payee", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Student email").count(), 0);
+  await page.getByRole("button", { name: "I’ve paid" }).click();
   await page.getByLabel("Full name").fill("Fixture Student");
   await page.getByLabel("Student email").fill("student@example.invalid");
-  await page.getByRole("button", { name: "Continue to payment" }).click();
-  await page.getByText("₹9 · Fixture Payee", { exact: true }).waitFor();
   await page.getByLabel("Payment screenshot").setInputFiles({
     name: "proof.png",
     mimeType: "image/png",
@@ -102,7 +103,9 @@ test("guest browses all years without payment prompts and starts checkout only w
   await page.getByRole("button", { name: "Submit payment details" }).click();
   await page.getByText(/Your payment details have been submitted successfully/).waitFor();
   assert.deepEqual(writes.map(([path]) => path), ["/payments/guest/checkout", "/payments/guest/submit"]);
-  assert.equal(JSON.parse(writes[0][1]).driveId, "fixture-notes");
+  assert.deepEqual(JSON.parse(writes[0][1]), { driveId: "fixture-notes" });
+  assert.match(writes[1][1], /student@example\.invalid/);
+  assert.match(writes[1][1], /fixture-quote/);
 });
 
 test("guest can submit private notes from the public mobile navigation", async (t) => {

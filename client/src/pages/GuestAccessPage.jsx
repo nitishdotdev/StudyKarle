@@ -1,10 +1,111 @@
-import React, { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import PublicExplorerShell from "../components/public/PublicExplorerShell";
 import { guestCheckout, submitGuestProof } from "../api/publicLibraryApi";
+
+function GuestCheckout({ resource }) {
+  const quote = useRef(null);
+  const [attempt, setAttempt] = useState(0);
+  const [checkout, setCheckout] = useState(null);
+  const [step, setStep] = useState("pay");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!quote.current) quote.current = guestCheckout({ driveId: resource });
+    quote.current.then((data) => {
+      if (active) setCheckout(data);
+    }).catch((failure) => {
+      if (active) setError(failure.message);
+    });
+    return () => { active = false; };
+  }, [resource, attempt]);
+
+  function retry() {
+    quote.current = null;
+    setError("");
+    setAttempt((value) => value + 1);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const payload = new FormData(event.currentTarget);
+    payload.set("paymentReference", checkout.paymentReference);
+    payload.set("checkoutToken", checkout.checkoutToken);
+    payload.set("driveId", resource);
+    setBusy(true);
+    setError("");
+    try {
+      await submitGuestProof(payload);
+      setStep("done");
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!checkout) {
+    return error ? (
+      <div className="mt-4">
+        <p role="alert" className="text-error">{error}</p>
+        <button type="button" onClick={retry} className="mt-3 text-primary underline">Retry</button>
+      </div>
+    ) : <p className="mt-4" role="status">Loading payment details…</p>;
+  }
+
+  if (step === "done") {
+    return <p className="mt-6 text-text-secondary">Your payment details have been submitted successfully. Our team will review your payment and send your StudyKarle login credentials to the email address you provided after approval.</p>;
+  }
+
+  return (
+    <>
+      <div className="mt-6 space-y-3">
+        <p>Pay using the UPI details below. Keep a screenshot of the successful payment for manual review.</p>
+        {checkout.qrDataUrl && <img className="max-w-[280px]" src={checkout.qrDataUrl} alt="UPI payment QR code" />}
+        <p className="font-semibold">₹{checkout.amountRupees} · {checkout.payeeName}</p>
+        <p className="font-mono">{checkout.upiId}</p>
+      </div>
+      {step === "pay" ? (
+        <button type="button" onClick={() => setStep("proof")} className="mt-6 rounded-lg bg-primary px-4 py-2 text-white">I’ve paid</button>
+      ) : (
+        <form className="mt-6 space-y-4" onSubmit={submit}>
+          <label className="block font-semibold">
+            Full name
+            <input name="name" required minLength={2} maxLength={120} className="mt-1 w-full rounded-lg border p-2" />
+          </label>
+          <label className="block font-semibold">
+            Student email
+            <input name="email" type="email" required maxLength={254} className="mt-1 w-full rounded-lg border p-2" />
+          </label>
+          <label className="block font-semibold">
+            Payment screenshot
+            <input name="screenshot" required type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block" />
+          </label>
+          {error && <p className="text-error" role="alert">{error}</p>}
+          <button disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-white">
+            {busy ? "Submitting…" : "Submit payment details"}
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
 export default function GuestAccessPage() {
-  const [params] = useSearchParams(); const resource = params.get("resource") || ""; const [step, setStep] = useState("details"); const [form, setForm] = useState({ name: "", email: "" }); const [checkout, setCheckout] = useState(null); const [file, setFile] = useState(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  function begin(e) { e.preventDefault(); setBusy(true); setError(""); guestCheckout({ name: form.name, email: form.email, driveId: resource }).then((data) => { setCheckout(data); setStep("pay"); }).catch((err) => setError(err.message)).finally(() => setBusy(false)); }
-  function submit(e) { e.preventDefault(); if (!file) return setError("Payment screenshot is required."); const body = new FormData(); body.append("paymentReference", checkout.paymentReference); body.append("screenshot", file); setBusy(true); setError(""); submitGuestProof(body).then(() => setStep("done")).catch((err) => setError(err.message)).finally(() => setBusy(false)); }
-  return <PublicExplorerShell><div className="mx-auto max-w-xl rounded-xl border border-border-subtle bg-white p-6"><h1 className="font-headline-lg">Get StudyKarle access</h1>{error ? <p className="mt-3 text-error" role="alert">{error}</p> : null}{step === "details" ? <form className="mt-6 space-y-4" onSubmit={begin}><label className="block font-semibold">Full name<input required className="mt-1 w-full rounded-lg border p-2" value={form.name} onChange={(e) => setForm({...form, name:e.target.value})} /></label><label className="block font-semibold">Student email<input type="email" required className="mt-1 w-full rounded-lg border p-2" value={form.email} onChange={(e) => setForm({...form, email:e.target.value})} /></label><button disabled={busy || !resource} className="rounded-lg bg-primary px-4 py-2 text-white">{busy ? "Loading…" : "Continue to payment"}</button>{!resource ? <p className="text-sm text-text-secondary">Select a resource first to start checkout.</p> : null}</form> : null}{step === "pay" && checkout ? <form className="mt-6 space-y-4" onSubmit={submit}><p>Pay using the UPI details below, then upload your payment screenshot for manual review.</p>{checkout.qrDataUrl ? <img className="max-w-[280px]" src={checkout.qrDataUrl} alt="UPI payment QR code" /> : null}<p className="font-semibold">₹{checkout.amountRupees} · {checkout.payeeName}</p><p className="font-mono">{checkout.upiId}</p><label className="block font-semibold">Payment screenshot<input required type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block" onChange={(e) => setFile(e.target.files && e.target.files[0])} /></label><button disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-white">{busy ? "Submitting…" : "Submit payment details"}</button></form> : null}{step === "done" ? <p className="mt-6 text-text-secondary">Your payment details have been submitted successfully. Our team will review your payment and send your StudyKarle login credentials to the email address you provided after approval.</p> : null}</div></PublicExplorerShell>;
+  const [params] = useSearchParams();
+  const resource = params.get("resource");
+  return (
+    <PublicExplorerShell>
+      <div className="mx-auto max-w-xl rounded-xl border border-border-subtle bg-white p-6">
+        <h1 className="font-headline-lg">Get StudyKarle access</h1>
+        {resource ? <GuestCheckout key={resource} resource={resource} /> : (
+          <p className="mt-4">
+            <Link className="text-primary underline" to="/explore">Select a resource</Link> to start checkout.
+          </p>
+        )}
+      </div>
+    </PublicExplorerShell>
+  );
 }

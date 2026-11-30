@@ -5,7 +5,7 @@
 ## Product behavior
 
 - Public visitors browse all four academic years, folders, subjects, units, search results and resource metadata without a login or payment display during ordinary browsing.
-- Opening a protected file sends guests to the ₹9 checkout and unpaid students to My Access. An administrator reviews the student email and payment screenshot, approves the entitlement, and sends first-time credentials manually. Existing accounts retain their credentials.
+- Opening a protected file sends guests to the ₹9 checkout and unpaid students to My Access. The guest sees the UPI details first, then submits their email and screenshot after paying. An administrator reviews the payment evidence, approves the entitlement, and sends first-time credentials manually. Existing accounts retain their credentials.
 - New accounts must replace their temporary password. An administrator can reissue expired or lost temporary credentials while the account still requires a password change. Reissue rotates the account session version and records an audit event.
 - Public visitors and signed-in students can submit a title and a PDF, JPEG or PNG for private review. Administrators can download the original attachment and organize material manually. Students retain the Browse Resources, Search, Saved Notes, Community Upload, Feedback, My Access and Settings entries, with Logout below them.
 - The Courses feature routes and navigation are retired. Historical tables and attribution columns remain available for data continuity.

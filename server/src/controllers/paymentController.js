@@ -63,12 +63,13 @@ module.exports = {
   }),
 
   guestCheckout: asyncHandler(async function (req, res) {
+    res.set("Cache-Control", "private, no-store");
     return ApiResponse.created(res, await paymentService.guestCheckout(req.body || {}));
   }),
 
   guestSubmit: asyncHandler(async function (req, res) {
     const file = req.file ? { buffer: req.file.buffer, mimeType: req.file.mimetype, originalName: req.file.originalname, size: req.file.size } : null;
-    return ApiResponse.ok(res, await paymentService.submitGuestProof(req.body && req.body.paymentReference, file));
+    return ApiResponse.ok(res, await paymentService.submitGuestProof(req.body?.paymentReference, file, req.body || {}));
   }),
 
   me: asyncHandler(async function (req, res) {

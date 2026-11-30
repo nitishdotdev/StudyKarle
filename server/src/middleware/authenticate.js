@@ -35,6 +35,7 @@ module.exports = asyncHandler(async function authenticate(req, res, next) {
     email: user.email,
     role: user.role,
     currentYear: user.current_year || null
+    ,mustChangePassword: !!user.must_change_password
   };
 
   next();

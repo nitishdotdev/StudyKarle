@@ -9,6 +9,10 @@ const ApiError = require("../utils/ApiError");
 const logger = require("../utils/logger");
 const publicCourseService = require("./publicCourseService");
 const courseAnalyticsService = require("./courseAnalyticsService");
+const userModel = require("../models/userModel");
+const bcrypt = require("bcryptjs");
+const env = require("../config/env");
+const driveNodeModel = require("../models/driveNodeModel");
 
 function hasSubmittedProof(row) {
   if (!row || !row.submitted_at) return false;
@@ -130,6 +134,40 @@ async function previewCheckout(user) {
     status: "unpaid",
     submitted: false,
   });
+}
+
+async function guestCheckout(input) {
+  const cfg = requireAvailableConfig();
+  const email = String(input && input.email || "").trim().toLowerCase();
+  const name = String(input && input.name || "").trim();
+  const driveId = String(input && input.driveId || "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw ApiError.badRequest("A valid student email address is required.");
+  if (name.length < 2 || name.length > 120) throw ApiError.badRequest("Your name must be between 2 and 120 characters.");
+  if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
+  const pending = await paymentRequestModel.findPendingByEmail(email);
+  if (pending && pending.submitted_at) return pendingCheckoutPayload(cfg, pending);
+  const reference = await uniqueReference();
+  await paymentRequestModel.create({
+    payment_reference: reference, amount_rupees: cfg.amountRupees, currency: cfg.currency,
+    upi_id: cfg.upiId, payee_name: cfg.payeeName, status: "pending", guest_email: email,
+    guest_name: name, requested_drive_id: driveId, provisioning_status: "pending",
+  });
+  return checkoutPayload(cfg, reference, { persisted: true, status: "pending", guest: true });
+}
+
+async function submitGuestProof(reference, file) {
+  const ref = sanitizeReference(reference);
+  if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
+  const row = await paymentRequestModel.findByReference(ref);
+  if (!row || !row.guest_email) throw ApiError.notFound("Payment request not found.");
+  if (row.submitted_at) throw ApiError.conflict("Payment proof has already been submitted.");
+  const check = validatePaymentProof(file);
+  if (!check.ok) throw ApiError.badRequest(check.error);
+  const updated = await paymentRequestModel.update(row.id, {
+    proof_bytes: file.buffer, proof_mime_type: check.mimeType, proof_filename: check.originalName,
+    proof_size_bytes: check.size, submitted_at: new Date(), status: "pending",
+  });
+  return { paymentReference: updated.payment_reference, status: updated.status };
 }
 
 async function publishedSourceCourse(raw) {
@@ -258,8 +296,8 @@ function toAdminPaymentView(row) {
     status: row.status,
     utr: row.utr || null,
     studentId: row.user_id,
-    studentName: row.student_name || null,
-    studentEmail: row.student_email || null,
+    studentName: row.student_name || row.guest_name || null,
+    studentEmail: row.student_email || row.guest_email || null,
     submittedAt: row.submitted_at,
     createdAt: row.created_at,
     reviewedAt: row.reviewed_at,
@@ -267,6 +305,10 @@ function toAdminPaymentView(row) {
     reviewNote: row.review_note,
     hasScreenshot: !!(row.proof_bytes || row.proof_size_bytes),
     proofMimeType: row.proof_mime_type,
+    requestedDriveId: row.requested_drive_id || null,
+    provisioningStatus: row.provisioning_status || "not_required",
+    provisionedAt: row.provisioned_at || null,
+    credentialsSentAt: row.credentials_sent_at || null,
   };
 }
 
@@ -316,18 +358,35 @@ async function approve(adminUser, id) {
       throw ApiError.badRequest("Payment screenshot is required before approval.");
     }
 
+    let userId = row.user_id;
+    let temporaryPassword = null;
+    if (!userId && row.guest_email) {
+      const existing = await userModel.findByEmail(row.guest_email);
+      if (existing) userId = existing.id;
+      else {
+        temporaryPassword = crypto.randomBytes(9).toString("base64url");
+        const hash = await bcrypt.hash(temporaryPassword, 10);
+        const user = await userModel.create({ name: row.guest_name, email: row.guest_email, passwordHash: hash, role: "student" });
+        await userModel.setTemporaryPassword(user.id, hash, new Date(Date.now() + env.temporaryPasswordExpiryDays * 86400000));
+        userId = user.id;
+      }
+    }
+    if (!userId) throw ApiError.badRequest("Payment request is missing a student account.");
     const updated = await paymentRequestModel.update(
       id,
       {
         status: "approved",
         reviewed_at: new Date(),
         reviewed_by: adminUser.id,
+        user_id: userId,
+        provisioning_status: "provisioned",
+        provisioned_at: new Date(),
       },
       trx
     );
 
     const entitlement = await semesterAccessModel.upsertForUser(
-      row.user_id,
+      userId,
       {
         payment_request_id: updated.id,
         ends_at: cfg.accessEndsAt,
@@ -336,7 +395,7 @@ async function approve(adminUser, id) {
       trx
     );
 
-    return { payment: updated, entitlement: entitlement, newlyApproved: true };
+    return { payment: updated, entitlement: entitlement, newlyApproved: true, temporaryPassword: temporaryPassword };
   });
 
   const sourceCourseSlug = result.newlyApproved && result.payment
@@ -350,7 +409,7 @@ async function approve(adminUser, id) {
     });
   }
 
-  return { payment: result.payment, entitlement: result.entitlement };
+  return { payment: result.payment, entitlement: result.entitlement, temporaryPassword: result.temporaryPassword || null };
 }
 
 async function reject(adminUser, id, note) {
@@ -371,6 +430,13 @@ async function reject(adminUser, id, note) {
   return { payment: updated };
 }
 
+async function markCredentialsSent(id) {
+  const row = await paymentRequestModel.findById(id);
+  if (!row) throw ApiError.notFound("Payment not found");
+  if (row.status !== "approved") throw ApiError.badRequest("Approve the payment before marking credentials as sent.");
+  return paymentRequestModel.markCredentialsSent(id);
+}
+
 module.exports = {
   previewCheckout,
   checkout,
@@ -382,5 +448,8 @@ module.exports = {
   adminScreenshot,
   approve,
   reject,
+  markCredentialsSent,
+  guestCheckout,
+  submitGuestProof,
   toStudentPaymentView,
 };

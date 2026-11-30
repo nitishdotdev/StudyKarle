@@ -6,6 +6,7 @@ const viewHistoryModel = require('../models/viewHistoryModel');
 const continueStudyingService = require('../services/continueStudyingService');
 const asyncHandler = require('../middleware/asyncHandler');
 const ApiResponse = require('../utils/ApiResponse');
+const tokenService = require("../services/tokenService");
 
 module.exports = {
   getMe: asyncHandler(async function (req, res) {
@@ -32,8 +33,12 @@ module.exports = {
   }),
 
   changePassword: asyncHandler(async function (req, res) {
-    await authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword);
-    return ApiResponse.ok(res, { updated: true });
+    const rotated = await authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword);
+    if (rotated) {
+      const fresh = await userModel.findById(req.user.id);
+      tokenService.setAuthCookie(res, tokenService.signToken(fresh.id, fresh.token_version || 0));
+    }
+    return ApiResponse.ok(res, { updated: true, sessionRotated: rotated });
   }),
 
   continueStudying: asyncHandler(async function (req, res) {

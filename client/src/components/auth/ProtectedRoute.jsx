@@ -6,7 +6,7 @@ import ErrorState from '../common/ErrorState';
 import { saveReturnTo } from '../../utils/sessionReturn';
 
 export default function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading, sessionError, refreshUser } = useAuth();
+  const { isAuthenticated, loading, sessionError, refreshUser, user } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -28,6 +28,10 @@ export default function ProtectedRoute({ children }) {
   if (!isAuthenticated) {
     saveReturnTo((location.pathname || "") + (location.search || ""));
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (isAuthenticated && user && user.must_change_password && location.pathname !== "/change-password") {
+    return <Navigate to="/change-password" replace />;
   }
 
   return children;

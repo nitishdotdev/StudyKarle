@@ -11,6 +11,8 @@ function classifyYearFolder(name) {
   if (!n) return null;
   if (/^(year\s*1|1st\s*year|first\s*year|y1)$/.test(n)) return 1;
   if (/^(year\s*2|2nd\s*year|second\s*year|y2)$/.test(n)) return 2;
+  if (/^(year\s*3|3rd\s*year|third\s*year|y3)$/.test(n)) return 3;
+  if (/^(year\s*4|4th\s*year|fourth\s*year|y4)$/.test(n)) return 4;
   return null;
 }
 

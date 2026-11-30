@@ -38,9 +38,6 @@ const DashboardPage = lazy(function () {
 const DriveBrowsePage = lazy(function () {
   return import("./pages/DriveBrowsePage");
 });
-const CourseMaterialPage = lazy(function () {
-  return import("./pages/CourseMaterialPage");
-});
 const DriveFilePage = lazy(function () {
   return import("./pages/DriveFilePage");
 });
@@ -62,17 +59,18 @@ const ProfilePage = lazy(function () {
 const AccessPage = lazy(function () {
   return import("./pages/AccessPage");
 });
+const PublicExplorePage = lazy(function () { return import("./pages/PublicExplorePage"); });
+const PublicSearchPage = lazy(function () { return import("./pages/PublicSearchPage"); });
+const PublicResourcePage = lazy(function () { return import("./pages/PublicResourcePage"); });
+const GuestAccessPage = lazy(function () { return import("./pages/GuestAccessPage"); });
+const CommunityUploadPage = lazy(function () { return import("./pages/CommunityUploadPage"); });
+const FeedbackPage = lazy(function () { return import("./pages/FeedbackPage"); });
+const TemporaryPasswordPage = lazy(function () { return import("./pages/TemporaryPasswordPage"); });
 const NotFoundPage = lazy(function () {
   return import("./pages/NotFoundPage");
 });
 const FeaturesPage = lazy(function () {
   return import("./pages/FeaturesPage");
-});
-const CoursesPage = lazy(function () {
-  return import("./pages/CoursesPage");
-});
-const CourseDetailPage = lazy(function () {
-  return import("./pages/CourseDetailPage");
 });
 const HowItWorksPage = lazy(function () {
   return import("./pages/HowItWorksPage");
@@ -111,12 +109,11 @@ const AdminAnalyticsPage = lazy(function () {
 const AdminViewHistoryPage = lazy(function () {
   return import("./pages/admin/AdminViewHistoryPage");
 });
-const AdminCoursePublicationsPage = lazy(function () {
-  return import("./pages/admin/AdminCoursePublicationsPage");
-});
 const AdminPaymentsPage = lazy(function () {
   return import("./pages/admin/AdminPaymentsPage");
 });
+const AdminCommunitySubmissionsPage = lazy(function () { return import("./pages/admin/AdminCommunitySubmissionsPage"); });
+const AdminFeedbackPage = lazy(function () { return import("./pages/admin/AdminFeedbackPage"); });
 
 function SuspenseRoute({ children }) {
   return (
@@ -131,8 +128,8 @@ export default function App() {
       <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<SuspenseRoute><LandingPage /></SuspenseRoute>} />
-        <Route path="/courses" element={<SuspenseRoute><CoursesPage /></SuspenseRoute>} />
-        <Route path="/courses/:slug" element={<SuspenseRoute><CourseDetailPage /></SuspenseRoute>} />
+        <Route path="/courses" element={<Navigate to="/explore" replace />} />
+        <Route path="/courses/:slug" element={<SuspenseRoute><NotFoundPage /></SuspenseRoute>} />
         <Route path="/features" element={<SuspenseRoute><FeaturesPage /></SuspenseRoute>} />
         <Route path="/how-it-works" element={<SuspenseRoute><HowItWorksPage /></SuspenseRoute>} />
         <Route path="/about" element={<SuspenseRoute><AboutPage /></SuspenseRoute>} />
@@ -142,6 +139,11 @@ export default function App() {
         {/* Public, token-gated share links (separate from the authenticated file page) */}
         <Route path="/drive/share/:token" element={<SuspenseRoute><DriveSharePage /></SuspenseRoute>} />
       </Route>
+      <Route path="/explore" element={<SuspenseRoute><PublicExplorePage /></SuspenseRoute>} />
+      <Route path="/explore/f/:nodeId/:slug" element={<SuspenseRoute><PublicExplorePage /></SuspenseRoute>} />
+      <Route path="/explore/search" element={<SuspenseRoute><PublicSearchPage /></SuspenseRoute>} />
+      <Route path="/resource/:nodeId/:slug" element={<SuspenseRoute><PublicResourcePage /></SuspenseRoute>} />
+      <Route path="/access/guest" element={<SuspenseRoute><GuestAccessPage /></SuspenseRoute>} />
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<SuspenseRoute><LoginPage /></SuspenseRoute>} />
         <Route path="/signup" element={<SuspenseRoute><SignupPage /></SuspenseRoute>} />
@@ -157,6 +159,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/change-password" element={<ProtectedRoute><SuspenseRoute><TemporaryPasswordPage /></SuspenseRoute></ProtectedRoute>} />
       <Route
         path="/drive"
         element={
@@ -170,14 +173,6 @@ export default function App() {
         element={
           <ProtectedRoute>
             <SuspenseRoute><DriveBrowsePage /></SuspenseRoute>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/drive/course/:slug/:itemKey"
-        element={
-          <ProtectedRoute>
-            <SuspenseRoute><CourseMaterialPage /></SuspenseRoute>
           </ProtectedRoute>
         }
       />
@@ -229,19 +224,13 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/community-upload" element={<ProtectedRoute><SuspenseRoute><CommunityUploadPage /></SuspenseRoute></ProtectedRoute>} />
+      <Route path="/feedback" element={<ProtectedRoute><SuspenseRoute><FeedbackPage /></SuspenseRoute></ProtectedRoute>} />
       <Route
         path="/admin"
         element={
           <AdminRoute>
             <SuspenseRoute><AdminOverviewPage /></SuspenseRoute>
-          </AdminRoute>
-        }
-      />
-      <Route
-        path="/admin/course-publications"
-        element={
-          <AdminRoute>
-            <SuspenseRoute><AdminCoursePublicationsPage /></SuspenseRoute>
           </AdminRoute>
         }
       />
@@ -253,6 +242,8 @@ export default function App() {
           </AdminRoute>
         }
       />
+      <Route path="/admin/community-submissions" element={<AdminRoute><SuspenseRoute><AdminCommunitySubmissionsPage /></SuspenseRoute></AdminRoute>} />
+      <Route path="/admin/feedback" element={<AdminRoute><SuspenseRoute><AdminFeedbackPage /></SuspenseRoute></AdminRoute>} />
       <Route
         path="/admin/upload"
         element={

@@ -1,0 +1,11 @@
+const express = require("express");
+const controller = require("../controllers/publicLibraryController");
+const { publicApiLimiter } = require("../middleware/rateLimiter");
+const router = express.Router();
+router.use(publicApiLimiter);
+router.get("/library", controller.root);
+router.get("/library/search", controller.search);
+router.get("/library/nodes/:nodeId", controller.folder);
+router.get("/library/files/:nodeId", controller.file);
+router.get("/library/files/:nodeId/thumbnail", controller.thumbnail);
+module.exports = router;

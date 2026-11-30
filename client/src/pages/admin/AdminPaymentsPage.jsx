@@ -17,6 +17,7 @@ import {
   fetchAdminPayments,
   approveAdminPayment,
   rejectAdminPayment,
+  markAdminCredentialsSent,
 } from "../../api/paymentApi";
 import useAuthenticatedImage from "../../hooks/useAuthenticatedImage";
 
@@ -71,14 +72,19 @@ function PaymentRequests() {
   const [selected, setSelected] = useState(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState("");
 
   function handleApprove() {
     if (!selected) return;
     setBusy(true);
     approveAdminPayment(selected.id)
-      .then(function () {
+      .then(function (result) {
         toast.success("Payment approved");
-        setSelected(null);
+        if (result.temporaryPassword) {
+          setTemporaryPassword(result.temporaryPassword);
+        } else {
+          setSelected(null);
+        }
         load();
       })
       .catch(function (err) {
@@ -105,6 +111,14 @@ function PaymentRequests() {
       .finally(function () {
         setBusy(false);
       });
+  }
+
+  function handleCredentialsSent() {
+    if (!selected) return;
+    setBusy(true);
+    markAdminCredentialsSent(selected.id).then(function () {
+      toast.success("Credential delivery recorded"); setSelected(null); load();
+    }).catch(function (err) { toast.error(err.message); }).finally(function () { setBusy(false); });
   }
 
   const payments = data && data.payments ? data.payments : [];
@@ -219,6 +233,8 @@ function PaymentRequests() {
                 Approve
               </Button>
             </div>
+          ) : selected && selected.status === "approved" && !selected.credentialsSentAt ? (
+            <Button onClick={handleCredentialsSent} loading={busy}>Mark credentials sent</Button>
           ) : null
         }
       >
@@ -271,6 +287,13 @@ function PaymentRequests() {
                   className="w-full px-4 py-2.5 border border-border-subtle rounded-lg"
                 />
               </label>
+            ) : null}
+            {temporaryPassword ? (
+              <div className="rounded-lg border border-status-warning bg-surface-low p-4" role="status">
+                <p className="font-semibold">Temporary password — copy it now</p>
+                <code className="mt-2 block select-all break-all">{temporaryPassword}</code>
+                <button type="button" className="mt-3 text-primary underline" onClick={function () { setTemporaryPassword(""); setSelected(null); }}>I have recorded it</button>
+              </div>
             ) : null}
           </div>
         ) : null}

@@ -29,6 +29,9 @@
 }
 
 @layer utilities {
+  .explore-nav {
+    @apply block rounded-lg px-4 py-2.5 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-low hover:text-primary;
+  }
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;

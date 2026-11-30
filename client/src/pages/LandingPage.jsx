@@ -172,7 +172,7 @@ export default function LandingPage() {
 
                 <div className="flex flex-col justify-center gap-4 sm:flex-row lg:justify-start">
                   <Link
-                    to="/login"
+                    to="/explore"
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-7 py-4 font-label-md text-label-md text-white shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary-container active:translate-y-0"
                   >
                     Get Started

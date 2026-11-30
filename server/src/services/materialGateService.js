@@ -6,7 +6,7 @@ const ApiError = require("../utils/ApiError");
 
 function paymentError(decision) {
   const messages = {
-    PAYMENT_REQUIRED: "Semester access is required to view this material.",
+    PAYMENT_REQUIRED: "Approved StudyKarle access is required to view this material.",
     PAYMENT_PENDING: "Your payment is being verified. Access will unlock after approval.",
     PAYMENT_REJECTED: "Your payment was not approved. You can resubmit proof from the access page.",
     PAYMENT_REVOKED: "An administrator removed your semester access.",
@@ -113,7 +113,7 @@ async function assertNoteDownload(user, note) {
 }
 
 function denyProtectedShare() {
-  throw ApiError.forbidden("Protected Year 1 and Year 2 materials cannot be shared publicly.");
+  throw ApiError.forbidden("Protected StudyKarle materials cannot be shared publicly.");
 }
 
 module.exports = {

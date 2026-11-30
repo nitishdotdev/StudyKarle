@@ -1,0 +1,63 @@
+const driveNodeModel = require("../models/driveNodeModel");
+const driveNodeService = require("./driveNodeService");
+const ApiError = require("../utils/ApiError");
+
+function slug(value) {
+  return String(value || "resource").toLowerCase().normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "").slice(0, 100) || "resource";
+}
+
+function publicNode(node) {
+  return {
+    nodeId: node.nodeId || node.drive_id,
+    name: node.name,
+    kind: node.kind,
+    mimeType: node.mimeType || node.mime_type,
+    sizeBytes: node.sizeBytes != null ? Number(node.sizeBytes) : node.size_bytes != null ? Number(node.size_bytes) : null,
+    modifiedTime: node.modifiedTime || node.modified_time || null,
+    depth: node.depth,
+    slug: slug(node.name),
+  };
+}
+
+async function decorateListing(data) {
+  const [folders, files] = await Promise.all([
+    Promise.resolve((data.folders || []).map(publicNode)),
+    Promise.resolve((data.files || []).map(publicNode)),
+  ]);
+  return {
+    node: publicNode(data.node),
+    parent: data.parent ? publicNode(data.parent) : null,
+    ancestors: (data.ancestors || []).map(function (a) { return { nodeId: a.nodeId, name: a.name, slug: slug(a.name) }; }),
+    folders, files,
+  };
+}
+
+async function root() { return decorateListing(await driveNodeService.listRoot()); }
+async function folder(id) { return decorateListing(await driveNodeService.listFolder(id)); }
+async function file(id) {
+  const data = await driveNodeService.getFile(id);
+  return {
+    node: publicNode(data.node),
+    parent: data.parent ? publicNode(data.parent) : null,
+    ancestors: (data.ancestors || []).map(function (a) { return { nodeId: a.nodeId, name: a.name, slug: slug(a.name) }; }),
+  };
+}
+
+async function search(raw) {
+  const q = String(raw || "").trim();
+  if (!q) return [];
+  const rows = await driveNodeModel.search(q, { limit: 50 });
+  return rows.map(function (row) {
+    return Object.assign(publicNode(row), { path: row.path || "" });
+  });
+}
+
+async function findFile(id) {
+  const node = await driveNodeModel.findFileById(id);
+  if (!node) throw ApiError.notFound("Resource not found");
+  return node;
+}
+
+module.exports = { slug, root, folder, file, search, findFile };

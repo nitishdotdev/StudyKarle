@@ -1,6 +1,7 @@
 const express = require("express");
 const driveController = require("../controllers/driveController");
 const authenticate = require("../middleware/authenticate");
+const requirePasswordChange = require("../middleware/requirePasswordChange");
 const {
   authenticatedActionLimiter,
   publicApiLimiter,
@@ -31,7 +32,7 @@ router.get(
 // file id (not a numeric StudyKarle id), so it is NOT constrained with
 // isInt().
 // ------------------------------------------------------------------
-router.use("/drive", authenticate, authenticatedActionLimiter);
+router.use("/drive", authenticate, requirePasswordChange, authenticatedActionLimiter);
 
 router.get("/drive", driveController.listRoot);
 router.get("/drive/nodes/:nodeId", driveController.listFolder);

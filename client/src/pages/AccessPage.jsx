@@ -46,7 +46,7 @@ const OFFER_FAQ = [
   },
   {
     question: "What happens when new resources are added?",
-    answer: "New material for your courses appears in your account automatically during the semester.",
+    answer: "New material in the resource library appears in your account automatically during the semester.",
   },
   {
     question: "I paid but closed the page",

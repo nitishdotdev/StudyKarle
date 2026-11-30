@@ -178,6 +178,7 @@ module.exports = {
     redirectUri:
       process.env.GOOGLE_REDIRECT_URI || "http://localhost:5000/oauth2callback",
     driveFolderId: process.env.GOOGLE_DRIVE_FOLDER_ID || "",
+    communityReviewFolderId: process.env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID || "",
     oauthClientId: googleOauthClientId,
     oauthClientSecret: googleOauthClientSecret,
     authRedirectUri: googleAuthRedirect,
@@ -190,6 +191,11 @@ module.exports = {
     intervalMs: Number(process.env.DRIVE_SYNC_INTERVAL_MS) || 0,
     onStart: process.env.DRIVE_SYNC_ON_START !== "false",
   },
+  community: {
+    maxBytes: Number(process.env.COMMUNITY_UPLOAD_MAX_BYTES) || 20 * 1024 * 1024,
+    retentionDays: Number(process.env.COMMUNITY_REVIEW_RETENTION_DAYS) || 90,
+  },
+  temporaryPasswordExpiryDays: Number(process.env.TEMPORARY_PASSWORD_EXPIRY_DAYS) || 7,
 
   // FIXED: Proper default value with angle brackets
   resendApiKey: process.env.RESEND_API_KEY || "",

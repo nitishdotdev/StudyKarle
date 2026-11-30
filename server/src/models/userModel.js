@@ -25,6 +25,7 @@ function publicUser(row) {
     course: row.course,
     current_year: row.current_year,
     created_at: row.created_at,
+    must_change_password: !!row.must_change_password,
     has_password: !!row.password_hash,
     google_linked: !!row.google_sub,
   };
@@ -86,6 +87,27 @@ module.exports = {
       password_hash: passwordHash,
       updated_at: db.fn.now(),
     });
+  },
+
+  async setTemporaryPassword(id, passwordHash, expiresAt) {
+    const rows = await db(TABLE).where({ id: id }).update({
+      password_hash: passwordHash,
+      must_change_password: true,
+      temporary_password_expires_at: expiresAt,
+      updated_at: db.fn.now(),
+    }).returning("*");
+    return rows[0];
+  },
+
+  async completeTemporaryPasswordChange(id, passwordHash) {
+    const rows = await db(TABLE).where({ id: id }).update({
+      password_hash: passwordHash,
+      must_change_password: false,
+      temporary_password_expires_at: null,
+      token_version: db.raw("COALESCE(token_version, 0) + 1"),
+      updated_at: db.fn.now(),
+    }).returning("*");
+    return rows[0];
   },
 
   async incrementTokenVersion(id) {

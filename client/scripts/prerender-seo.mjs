@@ -15,13 +15,11 @@ const pages = {
     intro:
       "StudyKarle brings notes, previous-year papers, assignments, lab files and semester-wise resources into one structured academic platform.",
   },
-  "/courses": {
-    title: "Engineering Courses, Notes & PYQ Solutions | StudyKarle",
-    description:
-      "Browse engineering subjects on StudyKarle with organized lecture notes, previous-year question papers (PYQs), and solutions. Unlock full semester access for ₹9.",
-    heading: "Engineering Notes, Solutions and PYQs by Subject",
-    intro:
-      "Inspect subject-wise notes, previous-year question papers, and solutions across engineering years before unlocking full semester access for ₹9.",
+  "/explore": {
+    title: "Browse Engineering Study Resources | StudyKarle",
+    description: "Browse organized engineering academic folders, notes, question papers, and study resources on StudyKarle.",
+    heading: "Browse Engineering Study Resources",
+    intro: "Explore semester-wise academic folders and resource information on StudyKarle.",
   },
   "/features": {
     title: "StudyKarle Features | Organized Academic Resources",
@@ -152,7 +150,7 @@ function renderPage(path, page) {
         </nav>
         <h1>${escapeHtml(page.heading)}</h1>
         <p>${escapeHtml(page.intro)}</p>
-        <p><a href="/login">Sign in to browse the StudyKarle library</a></p>
+        <p><a href="/explore">Browse the StudyKarle resource library</a></p>
       </main>
     </div>`;
   return removeSchemaScript(base)

@@ -68,6 +68,15 @@ module.exports = {
     return ApiResponse.ok(res, data);
   }),
 
+  guestCheckout: asyncHandler(async function (req, res) {
+    return ApiResponse.created(res, await paymentService.guestCheckout(req.body || {}));
+  }),
+
+  guestSubmit: asyncHandler(async function (req, res) {
+    const file = req.file ? { buffer: req.file.buffer, mimeType: req.file.mimetype, originalName: req.file.originalname, size: req.file.size } : null;
+    return ApiResponse.ok(res, await paymentService.submitGuestProof(req.body && req.body.paymentReference, file));
+  }),
+
   me: asyncHandler(async function (req, res) {
     const data = await paymentService.listMine(req.user);
     return ApiResponse.ok(res, data);
@@ -125,6 +134,7 @@ module.exports = {
       reviewedAt: result.payment.reviewed_at,
       reviewedBy: result.payment.reviewed_by,
       endsAt: result.entitlement ? result.entitlement.ends_at : null,
+      temporaryPassword: result.temporaryPassword,
     });
   }),
 
@@ -136,5 +146,10 @@ module.exports = {
       reviewedAt: result.payment.reviewed_at,
       reviewedBy: result.payment.reviewed_by,
     });
+  }),
+
+  adminMarkCredentialsSent: asyncHandler(async function (req, res) {
+    const payment = await paymentService.markCredentialsSent(req.params.id);
+    return ApiResponse.ok(res, { credentialsSentAt: payment.credentials_sent_at });
   }),
 };

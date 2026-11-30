@@ -8,7 +8,7 @@ const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
 
 const STATIC_PUBLIC_PATHS = [
   "/",
-  "/courses",
+  "/explore",
   "/features",
   "/how-it-works",
   "/about",
@@ -98,13 +98,6 @@ function renderHtmlShell(opts) {
 }
 
 router.get("/sitemap.xml", publicApiLimiter, async function (req, res) {
-  let courses;
-  try {
-    courses = await publicCourseService.listPublicCourses();
-  } catch (err) {
-    return res.status(503).set("Cache-Control", "no-store").send("Course catalog temporarily unavailable");
-  }
-
   const staticUrls = STATIC_PUBLIC_PATHS.map(function (path) {
     return (
       "  <url><loc>" +
@@ -113,21 +106,13 @@ router.get("/sitemap.xml", publicApiLimiter, async function (req, res) {
     );
   });
 
-  const courseUrls = courses.map(function (course) {
-    const loc = escapeXml(SITE_URL + "/courses/" + course.slug);
-    const lastmod = course.updatedAt
-      ? "<lastmod>" + escapeXml(course.updatedAt.slice(0, 10)) + "</lastmod>"
-      : "";
-    return "  <url><loc>" + loc + "</loc>" + lastmod + "</url>";
-  });
-
   res
     .type("application/xml")
     .set("Cache-Control", "no-store")
     .send(
       '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-        staticUrls.concat(courseUrls).join("\n") +
+        staticUrls.join("\n") +
         "\n</urlset>\n"
     );
 });

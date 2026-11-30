@@ -79,6 +79,10 @@ export function rejectAdminPayment(id, note) {
     });
 }
 
+export function markAdminCredentialsSent(id) {
+  return axiosClient.post("/admin/payments/" + id + "/credentials-sent", {}).then(function (res) { return res.data.data; });
+}
+
 export function isPaymentRequiredStatus(status) {
   return status === 402;
 }

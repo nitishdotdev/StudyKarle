@@ -19,6 +19,7 @@ function toSessionUser(user) {
     created_at: user.created_at,
     has_password: !!user.password_hash,
     google_linked: !!user.google_sub,
+    must_change_password: !!user.must_change_password,
   };
 }
 
@@ -89,6 +90,14 @@ module.exports = {
     }
 
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    if (user.must_change_password) {
+      if (user.temporary_password_expires_at && new Date(user.temporary_password_expires_at) <= new Date()) {
+        throw ApiError.forbidden("Your temporary password has expired. Contact StudyKarle support.");
+      }
+      await userModel.completeTemporaryPasswordChange(userId, newHash);
+      return true;
+    }
     await userModel.updatePassword(userId, newHash);
+    return false;
   },
 };

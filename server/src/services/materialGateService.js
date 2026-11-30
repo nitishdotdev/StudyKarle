@@ -48,21 +48,25 @@ async function classifyDriveNode(node) {
   return yearScope.isProtectedNode(withPath);
 }
 
+// Resolves the caller's entitlement. A missing user (or one without an id) is
+// rejected here as unauthenticated instead of reaching the entitlement lookup,
+// which would otherwise throw a TypeError and surface as a 500.
+async function resolveEntitlement(user) {
+  if (!user) throw ApiError.unauthorized("Authentication is required");
+  if (user.role === "admin") return { hasAccess: true, status: "approved" };
+  if (!user.id) throw ApiError.unauthorized("Authentication is required");
+  return accessEntitlementService.getEntitlementState(user.id);
+}
+
 async function authorizeDriveNode(user, node) {
   const withPath = await withAncestors(node);
-  const entitlement =
-    user && user.role === "admin"
-      ? { hasAccess: true, status: "approved" }
-      : await accessEntitlementService.getEntitlementState(user.id);
+  const entitlement = await resolveEntitlement(user);
   return materialAccess.authorizeMaterial(user, withPath, entitlement);
 }
 
 async function authorizeNote(user, note) {
   const node = noteAsNode(note);
-  const entitlement =
-    user && user.role === "admin"
-      ? { hasAccess: true, status: "approved" }
-      : await accessEntitlementService.getEntitlementState(user.id);
+  const entitlement = await resolveEntitlement(user);
   return materialAccess.authorizeMaterial(user, node, entitlement);
 }
 

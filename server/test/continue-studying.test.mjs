@@ -90,7 +90,7 @@ test("reading-position lookup supports distinct resource types", () => {
 });
 
 test("locked resources use Unlock access instead of a resume label", () => {
-  assert.equal(resumeAction({ canPreview: false }, 12), "Unlock access");
+  assert.equal(resumeAction({ canPreview: false }, 12), "Open file");
 });
 
 test("last opened copy stays relative and never invents a completion percent", () => {

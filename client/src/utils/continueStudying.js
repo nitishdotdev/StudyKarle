@@ -19,7 +19,7 @@ export function resourceHref(item) {
 
 export function resumeAction(item, page) {
   if (!item || item.canPreview === false) {
-    return "Unlock access";
+    return "Open file";
   }
   const pageNumber = Number(page);
   if (Number.isInteger(pageNumber) && pageNumber > 1) {

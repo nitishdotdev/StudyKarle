@@ -28,7 +28,7 @@ export default function MobileNav() {
 
   return (
     <nav
-      className="lg:hidden fixed bottom-0 left-0 w-full bg-white border-t border-border-subtle flex justify-around items-center py-2 z-50"
+      className="lg:hidden fixed bottom-0 left-0 w-full bg-white border-t border-border-subtle flex items-stretch overflow-x-auto py-2 z-50"
       aria-label="Mobile navigation"
     >
       {NAV_ITEMS.map(function (item) {
@@ -39,7 +39,7 @@ export default function MobileNav() {
             end={item.path === '/admin'}
             className={function (props) {
               return (
-                'flex flex-col items-center gap-1 px-2 py-1.5 rounded-lg ' +
+                'flex flex-1 shrink-0 min-w-[76px] flex-col items-center gap-1 px-2 py-1.5 rounded-lg text-center ' +
                 (props.isActive ? 'text-primary' : 'text-text-muted')
               );
             }}

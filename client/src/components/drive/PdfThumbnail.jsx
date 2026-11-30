@@ -9,21 +9,21 @@ import {
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-function Placeholder({ locked, label }) {
+function Placeholder({ label }) {
   return (
     <div
       className={
         "flex h-full w-full flex-col items-center justify-center " +
-        (locked ? "bg-surface-low text-text-muted" : "bg-error/10 text-error")
+        "bg-error/10 text-error"
       }
       role="img"
       aria-label={label}
     >
       <span className="material-symbols-outlined text-[32px]" aria-hidden="true">
-        {locked ? "lock" : "picture_as_pdf"}
+        picture_as_pdf
       </span>
       <span className="mt-1 text-label-sm font-semibold uppercase tracking-wide">
-        {locked ? "Locked" : "PDF"}
+        PDF
       </span>
     </div>
   );
@@ -116,7 +116,7 @@ export default function PdfThumbnail({ item }) {
   }
 
   if (!accessible) {
-    return <Placeholder locked label="Locked document" />;
+    return <Placeholder label="PDF" />;
   }
 
   if (failed) {

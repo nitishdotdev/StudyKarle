@@ -54,9 +54,12 @@ module.exports = {
 
   thumbnail: asyncHandler(async function (req, res) {
     const node = await requireLibraryFile(req);
-    const thumb = await thumbnailService.getThumbnail(node);
+    const decision = await materialGate.authorizeDriveNode(req.user, node);
+    const thumb = decision.canPreview
+      ? await thumbnailService.getThumbnail(node)
+      : { mimeType: "image/svg+xml", bytes: thumbnailService.PLACEHOLDER_SVG };
     res.setHeader("Content-Type", thumb.mimeType);
-    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Disposition", "inline");
     return res.status(200).end(thumb.bytes);
   }),

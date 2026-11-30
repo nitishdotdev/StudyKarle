@@ -1,5 +1,6 @@
 const driveNodeModel = require("../models/driveNodeModel");
 const driveNodeService = require("./driveNodeService");
+const { classifyYearFolder } = require("./yearScopeService");
 const ApiError = require("../utils/ApiError");
 
 function slug(value) {
@@ -18,6 +19,7 @@ function publicNode(node) {
     modifiedTime: node.modifiedTime || node.modified_time || null,
     depth: node.depth,
     slug: slug(node.name),
+    academicYear: node.kind === "folder" ? classifyYearFolder(node.name) : null,
   };
 }
 

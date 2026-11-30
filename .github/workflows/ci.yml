@@ -57,7 +57,7 @@ jobs:
           DB_USER: studykarle
         run: |
           npm run migrate
-          node --test test/course-publication-postgres.test.js test/search-postgres.test.js
+          node --test test/search-postgres.test.js
           node --test test/semester-access-postgres.test.js
 
   frontend-build:

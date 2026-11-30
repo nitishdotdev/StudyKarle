@@ -9,14 +9,12 @@ const savedRoutes = require('./savedRoutes');
 const searchRoutes = require('./searchRoutes');
 const adminRoutes = require('./adminRoutes');
 const paymentRoutes = require('./paymentRoutes');
-const publicCourseRoutes = require('./publicCourseRoutes');
 const publicLibraryRoutes = require('./publicLibraryRoutes');
 const communityRoutes = require('./communityRoutes');
 const feedbackRoutes = require('./feedbackRoutes');
 
 const router = express.Router();
 
-router.use('/public', publicCourseRoutes);
 router.use('/public', publicLibraryRoutes);
 router.use('/', communityRoutes);
 router.use('/', feedbackRoutes);

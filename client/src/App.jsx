@@ -129,7 +129,7 @@ export default function App() {
       <Route element={<PublicLayout />}>
         <Route path="/" element={<SuspenseRoute><LandingPage /></SuspenseRoute>} />
         <Route path="/courses" element={<Navigate to="/explore" replace />} />
-        <Route path="/courses/:slug" element={<SuspenseRoute><NotFoundPage /></SuspenseRoute>} />
+        <Route path="/courses/:slug" element={<Navigate to="/explore" replace />} />
         <Route path="/features" element={<SuspenseRoute><FeaturesPage /></SuspenseRoute>} />
         <Route path="/how-it-works" element={<SuspenseRoute><HowItWorksPage /></SuspenseRoute>} />
         <Route path="/about" element={<SuspenseRoute><AboutPage /></SuspenseRoute>} />

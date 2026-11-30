@@ -47,7 +47,6 @@ module.exports = {
         proof_filename: data.proof_filename || null,
         proof_size_bytes: data.proof_size_bytes || null,
         submitted_at: data.submitted_at || null,
-        source_course_slug: data.source_course_slug || null,
         provisioning_status: data.provisioning_status || "not_required",
       })
       .returning("*");

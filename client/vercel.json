@@ -150,36 +150,6 @@
       "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
     },
     {
-      "source": "/courses",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": "(?i).*(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|applebot|crawler|spider|lighthouse).*"
-        }
-      ],
-      "destination": "/explore"
-    },
-    {
-      "source": "/courses/:slug",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": "(?i).*(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|applebot|crawler|spider|lighthouse).*"
-        }
-      ],
-      "destination": "/404"
-    },
-    {
-      "source": "/courses",
-      "destination": "/courses/index.html"
-    },
-    {
-      "source": "/courses/(.*)",
-      "destination": "/404"
-    },
-    {
       "source": "/explore",
       "destination": "/index.html"
     },
@@ -274,6 +244,18 @@
     {
       "source": "/admin/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/courses",
+      "destination": "/explore",
+      "permanent": true
+    },
+    {
+      "source": "/courses/:path*",
+      "destination": "/explore",
+      "permanent": true
     }
   ]
 }

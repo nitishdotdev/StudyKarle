@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { courseMaterialPath, paymentAccessPath } from "../utils/paymentRedirect";
+import { paymentAccessPath } from "../utils/paymentRedirect";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import Button from "../components/common/Button";
@@ -108,13 +108,7 @@ export default function AccessPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const reason = params.get("reason");
-  const rawCourse = params.get("course") || "";
-  const rawItem = params.get("item") || "";
-  const courseSlug = rawCourse.length <= 160 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rawCourse) ? rawCourse : null;
-  const courseItemKey = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(rawItem) ? rawItem : null;
-  const returnPath = courseSlug && courseItemKey
-    ? courseMaterialPath(courseSlug, courseItemKey)
-    : courseSlug ? "/courses/" + encodeURIComponent(courseSlug) : "/dashboard";
+  const returnPath = "/dashboard";
 
   const [offer, setOffer] = useState(null);
   const [checkout, setCheckout] = useState(null);
@@ -197,7 +191,7 @@ export default function AccessPage() {
 
   function handleCompleteSetup() {
     setBusy(true);
-    startCheckout(checkout && checkout.paymentReference, courseSlug)
+    startCheckout(checkout && checkout.paymentReference)
       .then(function (data) {
         if (data.alreadyActive) {
           navigate(returnPath, { replace: true });
@@ -205,7 +199,7 @@ export default function AccessPage() {
         }
         setCheckout(data);
         setStage(data.submitted ? "submitted" : "proof");
-        navigate(paymentAccessPath("PAYMENT_PENDING", { courseSlug, courseItemKey }), { replace: true });
+        navigate(paymentAccessPath("PAYMENT_PENDING"), { replace: true });
       })
       .catch(function (err) {
         toast.error(err.message);

@@ -7,8 +7,6 @@ const paymentConfig = require("../config/paymentConfig");
 const { validatePaymentProof } = require("./paymentProofService");
 const ApiError = require("../utils/ApiError");
 const logger = require("../utils/logger");
-const publicCourseService = require("./publicCourseService");
-const courseAnalyticsService = require("./courseAnalyticsService");
 const userModel = require("../models/userModel");
 const bcrypt = require("bcryptjs");
 const env = require("../config/env");
@@ -183,19 +181,7 @@ async function submitGuestProof(reference, file) {
   return { paymentReference: updated.payment_reference, status: updated.status };
 }
 
-async function publishedSourceCourse(raw) {
-  const slug = courseAnalyticsService.sanitizeCourseSlug(raw);
-  if (!slug) return null;
-  try {
-    const course = await publicCourseService.getPublicCourseBySlug(slug);
-    return course ? course.slug : null;
-  } catch (err) {
-    logger.warn("Course attribution unavailable during payment");
-    return null;
-  }
-}
-
-async function checkout(user, requestedReference, context) {
+async function checkout(user, requestedReference) {
   const cfg = requireAvailableConfig();
   const state = await accessEntitlementService.getEntitlementState(user.id);
   if (state.hasAccess) {
@@ -215,11 +201,7 @@ async function checkout(user, requestedReference, context) {
     reference = await uniqueReference();
   }
 
-  const sourceCourseSlug = await publishedSourceCourse(
-    context && context.sourceCourseSlug
-  );
-
-  const createPayload = {
+  await paymentRequestModel.create({
     user_id: user.id,
     payment_reference: reference,
     amount_rupees: cfg.amountRupees,
@@ -227,23 +209,7 @@ async function checkout(user, requestedReference, context) {
     upi_id: cfg.upiId,
     payee_name: cfg.payeeName,
     status: "pending",
-  };
-  if (sourceCourseSlug) {
-    createPayload.source_course_slug = sourceCourseSlug;
-  }
-
-  await paymentRequestModel.create(createPayload);
-
-  if (sourceCourseSlug) {
-    await courseAnalyticsService.recordEvent({
-      eventType: "unlock_checkout",
-      courseSlug: sourceCourseSlug,
-      userId: user.id,
-      ip: context && context.ip,
-      userAgent: context && context.userAgent,
-      referrer: context && context.referrer,
-    });
-  }
+  });
 
   return checkoutPayload(cfg, reference, {
     reused: false,
@@ -412,17 +378,6 @@ async function approve(adminUser, id) {
 
     return { payment: updated, entitlement: entitlement, newlyApproved: true, temporaryPassword: temporaryPassword };
   });
-
-  const sourceCourseSlug = result.newlyApproved && result.payment
-    ? await publishedSourceCourse(result.payment.source_course_slug)
-    : null;
-  if (sourceCourseSlug) {
-    await courseAnalyticsService.recordEvent({
-      eventType: "unlock_approved",
-      courseSlug: sourceCourseSlug,
-      userId: result.payment.user_id,
-    });
-  }
 
   return { payment: result.payment, entitlement: result.entitlement, temporaryPassword: result.temporaryPassword || null };
 }

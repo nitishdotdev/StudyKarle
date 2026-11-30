@@ -2,6 +2,14 @@
 
 Status: **draft / not production-ready**. This document preserves the implementation context for the next coding agent. It is based on the original “StudyKarle — Public Dashboard, Payment Workflow, Community Contributions and SEO/AEO/GEO Implementation” requirements and the later release-blocker requirements. Do not treat any item below as production verified unless explicitly marked verified.
 
+## Authoritative baseline and history (2026-11-30)
+
+- Authoritative source: remote branch `feat/public-dashboard-resource-discovery` (draft PR #47). Source and CI outrank this document.
+- Recovered history on GitHub: `fc81966` (original feature implementation), `7242569` (security hardening and handover), then `79b5ebb`, `08eb05b`, `383312a`. References to `4341f3a` and the earlier local handover commit are historical and no longer exist on this branch. Do not attempt to recreate them.
+- Access policy (owner-confirmed): all four academic years, including folders, semesters, subjects, units, resource listings, search and public metadata, are freely browsable. Opening protected PDFs in any year requires valid paid access through the ₹9 workflow. Public browsing shows no premium badges, lock icons, pricing banners or payment prompts.
+- Courses removal (workstream 2, commit `2191812`): course routes, SEO course pages, admin course-publication/analytics endpoints and attribution logic removed. Historical `course_*` tables and `source_course_slug` columns retained. Obsolete `/courses` URLs redirect permanently to `/explore`.
+- Remaining workstreams (3 through 12) are not started. CI results for `2191812` could not be read from this session (GitHub API unavailable); verify CI directly.
+
 ## Follow-up status (2026-11-30)
 
 - Year 3 and Year 4 are paywalled at file level (owner-confirmed). Test expectations were updated to match.

@@ -74,7 +74,7 @@ after(async () => {
     await db("semester_access").whereIn("payment_request_id", paymentIds).del();
     await db("payment_requests").whereIn("id", paymentIds).del();
     await db("users").whereLike("email", prefix + "%").del();
-    await db("drive_nodes").where({ drive_id: prefix + "-pdf" }).del();
+    await db("drive_nodes").whereLike("drive_id", prefix + "%").del();
   } finally {
     await db.destroy();
   }
@@ -185,4 +185,41 @@ test("reissue is admin-only, expires old credentials and rotates sessions throug
   const logs = await db("admin_activity").where({ admin_id: admin.id, action: "temporary_credentials_reissued" });
   assert.equal(logs.length, 1);
   assert.ok(!JSON.stringify(logs).includes(temporaryPassword));
+});
+
+test("all four years expose public metadata while direct file endpoints require paid access", async () => {
+  const account = await student(address("four-year-file-gate"));
+  const session = cookie(account);
+  const files = [];
+  for (const year of [1, 2, 3, 4]) {
+    const folderId = prefix + "-year-" + year;
+    const driveId = folderId + "-fixture";
+    const label = "Year " + year;
+    files.push(driveId);
+    await db("drive_nodes").insert([
+      {
+        drive_id: folderId, parent_drive_id: "test-payment-root", name: label, kind: "folder",
+        mime_type: "application/vnd.google-apps.folder", depth: 1, path: label,
+      },
+      {
+        drive_id: driveId, parent_drive_id: folderId, name: "Fixture.pdf", kind: "file",
+        mime_type: "application/pdf", depth: 2, path: label + "/Fixture.pdf",
+      },
+    ]);
+    const browse = await request("/api/public/library/nodes/" + folderId);
+    assert.equal(browse.status, 200, label);
+    assert.equal((await browse.json()).data.files[0].nodeId, driveId, label);
+    for (const suffix of ["/preview", "/download"]) {
+      const endpoint = "/api/drive/files/" + driveId + suffix;
+      assert.equal((await request(endpoint)).status, 401, label + suffix);
+      assert.equal((await request(endpoint, { session })).status, 402, label + suffix);
+    }
+  }
+
+  const row = await payment(null, account.id);
+  await payments.approve(admin, row.id);
+  for (const driveId of files) {
+    const response = await request("/api/drive/files/" + driveId, { session });
+    assert.equal(response.status, 200);
+  }
 });

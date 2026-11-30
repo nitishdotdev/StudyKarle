@@ -94,7 +94,9 @@ test("folder and file return useful HTML, canonical metadata, structured data an
   assert.ok(html.includes('rel="canonical" href="' + site + paths.fileThree + '"'));
   assert.ok(html.includes('href="' + paths.subjectThree + '"'));
   assert.ok(html.includes('href="/access/guest?resource=' + id("file3") + '"'));
-  assert.ok(!html.includes("drive.google.com"));
+  for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
+    assert.equal(new URL(href, site).origin, site);
+  }
   assert.ok(!html.includes("contentUrl"));
   const graph = JSON.parse(html.match(/type="application\/ld\+json">([^\n]+)<\/script>/)[1])["@graph"];
   assert.deepEqual(graph.map((item) => item["@type"]), ["WebPage", "BreadcrumbList", "LearningResource"]);

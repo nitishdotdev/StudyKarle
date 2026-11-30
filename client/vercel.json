@@ -151,11 +151,31 @@
     },
     {
       "source": "/explore",
-      "destination": "/index.html"
+      "destination": "/explore/index.html"
+    },
+    {
+      "source": "/explore/f/:id/:slug",
+      "has": [
+        {
+          "type": "host",
+          "value": "www\\.studykarle\\.me"
+        }
+      ],
+      "destination": "https://studykarle-backend.onrender.com/seo/folder/:id/:slug"
     },
     {
       "source": "/explore/(.*)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/resource/:id/:slug",
+      "has": [
+        {
+          "type": "host",
+          "value": "www\\.studykarle\\.me"
+        }
+      ],
+      "destination": "https://studykarle-backend.onrender.com/seo/resource/:id/:slug"
     },
     {
       "source": "/resource/(.*)",

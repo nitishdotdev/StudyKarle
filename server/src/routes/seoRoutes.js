@@ -1,5 +1,7 @@
 const express = require("express");
 const { publicApiLimiter } = require("../middleware/rateLimiter");
+const asyncHandler = require("../middleware/asyncHandler");
+const resourceSeo = require("../services/resourceSeoService");
 
 const router = express.Router();
 const SITE_URL = "https://www.studykarle.me";
@@ -73,15 +75,13 @@ function renderHtmlShell(opts) {
     "header,main,footer{max-width:960px;margin:0 auto;padding:24px 16px}" +
     "header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;background:#fff}" +
     "a{color:#2563eb;text-decoration:none}a:hover{text-decoration:underline}" +
-    ".stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:20px 0}" +
     ".card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px}" +
-    ".badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#eff6ff;color:#1d4ed8}" +
-    ".locked{background:#fef3c7;color:#92400e}" +
     ".cta{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600}" +
     "ul.items{list-style:none;padding:0;display:grid;gap:10px}" +
     "</style>\n" +
+    '<script type="module" src="/resource-app.js"></script>\n' +
     "</head>\n" +
-    "<body>\n" +
+    '<body><div id="root">\n' +
     '  <header><a href="' + SITE_URL + '/"><strong>StudyKarle</strong></a>' +
     '<nav aria-label="Primary"><a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/how-it-works">How It Works</a> &middot; ' +
@@ -91,29 +91,87 @@ function renderHtmlShell(opts) {
     "\n  </main>\n" +
     '  <footer><p>&copy; StudyKarle &middot; <a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/privacy">Privacy</a> &middot; <a href="' + SITE_URL + '/terms">Terms</a></p></footer>\n' +
-    "</body>\n" +
+    "</div></body>\n" +
     "</html>\n"
   );
 }
 
-router.get("/sitemap.xml", publicApiLimiter, async function (req, res) {
-  const staticUrls = STATIC_PUBLIC_PATHS.map(function (path) {
-    return (
-      "  <url><loc>" +
-      escapeXml(SITE_URL + (path === "/" ? "/" : path)) +
-      "</loc></url>"
-    );
-  });
+const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n';
+const SITEMAP_NS = ' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+const SITEMAP_PAGE_SIZE = 10000;
+const PUBLIC_CACHE = "public, max-age=0, s-maxage=300";
 
-  res
-    .type("application/xml")
-    .set("Cache-Control", "no-store")
-    .send(
-      '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-        staticUrls.join("\n") +
-        "\n</urlset>\n"
-    );
-});
+router.get("/sitemap.xml", publicApiLimiter, asyncHandler(async function (req, res) {
+  const entries = STATIC_PUBLIC_PATHS.map((path) => ({ path })).concat(await resourceSeo.sitemapResources());
+  const pageCount = Math.ceil(entries.length / SITEMAP_PAGE_SIZE);
+  const requestedPage = req.query.page;
+  const page = Number(requestedPage ?? 1);
+
+  res.type("application/xml");
+  if (!Number.isInteger(page) || typeof requestedPage === "object" || page < 1 || page > pageCount) {
+    return res.status(404).set("Cache-Control", "no-store").send(XML_DECLARATION + "<urlset" + SITEMAP_NS + "/>");
+  }
+  res.set("Cache-Control", PUBLIC_CACHE);
+  if (requestedPage === undefined && pageCount > 1) {
+    const pages = Array.from({ length: pageCount }, (_, index) =>
+      "<sitemap><loc>" + SITE_URL + "/sitemap.xml?page=" + (index + 1) + "</loc></sitemap>");
+    return res.send(XML_DECLARATION + "<sitemapindex" + SITEMAP_NS + ">\n" + pages.join("\n") + "\n</sitemapindex>");
+  }
+  const urls = entries.slice((page - 1) * SITEMAP_PAGE_SIZE, page * SITEMAP_PAGE_SIZE).map(({ path, lastmod }) =>
+    "<url><loc>" + escapeXml(SITE_URL + path) + "</loc>" +
+    (lastmod ? "<lastmod>" + escapeXml(lastmod) + "</lastmod>" : "") + "</url>");
+  return res.send(XML_DECLARATION + "<urlset" + SITEMAP_NS + ">\n" + urls.join("\n") + "\n</urlset>");
+}));
+
+function internalLink(path, name) {
+  return '<a href="' + escapeHtml(path) + '">' + escapeHtml(name) + "</a>";
+}
+
+function renderResource(kind) {
+  return asyncHandler(async function (req, res) {
+    const { id, slug } = req.params;
+    let data;
+    try {
+      data = await resourceSeo.lookup(kind, id);
+    } catch (error) {
+      if (error.statusCode !== 404) throw error;
+      return res.status(404).set({
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow",
+      }).type("html").send('<!doctype html><html lang="en"><title>Resource not found | StudyKarle</title><main><h1>Resource not found</h1><p><a href="/explore">Browse Resources</a></p></main></html>');
+    }
+
+    const meta = resourceSeo.pageMetadata(data);
+    if (slug !== data.node.slug) return res.redirect(301, meta.path);
+
+    const canonical = SITE_URL + meta.path;
+    const crumbs = meta.breadcrumbItems.slice(0, -1).map(({ path, name }) => internalLink(path, name));
+    const context = data.ancestors.map((item) => item.name).join(" / ");
+    const children = kind === "folder" ? [...data.folders, ...data.files] : [];
+    const listing = children.length ? '<h2>Resources in this folder</h2><ul class="items">' +
+      children.map((node) => '<li class="card">' + internalLink(resourceSeo.resourcePath(node), node.name) + "</li>").join("") + "</ul>" : "";
+    const fileDetails = kind === "file" ? '<dl><dt>Format</dt><dd>' + escapeHtml(data.node.mimeType || "File") +
+      '</dd></dl><a class="cta" href="/access/guest?resource=' + encodeURIComponent(id) + '">Open File</a>' : "";
+    const bodyHtml = '<nav aria-label="Academic location">' + crumbs.join(" / ") + "</nav>" +
+      "<h1>" + escapeHtml(data.node.name) + "</h1>" +
+      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + listing + fileDetails;
+    const schema = {
+      "@context": "https://schema.org",
+      "@graph": [{
+        "@type": "WebPage",
+        "@id": canonical + "#webpage",
+        url: canonical,
+        name: meta.title,
+        description: meta.description,
+        breadcrumb: { "@id": canonical + "#breadcrumbs" },
+      }, ...meta.extraGraph],
+    };
+    return res.type("html").set("Cache-Control", PUBLIC_CACHE)
+      .send(renderHtmlShell({ ...meta, canonical, schema, bodyHtml }));
+  });
+}
+
+router.get("/folder/:id/:slug", publicApiLimiter, renderResource("folder"));
+router.get("/resource/:id/:slug", publicApiLimiter, renderResource("file"));
 
 module.exports = router;

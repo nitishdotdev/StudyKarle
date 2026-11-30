@@ -169,3 +169,18 @@ for (const [path, page] of Object.entries(pages)) {
   await mkdir(directory, { recursive: true });
   await writeFile(new URL("index.html", directory), renderPage(path, page));
 }
+
+// Give server-rendered catalog pages a stable URL for this build's Vite entry.
+const entry = base.match(/<script\b[^>]*type="module"[^>]*src="(\/assets\/[^"]+)"[^>]*>/)?.[1];
+if (!entry) throw new Error("Missing Vite entry for resource pages");
+const styles = Array.from(base.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="(\/assets\/[^"]+)"/g), (match) => match[1]);
+if (!styles.length) throw new Error("Missing Vite styles for resource pages");
+await writeFile(new URL("resource-app.js", root), `
+for (const href of ${JSON.stringify(styles)}) {
+  const stylesheet = document.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = href;
+  document.head.appendChild(stylesheet);
+}
+import(${JSON.stringify(entry)});
+`);

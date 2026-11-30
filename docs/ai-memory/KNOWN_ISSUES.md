@@ -21,7 +21,8 @@ or could not log in.
 - Non-production: `SameSite=Lax`.
 - CSRF cookie uses the same production `none` / non-production `lax` split
   (`server/src/middleware/csrfProtection.js`).
-- `client/vercel.json` rewrites `/api/*` to `https://studykarle-backend.onrender.com/api/$1`.
+- `client/vercel.json` rewrites `/api/*` to `https://studykarle-backend.onrender.com/api/$1`
+  for production hosts. Non-production hosts use the staging fallback (see I-009).
 
 **Correction**: Earlier memory claimed the production fix was `sameSite: lax`.
 That does **not** match current production cookie flags.
@@ -66,6 +67,35 @@ different parents.
 That is **not** the current `drive_nodes` schema.
 
 **Status**: RESOLVED in current schema. See `DECISIONS.md` D-001 and D-004.
+
+---
+
+### I-008 — PR #47 backend tests and CodeQL failing [RESOLVED IN CI on `d6146d1`]
+
+**Symptom (historical)**: On `feat/public-dashboard-resource-discovery` at
+`ac59a3a` / `7242569`, `cd server && npm test` gave 368 pass and 21 fail out of 389.
+PR #47 CI showed `Backend tests (Node 20)` and `CodeQL` failing.
+
+**Causes (confirmed)**:
+- Test double: the `config/db.js` stub in `payment-http.test.js` gave `transaction()` a
+  non-callable `trx`. Five failures showed `TypeError: trx is not a function`.
+- Stale expectations: Year 3 and Year 4 are paywalled (owner-confirmed), so tests that
+  expected them to be free were updated. The `/courses` sitemap expectation was updated
+  because that route was removed on purpose.
+- CodeQL `incomplete URL substring sanitization` alerts (six) in
+  `server/test/vercel-routing.test.js` on `9d29245`. Fixed in `d6146d1` by parsing
+  destinations with `new URL()` and comparing exact hostnames.
+
+**Evidence (current head `d6146d1`)**:
+- CI run [46411681077](https://github.com/nitishdotdev/StudyKarle/actions/runs/46411681077):
+  Backend tests (Node 20) and Frontend production build (Node 20) succeeded. The Vercel
+  Preview Comments check also succeeded.
+- PR #47 run [46411670960](https://github.com/nitishdotdev/StudyKarle/actions/runs/46411670960):
+  CodeQL, Analyze (actions) and Analyze (javascript-typescript) succeeded.
+- Local: `cd server && npm test` gave 411 pass, 0 fail.
+
+**Status**: RESOLVED on the current head. Reopen this issue if CI fails on a later head.
+Older CI runs do not count as evidence for a later commit.
 
 ---
 
@@ -131,31 +161,97 @@ course.
 
 ---
 
-### I-008 — Recovered branch regresses backend tests [RESOLVED IN CI]
+### I-009 — Staging backend not provisioned [BLOCKED — owner action]
 
-**Symptom**: On `feat/public-dashboard-resource-discovery` (local `ac59a3a`, remote `7242569`, identical tree `f0fcd6f6`), `cd server && npm test` gives 368 pass and 21 fail out of 389. The base `f41c564` passes all 389. PR #47 CI shows `Backend tests (Node 20)` and `CodeQL` failing; the frontend build and Vercel preview pass.
+**Symptom**: No staging Render service, PostgreSQL database or Google Drive review
+folder exists. `client/vercel.json` now sends non-production `/api` traffic to
+`studykarle-staging-backend.onrender.com`, which does not exist, so hosted Preview
+API calls fail. Production hosts still route to `studykarle-backend.onrender.com`.
 
-**Evidence and causes**:
-- Test double: the `config/db.js` stub in `payment-http.test.js` gives `transaction()` a non-callable `trx`. Patch 2 `approve`/`reject` call `trx(...)` and `trx.raw(...)`. Five failures show `TypeError: trx is not a function`.
-- Year 3/4 paywall: patch 1 classifies Year 3 and 4 as protected (`yearScopeService.js`). Tests that expect Year 3 to be free fail, for example `search-http` "Year 3 hits ... remain free" and the `y3-pdf` fixture in `payment-http`. The owner confirmed Year 3 and 4 are paywalled, so these expectations are stale.
-- `public-seo-courses` sitemap test expects `/courses`, which was removed on purpose.
-- Not yet traced: the remaining Drive and share access failures.
+**Evidence**: The Render workspace lists only production and demo services and no
+Render PostgreSQL instance. No Neon or Google Drive connector is available in the
+current session. No staging secrets exist.
 
-**Environment limit**: no PostgreSQL server in this sandbox (`ECONNREFUSED 127.0.0.1:5432`), so DB-backed payment paths are not verified.
+**Affected component**: Preview deployments; all hosted end-to-end checks for PR #47.
 
-**Evidence of the fix (local, 2026-11-30)**:
-- `cd server && npm test` without a database: 397 of 397 pass (base `f41c564`: 389 of 389).
-- Fresh PostgreSQL 19.0 (local, not production's version): `npm run migrate` applies all 31 migrations; `course-publication-postgres`, `search-postgres` and `semester-access-postgres` pass.
-- Year 3 and Year 4 expectations updated to the paywall policy (owner-confirmed); `trx` stub made callable; `/courses` sitemap expectation updated.
-- Not yet verified: GitHub CI on the new head commit and the CodeQL rerun.
+**Status**: BLOCKED. Creating paid resources, or copying production secrets, database
+connections or review storage, is not authorized.
 
-Keep this issue OPEN until CI is green on the PR head.
+**Next step**: Owner creates a staging backend within free-tier allowances (or approves
+paid resources explicitly), provides an isolated PostgreSQL database and a separate
+Drive review folder, confirms the staging hostname and Preview CORS origins, and sets
+secrets in the hosting dashboard. Set `SEO_INDEXABLE=false` on staging.
 
-**Next step**: confirm CI and CodeQL on the new head; then close I-008.
+---
 
-*Add new issues above this line with the next sequential ID (I-007, ...).*
+### I-010 — Real Drive isolation and retention unverified [OPEN]
+
+**Symptom**: `server/scripts/verify-library-acl.js` has been written but not run.
+Community quarantine, deletion and 90-day retention are tested only with a synthetic
+Drive adapter.
+
+**Affected component**: Drive library and review folders; community retention worker.
+
+**Next step**: On staging with isolated credentials, run the script against the library
+and review folders. Exit 0 is required. Confirm that approved and moved files are kept
+and that scheduled cleanup removes only quarantined, unreferenced files.
+
+---
+
+### I-011 — Routing change needs auth review before merge [OPEN]
+
+**Symptom**: `client/vercel.json` changes `/api`, SEO and resource routing. CLAUDE.md
+requires an auth review for Vercel rewrite changes.
+
+**Affected component**: Production and Preview routing; auth cookie path.
+
+**Next step**: Obtain the auth review. The canonical frontend rewrites must not be
+activated until the backend HTML routes (`/seo/folder/...`, `/seo/resource/...`,
+`/seo/sitemap.xml`) respond on the production backend.
+
+---
+
+### I-012 — Guest checkout hardening gaps [OPEN]
+
+**Symptom**: Three gaps remain after the review fixes:
+- Guest checkout tokens do not expire. The HMAC covers only the reference and
+  `driveId`, and it is keyed by `JWT_SECRET`.
+- The logged-in `submitProof` path does not apply UTR duplicate detection. The guest
+  path does.
+- The admin mark-sent route has no route-specific rate limit. Reissue uses
+  `sensitiveActionLimiter`.
+
+**Affected component**: `server/src/services/paymentService.js`,
+`server/src/controllers/paymentController.js`, `server/src/routes/paymentRoutes.js`.
+
+**Next step**: Give checkout tokens an expiry and a dedicated secret. Add UTR duplicate
+detection to the logged-in path. Add a limiter to mark-sent. Each change needs an owner
+decision where it touches payments (CLAUDE.md).
+
+---
+
+### I-013 — Public routes do not use opaque identifiers [OPEN — owner approval needed]
+
+**Symptom**: Public folder and resource routes use the existing Drive-derived
+identifiers. The protection is the Drive ACL (I-010), not an opaque ID.
+
+**Affected component**: `drive_nodes` schema; public routes.
+
+**Next step**: The planned change adds an additive `drive_nodes` column. That changes the
+production schema, so it needs explicit owner approval (CLAUDE.md). Do not implement it
+without that approval.
+
+---
+
+*Add new issues above this line with the next sequential ID (I-014, ...).*
 *Move resolved issues to the RESOLVED section with evidence.*
 
 ## PR #47 hosted verification
 
-The current Preview is connected to the production Render API. Isolated CI covers checkout and authorization, retention, migrations, resource SEO and synthetic browser flows. Real Drive quarantine and hosted payment/file testing remain release blockers until a separate staging backend is available.
+The current Vercel configuration sends non-production `/api` traffic to a staging host
+that does not exist yet (I-009), so Preview API calls fail. Isolated CI covers checkout
+and authorization, retention, migrations, resource SEO and synthetic browser flows on
+`d6146d1`. Real Drive quarantine, hosted payment and file testing, and the Drive ACL check
+remain release blockers until a separate staging backend is available. See
+[IMPLEMENTATION_STATUS.md](../../IMPLEMENTATION_STATUS.md) and
+[docs/pr47-release-runbook.md](../pr47-release-runbook.md).

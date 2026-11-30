@@ -9,9 +9,18 @@ const config = JSON.parse(
   fs.readFileSync(path.join(__dirname, "../../client/vercel.json"), "utf8")
 );
 
-const PROD_BACKEND = "https://studykarle-backend.onrender.com";
-const STAGING_BACKEND = "https://studykarle-staging-backend.onrender.com";
+const PROD_BACKEND_HOST = "studykarle-backend.onrender.com";
+const STAGING_BACKEND_HOST = "studykarle-staging-backend.onrender.com";
 const PRODUCTION_HOST = /^(www\.)?studykarle\.me$/;
+
+// Compare parsed hostnames exactly, never string prefixes.
+function backendHostOf(destination) {
+  try {
+    return new URL(destination).hostname;
+  } catch (_) {
+    return null;
+  }
+}
 
 function hostCondition(rule) {
   return (rule.has || []).find((c) => c.type === "host");
@@ -23,12 +32,10 @@ function matchesHost(rule, host) {
   return new RegExp(condition.value).test(host);
 }
 
-const backendRewrites = config.rewrites.filter(
-  (r) => typeof r.destination === "string" && r.destination.startsWith("https://")
-);
+const backendRewrites = config.rewrites.filter((r) => backendHostOf(r.destination) !== null);
 
 test("production backend is reachable only for production hostnames", () => {
-  const prodRules = backendRewrites.filter((r) => r.destination.startsWith(PROD_BACKEND));
+  const prodRules = backendRewrites.filter((r) => backendHostOf(r.destination) === PROD_BACKEND_HOST);
   assert.ok(prodRules.length >= 5, "expected production backend rewrites");
   for (const rule of prodRules) {
     assert.ok(hostCondition(rule), "unconditional production rewrite: " + rule.source);
@@ -50,15 +57,16 @@ test("production host pattern accepts only the apex and www hostnames", () => {
 });
 
 test("every production rewrite is followed by a staging fallback for the same source", () => {
-  const prodRules = backendRewrites.filter((r) => r.destination.startsWith(PROD_BACKEND));
+  const prodRules = backendRewrites.filter((r) => backendHostOf(r.destination) === PROD_BACKEND_HOST);
   for (const prod of prodRules) {
     const index = config.rewrites.indexOf(prod);
     const fallback = config.rewrites
       .slice(index + 1)
       .find((r) => r.source === prod.source && !hostCondition(r));
     assert.ok(fallback, "missing unconditional fallback for " + prod.source);
-    assert.ok(
-      fallback.destination.startsWith(STAGING_BACKEND),
+    assert.equal(
+      backendHostOf(fallback.destination),
+      STAGING_BACKEND_HOST,
       "fallback for " + prod.source + " must target staging, found " + fallback.destination
     );
   }
@@ -69,19 +77,22 @@ test("a Preview hostname resolves to the staging backend, never production", () 
   for (const source of ["/api/auth/me", "/sitemap.xml", "/resource/abc/x"]) {
     const rule = config.rewrites.find(
       (r) =>
-        typeof r.destination === "string" &&
+        backendHostOf(r.destination) !== null &&
         matchesHost(r, previewHost) &&
         new RegExp("^" + r.source.replace(/:[a-z]+\*?/g, "[^/]+").replace(/\(\.\*\)/g, ".*") + "$").test(source)
     );
     assert.ok(rule, "no rewrite for preview host and " + source);
-    assert.ok(!rule.destination.startsWith(PROD_BACKEND), source + " routed to production");
+    assert.notEqual(backendHostOf(rule.destination), PROD_BACKEND_HOST, source + " routed to production");
   }
 });
 
 test("no backend destination other than the two known hosts is configured", () => {
   for (const rule of backendRewrites) {
-    const ok = rule.destination.startsWith(PROD_BACKEND) || rule.destination.startsWith(STAGING_BACKEND);
-    assert.ok(ok, "unexpected backend destination: " + rule.destination);
+    const host = backendHostOf(rule.destination);
+    assert.ok(
+      host === PROD_BACKEND_HOST || host === STAGING_BACKEND_HOST,
+      "unexpected backend destination: " + rule.destination
+    );
   }
 });
 

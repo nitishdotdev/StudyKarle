@@ -81,7 +81,7 @@ jobs:
 
   frontend-build:
     name: Frontend production build (Node 20)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Check out repository

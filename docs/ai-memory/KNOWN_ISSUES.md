@@ -211,24 +211,31 @@ activated until the backend HTML routes (`/seo/folder/...`, `/seo/resource/...`,
 
 ---
 
-### I-012 — Guest checkout hardening gaps [OPEN]
+### I-012 — Guest checkout hardening gaps [RESOLVED IN SOURCE — pending CI on the release head]
 
-**Symptom**: Three gaps remain after the review fixes:
-- Guest checkout tokens do not expire. The HMAC covers only the reference and
-  `driveId`, and it is keyed by `JWT_SECRET`.
-- The logged-in `submitProof` path does not apply UTR duplicate detection. The guest
-  path does.
-- The admin mark-sent route has no route-specific rate limit. Reissue uses
-  `sensitiveActionLimiter`.
+**Was**: guest checkout tokens never expired and were keyed by `JWT_SECRET`; the logged-in
+proof path had no UTR duplicate check; the admin mark-sent route had no limiter.
 
-**Affected component**: `server/src/services/paymentService.js`,
-`server/src/controllers/paymentController.js`, `server/src/routes/paymentRoutes.js`.
+**Evidence of the fix (source, not yet CI-verified on the final head)**:
+- Token v2 is a signed payload with reference, resource, issue time and expiry, HMAC-keyed
+  by `CHECKOUT_SIGNING_SECRET`. The secret is required in production and must differ from
+  `JWT_SECRET`, `CSRF_SECRET` and `OTP_SECRET`. Tests: `test/checkout-token.test.js` (8),
+  `test/env-secrets.test.js` (new cases).
+- TTL is `GUEST_CHECKOUT_TOKEN_TTL_MINUTES` (default 30, clamped 5–240).
+- `POST /api/payments/guest/refresh` reissues a token for the same unsubmitted reference,
+  refusing tokens older than 7 days and any reference that already has a payment row.
+  Expired submissions return HTTP 410 with `code: CHECKOUT_TOKEN_EXPIRED`; the guest page
+  refreshes once and retries. Tests: `test/checkout-refresh-postgres.test.js` (6).
+- A reference accepts proof once: the submit transaction locks the reference and rejects
+  an existing row with 409.
+- The logged-in proof path normalizes the UTR, locks the student's latest payment row, and
+  rejects a live duplicate UTR across all students with 409. A concurrent race test
+  confirms one winner.
+- `CREDENTIAL_DELIVERY_RATE_LIMIT_MAX` (default 30 per hour, per administrator) limits
+  reissue and mark-sent. Keyed by administrator account, not IP.
 
-**Next step**: Give checkout tokens an expiry and a dedicated secret. Add UTR duplicate
-detection to the logged-in path. Add a limiter to mark-sent. Each change needs an owner
-decision where it touches payments (CLAUDE.md).
-
----
+**Limits**: Checkout tokens issued before this release use the old format and are rejected;
+guests must reopen the file once. The credential limiter has no HTTP-level test yet.
 
 ### I-013 — Public routes do not use opaque identifiers [OPEN — owner approval needed]
 

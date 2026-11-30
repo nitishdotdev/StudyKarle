@@ -136,6 +136,18 @@ function sessionKey(req) {
   return clientIp(req);
 }
 
+// Admin-scoped cap on credential reissue and handover writes. Keyed by the
+// administrator's account, so one admin cannot flood credential generation
+// regardless of network, and a shared IP cannot starve other admins.
+const credentialDeliveryLimiter = buildLimiter({
+  windowMs: int("CREDENTIAL_DELIVERY_WINDOW_MS", 60 * 60 * 1000),
+  max: int("CREDENTIAL_DELIVERY_RATE_LIMIT_MAX", 30),
+  keyGenerator: function (req) {
+    return "cred:" + (req.user && req.user.id ? String(req.user.id) : clientIp(req));
+  },
+  message: "Too many credential actions. Please wait before issuing more temporary credentials.",
+});
+
 const sessionCheckLimiter = buildLimiter({
   windowMs: int("SESSION_RATE_LIMIT_WINDOW_MS", 60 * 1000),
   max: int("SESSION_RATE_LIMIT_MAX", 120),
@@ -210,5 +222,6 @@ module.exports = {
   communityUploadLimiter: communityUploadLimiter,
   guestCheckoutLimiter: guestCheckoutLimiter,
   guestSubmitLimiter: guestSubmitLimiter,
+  credentialDeliveryLimiter: credentialDeliveryLimiter,
   authenticatedActionLimiter: authenticatedActionLimiter,
 };

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PublicExplorerShell from "../components/public/PublicExplorerShell";
-import { guestCheckout, submitGuestProof } from "../api/publicLibraryApi";
+import { guestCheckout, refreshGuestCheckout, submitGuestProof } from "../api/publicLibraryApi";
 
 function GuestCheckout({ resource }) {
   const quote = useRef(null);
@@ -28,16 +28,35 @@ function GuestCheckout({ resource }) {
     setAttempt((value) => value + 1);
   }
 
+  // An expired checkout token is refreshed for the same payment reference and the
+  // submission is retried once. The reference is kept, so no second payment is needed.
   async function submit(event) {
     event.preventDefault();
-    const payload = new FormData(event.currentTarget);
-    payload.set("paymentReference", checkout.paymentReference);
-    payload.set("checkoutToken", checkout.checkoutToken);
-    payload.set("driveId", resource);
+    const form = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
     try {
-      await submitGuestProof(payload);
+      let current = checkout;
+      const build = () => {
+        const payload = new FormData();
+        for (const [key, value] of form.entries()) payload.append(key, value);
+        payload.set("paymentReference", current.paymentReference);
+        payload.set("checkoutToken", current.checkoutToken);
+        payload.set("driveId", resource);
+        return payload;
+      };
+      try {
+        await submitGuestProof(build());
+      } catch (failure) {
+        if (failure.code !== "CHECKOUT_TOKEN_EXPIRED") throw failure;
+        current = await refreshGuestCheckout({
+          reference: current.paymentReference,
+          driveId: resource,
+          checkoutToken: current.checkoutToken,
+        });
+        setCheckout(current);
+        await submitGuestProof(build());
+      }
       setStep("done");
     } catch (failure) {
       setError(failure.message);

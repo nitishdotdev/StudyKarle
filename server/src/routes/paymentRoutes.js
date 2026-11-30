@@ -15,6 +15,7 @@ const upload = multer({
 });
 
 router.post("/payments/guest/checkout", guestCheckoutLimiter, paymentController.guestCheckout);
+router.post("/payments/guest/refresh", guestCheckoutLimiter, paymentController.guestRefresh);
 router.post("/payments/guest/submit", guestSubmitLimiter, upload.single("screenshot"), paymentController.guestSubmit);
 
 router.use("/payments", authenticate, requirePasswordChange, authenticatedActionLimiter);

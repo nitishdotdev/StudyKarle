@@ -15,6 +15,7 @@ const VALID_PROD_SECRETS = {
   JWT_SECRET: "a".repeat(32) + "_jwt_prod_secret",
   CSRF_SECRET: "b".repeat(32) + "_csrf_prod_secret",
   OTP_SECRET: "c".repeat(32) + "_otp_prod_secret",
+  CHECKOUT_SIGNING_SECRET: "d".repeat(32) + "_checkout_prod_secret",
 };
 
 function runLoadEnv(envVars) {
@@ -24,6 +25,7 @@ function runLoadEnv(envVars) {
     "jwtSecret: env.jwtSecret," +
     "csrfSecret: env.csrfSecret," +
     "otpSecret: env.otpSecret," +
+    "checkoutSigningSecret: env.checkoutSigningSecret," +
     "isProduction: env.isProduction" +
     "}));";
 
@@ -120,6 +122,7 @@ test("production startup rejects reused secrets across JWT, CSRF, and OTP", () =
     JWT_SECRET: shared,
     CSRF_SECRET: shared,
     OTP_SECRET: VALID_PROD_SECRETS.OTP_SECRET,
+    CHECKOUT_SIGNING_SECRET: VALID_PROD_SECRETS.CHECKOUT_SIGNING_SECRET,
   });
   assert.equal(jwtEqCsrf.ok, false);
   assert.match(jwtEqCsrf.stderr, /CSRF_SECRET must be distinct from JWT_SECRET/);
@@ -129,6 +132,7 @@ test("production startup rejects reused secrets across JWT, CSRF, and OTP", () =
     JWT_SECRET: shared,
     CSRF_SECRET: VALID_PROD_SECRETS.CSRF_SECRET,
     OTP_SECRET: shared,
+    CHECKOUT_SIGNING_SECRET: VALID_PROD_SECRETS.CHECKOUT_SIGNING_SECRET,
   });
   assert.equal(jwtEqOtp.ok, false);
   assert.match(jwtEqOtp.stderr, /OTP_SECRET must be distinct from JWT_SECRET/);
@@ -138,6 +142,7 @@ test("production startup rejects reused secrets across JWT, CSRF, and OTP", () =
     JWT_SECRET: VALID_PROD_SECRETS.JWT_SECRET,
     CSRF_SECRET: shared,
     OTP_SECRET: shared,
+    CHECKOUT_SIGNING_SECRET: VALID_PROD_SECRETS.CHECKOUT_SIGNING_SECRET,
   });
   assert.equal(csrfEqOtp.ok, false);
   assert.match(csrfEqOtp.stderr, /OTP_SECRET must be distinct from CSRF_SECRET/);
@@ -150,6 +155,25 @@ test("production startup succeeds with distinct high-entropy secrets", () => {
   assert.equal(res.data.jwtSecret, VALID_PROD_SECRETS.JWT_SECRET);
   assert.equal(res.data.csrfSecret, VALID_PROD_SECRETS.CSRF_SECRET);
   assert.equal(res.data.otpSecret, VALID_PROD_SECRETS.OTP_SECRET);
+  assert.equal(res.data.checkoutSigningSecret, VALID_PROD_SECRETS.CHECKOUT_SIGNING_SECRET);
+});
+
+test("production startup fails when CHECKOUT_SIGNING_SECRET is missing", () => {
+  const res = runLoadEnv({
+    NODE_ENV: "production",
+    JWT_SECRET: VALID_PROD_SECRETS.JWT_SECRET,
+    CSRF_SECRET: VALID_PROD_SECRETS.CSRF_SECRET,
+    OTP_SECRET: VALID_PROD_SECRETS.OTP_SECRET,
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /Missing required production environment variable: CHECKOUT_SIGNING_SECRET/);
+});
+
+test("production startup rejects a CHECKOUT_SIGNING_SECRET reused from another secret", () => {
+  const reuseJwt = runLoadEnv(Object.assign({ NODE_ENV: "production" }, VALID_PROD_SECRETS, { CHECKOUT_SIGNING_SECRET: VALID_PROD_SECRETS.JWT_SECRET }));
+  assert.equal(reuseJwt.ok, false);
+  assert.match(reuseJwt.stderr, /CHECKOUT_SIGNING_SECRET must be distinct from JWT_SECRET/);
+  assert.equal(reuseJwt.stderr.includes(VALID_PROD_SECRETS.JWT_SECRET), false, "error output must not leak secret value");
 });
 
 test("production preserves raw JWT_SECRET value without trimming surrounding whitespace", () => {
@@ -159,6 +183,7 @@ test("production preserves raw JWT_SECRET value without trimming surrounding whi
     JWT_SECRET: paddedJwt,
     CSRF_SECRET: VALID_PROD_SECRETS.CSRF_SECRET,
     OTP_SECRET: VALID_PROD_SECRETS.OTP_SECRET,
+    CHECKOUT_SIGNING_SECRET: VALID_PROD_SECRETS.CHECKOUT_SIGNING_SECRET,
   });
   assert.equal(res.ok, true);
   assert.equal(res.data.jwtSecret, paddedJwt);

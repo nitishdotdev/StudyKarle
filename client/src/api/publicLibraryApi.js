@@ -5,5 +5,6 @@ export const publicFile = (id) => axiosClient.get("/public/library/files/" + enc
 export const publicSearch = (q) => axiosClient.get("/public/library/search", { params: { q }, skipCache: true }).then((r) => r.data.data.items || []);
 export const publicThumbnailUrl = (id) => API_URL + "/public/library/files/" + encodeURIComponent(id) + "/thumbnail";
 export const guestCheckout = (payload) => axiosClient.post("/payments/guest/checkout", payload).then((r) => r.data.data);
+export const refreshGuestCheckout = (payload) => axiosClient.post("/payments/guest/refresh", payload).then((r) => r.data.data);
 export const submitGuestProof = (form) => axiosClient.post("/payments/guest/submit", form, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data.data);
 export const submitCommunity = (form) => axiosClient.post("/community-submissions", form, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data.data);

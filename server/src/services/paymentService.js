@@ -156,10 +156,75 @@ function guestIdentity(input) {
   return { guest_email: email, guest_name: name };
 }
 
-function guestCheckoutToken(reference, driveId) {
-  return crypto.createHmac("sha256", env.jwtSecret)
-    .update(JSON.stringify(["studykarle-guest-checkout-v1", reference, driveId]))
+// Checkout token v2: base64url(JSON payload) "." base64url(HMAC-SHA256). The
+// HMAC uses CHECKOUT_SIGNING_SECRET, which is independent of JWT_SECRET, so a
+// leaked session secret cannot mint checkout tokens and vice versa. The payload
+// binds the payment reference, the resource and an expiry. Expiry is checked on
+// submission; refresh reissues a token for the same reference only.
+const CHECKOUT_TOKEN_DOMAIN = "studykarle-checkout-v2.";
+const CHECKOUT_REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function signCheckoutPayload(payloadJson) {
+  return crypto.createHmac("sha256", env.checkoutSigningSecret)
+    .update(CHECKOUT_TOKEN_DOMAIN + payloadJson)
     .digest();
+}
+
+function issueCheckoutToken(reference, driveId, now = Date.now()) {
+  const ttlMs = env.guestPayment.tokenTtlMinutes * 60 * 1000;
+  const payloadJson = JSON.stringify({ v: 2, ref: reference, drv: driveId, iat: now, exp: now + ttlMs });
+  const body = Buffer.from(payloadJson, "utf8").toString("base64url");
+  return {
+    token: body + "." + signCheckoutPayload(payloadJson).toString("base64url"),
+    expiresAt: new Date(now + ttlMs),
+    issuedAt: now,
+  };
+}
+
+// Returns { ok: true, payload } or { ok: false, reason }. Reasons are
+// "malformed", "signature", "mismatch", "expired" or "too_old" (refresh only).
+function verifyCheckoutToken(token, reference, driveId, options = {}) {
+  if (typeof token !== "string" || token.length > 1024) return { ok: false, reason: "malformed" };
+  const parts = token.split(".");
+  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]{43}$/.test(parts[1])) {
+    return { ok: false, reason: "malformed" };
+  }
+  const payloadJson = Buffer.from(parts[0], "base64url").toString("utf8");
+  const expected = signCheckoutPayload(payloadJson);
+  const given = Buffer.from(parts[1], "base64url");
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+    return { ok: false, reason: "signature" };
+  }
+  let payload;
+  try {
+    payload = JSON.parse(payloadJson);
+  } catch (err) {
+    return { ok: false, reason: "malformed" };
+  }
+  if (!payload || payload.v !== 2 || payload.ref !== reference || payload.drv !== driveId) {
+    return { ok: false, reason: "mismatch" };
+  }
+  const now = options.now || Date.now();
+  if (options.forRefresh) {
+    if (!Number.isFinite(payload.iat) || now - payload.iat > CHECKOUT_REFRESH_MAX_AGE_MS) {
+      return { ok: false, reason: "too_old" };
+    }
+    return { ok: true, payload };
+  }
+  if (!Number.isFinite(payload.exp) || now >= payload.exp) return { ok: false, reason: "expired" };
+  return { ok: true, payload };
+}
+
+function checkoutTokenError(reason) {
+  if (reason === "expired") {
+    const err = new ApiError(410, "Your checkout session has expired. Refresh the page to continue; your payment reference is unchanged.");
+    err.code = "CHECKOUT_TOKEN_EXPIRED";
+    return err;
+  }
+  if (reason === "too_old") {
+    return ApiError.badRequest("This checkout session can no longer be refreshed. Open the file again to start checkout.");
+  }
+  return ApiError.badRequest("Payment details could not be verified. Open the file again to start checkout.");
 }
 
 function guestPayment(cfg, reference, driveId) {
@@ -186,9 +251,36 @@ async function guestCheckout(input = {}) {
   const driveId = String(input.driveId || "").trim();
   if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
   const reference = await uniqueReference();
+  const issued = issueCheckoutToken(reference, driveId);
   return checkoutPayload(cfg, reference, {
     guest: true,
-    checkoutToken: guestCheckoutToken(reference, driveId).toString("base64url"),
+    checkoutToken: issued.token,
+    checkoutTokenExpiresAt: issued.expiresAt,
+  });
+}
+
+// Reissues a checkout token for an unsubmitted payment reference. The reference
+// is kept; only the signed expiry changes. A reference that already has a
+// payment row (proof submitted) is never refreshed, so a consumed reference
+// cannot be reused.
+async function refreshGuestCheckout(input = {}) {
+  const cfg = requireAvailableConfig();
+  const ref = sanitizeReference(input.reference);
+  if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
+  const driveId = String(input.driveId || "").trim();
+  const verified = verifyCheckoutToken(input.checkoutToken, ref, driveId, { forRefresh: true });
+  if (!verified.ok) throw checkoutTokenError(verified.reason);
+  if (!(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
+  const existing = await paymentRequestModel.findByReference(ref);
+  if (existing) {
+    throw ApiError.conflict("This payment reference has already been used. Open the file again to start a new checkout.");
+  }
+  const issued = issueCheckoutToken(ref, driveId);
+  return checkoutPayload(cfg, ref, {
+    guest: true,
+    refreshed: true,
+    checkoutToken: issued.token,
+    checkoutTokenExpiresAt: issued.expiresAt,
   });
 }
 
@@ -209,11 +301,8 @@ async function submitGuestProof(reference, file, input = {}) {
   const ref = sanitizeReference(reference);
   if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
   const driveId = String(input.driveId || "").trim();
-  const token = input.checkoutToken;
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
-      !crypto.timingSafeEqual(Buffer.from(token, "base64url"), guestCheckoutToken(ref, driveId))) {
-    throw ApiError.badRequest("Payment details could not be verified. Open the file again to start checkout.");
-  }
+  const verified = verifyCheckoutToken(input.checkoutToken, ref, driveId);
+  if (!verified.ok) throw checkoutTokenError(verified.reason);
   const identity = guestIdentity(input);
   const utr = normalizeUtr(input.utr);
   const check = validatePaymentProof(file);
@@ -229,6 +318,13 @@ async function submitGuestProof(reference, file, input = {}) {
   const limits = env.guestPayment;
 
   return db.transaction(async (trx) => {
+    // A reference accepts proof once. Serialize per reference so two racing
+    // submissions cannot both insert, then check for an existing row.
+    await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["payment-ref:" + ref]);
+    const consumed = await trx("payment_requests").where({ payment_reference: ref }).first("id");
+    if (consumed) {
+      throw ApiError.conflict("This payment reference has already received proof. Open the file again to start a new checkout.");
+    }
     // Serialize per email so concurrent submissions cannot both pass the caps.
     await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["guest-email:" + identity.guest_email]);
     const [recent] = await trx("payment_requests")
@@ -300,31 +396,53 @@ async function checkout(user, requestedReference) {
 }
 
 async function submitProof(user, file, utr) {
-  const latest = await paymentRequestModel.findLatestByUser(user.id);
-  if (!latest || latest.status === "approved") {
-    throw ApiError.badRequest("Start checkout before submitting payment proof.");
-  }
-  if (latest.status === "approved") {
-    throw ApiError.conflict("This payment has already been approved.");
-  }
-
   const check = validatePaymentProof(file);
   if (!check.ok) {
     throw ApiError.badRequest(check.error);
   }
+  const cleanUtr = normalizeUtr(utr);
 
-  const cleanUtr = utr ? String(utr).trim().slice(0, 64) : null;
-  const updated = await paymentRequestModel.update(latest.id, {
-    status: "pending",
-    utr: cleanUtr || latest.utr || null,
-    proof_bytes: file.buffer,
-    proof_mime_type: check.mimeType,
-    proof_filename: check.originalName,
-    proof_size_bytes: check.size,
-    submitted_at: new Date(),
+  return db.transaction(async (trx) => {
+    // Lock the student's latest payment row so a concurrent approval or a second
+    // proof submission cannot interleave with this update.
+    const latest = await trx("payment_requests").where({ user_id: user.id }).orderBy("id", "desc").forUpdate().first();
+    if (!latest) {
+      throw ApiError.badRequest("Start checkout before submitting payment proof.");
+    }
+    if (latest.status === "approved") {
+      throw ApiError.conflict("This payment has already been approved.");
+    }
+
+    const effectiveUtr = cleanUtr || latest.utr || null;
+    if (effectiveUtr) {
+      // Same duplicate rule as guest submissions: one live (non-rejected) payment per UTR.
+      await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["utr:" + effectiveUtr]);
+      const duplicate = await trx("payment_requests")
+        .where({ utr: effectiveUtr })
+        .whereNot({ status: "rejected" })
+        .whereNot({ id: latest.id })
+        .first("id");
+      if (duplicate) {
+        throw ApiError.conflict("This transaction reference has already been submitted. Contact StudyKarle support if you believe this is an error.");
+      }
+    }
+
+    const updated = await paymentRequestModel.update(
+      latest.id,
+      {
+        status: "pending",
+        utr: effectiveUtr,
+        proof_bytes: file.buffer,
+        proof_mime_type: check.mimeType,
+        proof_filename: check.originalName,
+        proof_size_bytes: check.size,
+        submitted_at: new Date(),
+      },
+      trx
+    );
+
+    return toStudentPaymentView(updated);
   });
-
-  return toStudentPaymentView(updated);
 }
 
 async function listMine(user) {
@@ -551,6 +669,9 @@ module.exports = {
   markCredentialsSent,
   reissueCredentials,
   guestCheckout,
+  refreshGuestCheckout,
+  issueCheckoutToken,
+  verifyCheckoutToken,
   submitGuestProof,
   toStudentPaymentView,
 };

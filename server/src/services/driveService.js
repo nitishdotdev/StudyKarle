@@ -112,6 +112,24 @@ module.exports = {
     });
   },
 
+  async deleteQuarantinedFile(fileId, folderId) {
+    const drive = getDriveClient();
+    try {
+      const { data } = await drive.files.get({
+        fileId,
+        fields: "parents,capabilities(canDelete)",
+      }, { timeout: 10000 });
+      if (data.parents?.length !== 1 || data.parents[0] !== folderId || !data.capabilities?.canDelete) {
+        throw new Error("The file is outside quarantine or cannot be deleted");
+      }
+      await drive.files.delete({ fileId }, { timeout: 10000 });
+    } catch (error) {
+      // A retry can see 404 after Drive deleted the file but before the
+      // database committed. The caller has already verified the folder.
+      if (Number(error.response?.status ?? error.code) !== 404) throw error;
+    }
+  },
+
   async deleteFile(driveFileId) {
     const drive = getDriveClient();
     try {

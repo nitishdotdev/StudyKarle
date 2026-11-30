@@ -3,6 +3,7 @@ const driveService = require("./driveService");
 const env = require("../config/env");
 const ApiError = require("../utils/ApiError");
 
+const DISCARD_STATUSES = ["rejected", "deleted"];
 const PDF = Buffer.from("%PDF-");
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPG = Buffer.from([0xff, 0xd8, 0xff]);
@@ -44,7 +45,9 @@ async function list(status) {
 async function update(id, status, note, adminId) {
   if (!["reviewed", "approved", "rejected", "deleted"].includes(status)) throw ApiError.badRequest("Invalid community submission status.");
   const patch = { status, review_note: String(note || "").slice(0, 1000) || null, reviewed_by: adminId, reviewed_at: db.fn.now(), updated_at: db.fn.now() };
-  if (status === "rejected" || status === "deleted") patch.delete_after = new Date(Date.now() + env.community.retentionDays * 86400000);
+  patch.delete_after = DISCARD_STATUSES.includes(status)
+    ? db.raw("coalesce(delete_after, ?)", [new Date(Date.now() + env.community.retentionDays * 86400000)])
+    : null;
   const rows = await db("community_submissions").where({ id }).update(patch).returning("*");
   if (!rows[0]) throw ApiError.notFound("Community submission not found.");
   return rows[0];

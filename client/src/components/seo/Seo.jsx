@@ -7,7 +7,7 @@ export const PUBLIC_SEO = {
   "/": {
     title: "StudyKarle | Engineering Notes, PYQs and Study Materials",
     description:
-      "StudyKarle organizes engineering notes, previous-year papers, assignments, lab files and semester-wise study materials. Year 1 and Year 2 access currently costs ₹9 after account creation and approval.",
+      "StudyKarle organizes engineering notes, previous-year papers, assignments, lab files and semester-wise study materials. Browse all four academic years and request access when opening a protected file.",
     type: "WebSite",
   },
   "/features": {
@@ -18,7 +18,7 @@ export const PUBLIC_SEO = {
   "/how-it-works": {
     title: "How StudyKarle Works | Find Study Materials Faster",
     description:
-      "Learn how StudyKarle organizes academic resources so students can create an account, request ₹9 Year 1 or Year 2 access, and study with less searching.",
+      "Learn how to browse academic resources across four years, request access to a protected file and start studying after approval.",
   },
   "/about": {
     title: "About StudyKarle | Student-Focused Academic Resources",
@@ -74,7 +74,7 @@ export default function Seo({
   const baseConfig = PUBLIC_SEO[path] || {
     title: "StudyKarle | Academic Resources",
     description:
-      "Organized academic notes, previous-year papers and study materials for engineering students. Current Year 1 and Year 2 access is ₹9 after approval.",
+      "Organized academic notes, previous-year papers and study materials for engineering students. Browse all four years of organized study materials.",
   };
   const resolvedTitle = title || baseConfig.title;
   const resolvedDescription = description || baseConfig.description;

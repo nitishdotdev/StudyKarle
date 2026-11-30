@@ -34,8 +34,8 @@ function publicUser(row) {
 module.exports = {
   publicUser: publicUser,
 
-  async create(data) {
-    const rows = await db(TABLE)
+  async create(data, trx) {
+    const rows = await (trx || db)(TABLE)
       .insert({
         name: data.name,
         email: data.email.toLowerCase(),
@@ -49,8 +49,8 @@ module.exports = {
     return rows[0];
   },
 
-  async findByEmail(email) {
-    return db(TABLE).where({ email: String(email).toLowerCase() }).first();
+  async findByEmail(email, trx) {
+    return (trx || db)(TABLE).where({ email: String(email).toLowerCase() }).first();
   },
 
   async findById(id) {
@@ -89,8 +89,8 @@ module.exports = {
     });
   },
 
-  async setTemporaryPassword(id, passwordHash, expiresAt) {
-    const rows = await db(TABLE).where({ id: id }).update({
+  async setTemporaryPassword(id, passwordHash, expiresAt, trx) {
+    const rows = await (trx || db)(TABLE).where({ id: id }).update({
       password_hash: passwordHash,
       must_change_password: true,
       temporary_password_expires_at: expiresAt,

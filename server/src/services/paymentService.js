@@ -345,7 +345,7 @@ async function adminScreenshot(id) {
 async function approve(adminUser, id) {
   const cfg = requireAvailableConfig();
     const result = await db.transaction(async function (trx) {
-    const row = await paymentRequestModel.findById(id, trx);
+    const row = await trx("payment_requests").where({ id }).forUpdate().first();
     if (!row) throw ApiError.notFound("Payment not found");
     if (row.status === "approved") {
       const existing = await semesterAccessModel.findByUserId(row.user_id, trx);
@@ -361,13 +361,15 @@ async function approve(adminUser, id) {
     let userId = row.user_id;
     let temporaryPassword = null;
     if (!userId && row.guest_email) {
-      const existing = await userModel.findByEmail(row.guest_email);
+      await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["payment-email:" + row.guest_email.toLowerCase()]);
+      const existing = await userModel.findByEmail(row.guest_email, trx);
+      if (existing && existing.role !== "student") throw ApiError.badRequest("Payment email belongs to a non-student account.");
       if (existing) userId = existing.id;
       else {
         temporaryPassword = crypto.randomBytes(9).toString("base64url");
         const hash = await bcrypt.hash(temporaryPassword, 10);
-        const user = await userModel.create({ name: row.guest_name, email: row.guest_email, passwordHash: hash, role: "student" });
-        await userModel.setTemporaryPassword(user.id, hash, new Date(Date.now() + env.temporaryPasswordExpiryDays * 86400000));
+        const user = await userModel.create({ name: row.guest_name, email: row.guest_email, passwordHash: hash, role: "student" }, trx);
+        await userModel.setTemporaryPassword(user.id, hash, new Date(Date.now() + env.temporaryPasswordExpiryDays * 86400000), trx);
         userId = user.id;
       }
     }
@@ -413,7 +415,8 @@ async function approve(adminUser, id) {
 }
 
 async function reject(adminUser, id, note) {
-  const row = await paymentRequestModel.findById(id);
+  return db.transaction(async function (trx) {
+  const row = await trx("payment_requests").where({ id }).forUpdate().first();
   if (!row) throw ApiError.notFound("Payment not found");
   if (row.status === "rejected") {
     return { payment: row };
@@ -426,8 +429,9 @@ async function reject(adminUser, id, note) {
     reviewed_at: new Date(),
     reviewed_by: adminUser.id,
     review_note: note ? String(note).slice(0, 500) : null,
-  });
+  }, trx);
   return { payment: updated };
+  });
 }
 
 async function markCredentialsSent(id) {

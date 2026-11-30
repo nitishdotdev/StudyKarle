@@ -23,6 +23,11 @@ async function create(user, title, file) {
   const mime = sniff(file);
   if (!mime || (file.mimetype && file.mimetype !== mime)) throw ApiError.badRequest("Upload a valid PDF, JPEG, or PNG file.");
   if (!env.google.communityReviewFolderId) throw new ApiError(503, "Community uploads are temporarily unavailable.");
+  try {
+    await driveService.assertPrivateReviewFolder(env.google.communityReviewFolderId, env.google.driveFolderId);
+  } catch (_) {
+    throw new ApiError(503, "Community uploads are temporarily unavailable.");
+  }
   const uploaded = await driveService.uploadFile(file.buffer, cleanName(file.originalname), mime, env.google.communityReviewFolderId);
   const rows = await db("community_submissions").insert({
     user_id: user ? user.id : null, title: name, drive_file_id: uploaded.driveFileId,

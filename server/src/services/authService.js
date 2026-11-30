@@ -69,6 +69,10 @@ module.exports = {
       throw ApiError.unauthorized(GENERIC_LOGIN_ERROR);
     }
 
+    if (user.must_change_password && (!user.temporary_password_expires_at || new Date(user.temporary_password_expires_at).getTime() <= Date.now())) {
+      throw ApiError.unauthorized(GENERIC_LOGIN_ERROR);
+    }
+
     return toSessionUser(user);
   },
 

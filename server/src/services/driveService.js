@@ -22,6 +22,26 @@ function getDriveClient() {
 }
 
 module.exports = {
+  async assertPrivateReviewFolder(folderId, libraryId) {
+    if (!folderId || !libraryId || folderId === libraryId) throw new Error("Review folder is not safely configured");
+    const drive = getDriveClient();
+    const seen = new Set();
+    let current = folderId;
+    while (current) {
+      if (seen.has(current) || current === libraryId) throw new Error("Review folder is inside the library or has invalid ancestry");
+      seen.add(current);
+      const result = await drive.files.get({ fileId: current, fields: "id,mimeType,parents,driveId,shared,trashed,capabilities(canAddChildren)" });
+      const item = result.data;
+      if (!item || item.trashed || item.driveId || (current === folderId && (item.mimeType !== "application/vnd.google-apps.folder" || !item.capabilities?.canAddChildren))) throw new Error("Review folder cannot be verified as private and writable");
+      let pageToken;
+      do {
+        const permissions = await drive.permissions.list({ fileId: current, fields: "nextPageToken,permissions(type,deleted)", pageToken });
+        if ((permissions.data.permissions || []).some((p) => !p.deleted && (p.type === "anyone" || p.type === "domain"))) throw new Error("Review folder has public or domain-wide access");
+        pageToken = permissions.data.nextPageToken;
+      } while (pageToken);
+      current = item.parents && item.parents[0];
+    }
+  },
   async uploadFile(buffer, filename, mimeType, customFolderId) {
     const drive = getDriveClient();
     const bufferStream = new stream.PassThrough();

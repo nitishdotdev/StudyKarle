@@ -1,63 +1,20 @@
-# StudyKarle — Implementation Status Ledger
+# StudyKarle implementation status
 
-Authoritative branch: `feat/public-dashboard-resource-discovery` (draft PR #47).
-Last pushed commit at time of writing: `7212058`.
-Source code and CI outrank this ledger. Update after each meaningful change.
+Draft PR [#47](https://github.com/nitishdotdev/StudyKarle/pull/47) tracks `feat/public-dashboard-resource-discovery`. All four years are freely browsable. A valid paid entitlement is required to open protected files. Public browsing does not show payment prompts, prices, or lock indicators.
 
-Statuses: NOT STARTED · IN PROGRESS · IMPLEMENTED BUT UNVERIFIED · VERIFIED · FAILED · EXTERNALLY BLOCKED
+## Reviewed baseline
 
-## Confirmed policy
+GitHub Actions [CI run 102](https://github.com/nitishdotdev/StudyKarle/actions/runs/46374119710) passed at `f0ed4fc`: 401 backend tests, nine PostgreSQL integration tests across three suites, the frontend build, and its SEO validator. CodeQL passed. Vercel built a Preview for this commit. These results apply to that commit and the cases executed.
 
-- All four academic years (folders, semesters, subjects, units, resource listings, search, public metadata) are freely browsable.
-- Opening protected PDFs in any year requires valid paid access (₹9 workflow).
-- Public browsing shows no premium badges, lock icons, pricing banners or payment prompts.
-
-## Workstreams
-
-| ID | Workstream | Status | Commit | Next action |
-|----|------------|--------|--------|-------------|
-| 1 | Baseline verification | VERIFIED (server tests 397/397 at `383312a`; client build passed) | — | — |
-| 2 | Backend Courses removal | IMPLEMENTED BUT UNVERIFIED (server 396/396 and client build pass locally; CI not readable) | `2191812`, `7212058` (docs) | Verify CI on `7212058` |
-| 3 | Public Community Upload | NOT STARTED (reading done) | — | See "Next actionable task" |
-| 4 | Public and student dashboards / sidebars | NOT STARTED | — | — |
-| 5 | Payment and access-control completion (file-level gating across all years, PostgreSQL concurrency tests) | NOT STARTED | — | — |
-| 6 | Administrator credential reissue | NOT STARTED | — | — |
-| 7 | Scheduled 90-day retention cleanup (must be wired to a real scheduler) | NOT STARTED | — | — |
-| 8 | Resource-level SEO/AEO/GEO and Semester 3/4 sitemap | NOT STARTED | — | — |
-| 9 | PostgreSQL migration and recovery verification | NOT STARTED | — | — |
-| 10 | Vercel Preview and browser testing | EXTERNALLY BLOCKED for deployment-dependent checks (GitHub API blocked in session) | — | — |
-| 11 | Full regression, security review, CI | NOT STARTED | — | — |
-| 12 | PR #47 and documentation update | NOT STARTED | — | — |
-
-## Workstream 2 — details
-
-- Source removed: public course routes/controller/service, course analytics service/model, admin course-publication and analytics endpoints, `/seo/courses` pages.
-- Kept: `course_*` tables, `source_course_slug` column, historical payment rows, student `course` profile field.
-- Redirects: `client/vercel.json` permanently redirects `/courses` and `/courses/*` to `/explore`; SPA route `/courses/:slug` navigates to `/explore`.
-- Tests: `server/test/courses-removal.test.js` (new); `payment-http.test.js` checkout attribution test replaced.
-- Remaining defect: none known locally; CI result for `7212058` not verified.
-
-## Workstream 3 — findings (no code changed yet)
-
-- Backend `POST /api/community-submissions` already accepts anonymous uploads (`server/src/routes/communityRoutes.js`), validates magic bytes, limits size to 20MB, and stores to `GOOGLE_COMMUNITY_REVIEW_FOLDER_ID` after `assertPrivateReviewFolder`.
-- No server tests cover community submissions.
-- Client route `/community-upload` is wrapped in `ProtectedRoute` (`client/src/App.jsx`) and must become public.
-- The upload page (`client/src/pages/CommunityUploadPage.jsx`) uses `AppShell`, which is the student shell; the public path needs the public navigation.
-- Navigation definitions: `client/src/utils/constants.js` (`NAV_ITEMS`), public shell `client/src/components/public/PublicExplorerShell.jsx`.
-
-## Next actionable task
-
-1. Make `/community-upload` public in `client/src/App.jsx`; keep the student dashboard entry point.
-2. Add Community Upload to the public sidebar in `PublicExplorerShell.jsx` (Workstream 4 contract).
-3. Add `server/test/community-submissions.test.js` covering anonymous upload, authenticated upload, invalid title/file, non-admin denial for admin endpoints, and quarantine folder assertion.
-
-## Remaining defects
-
-- Community submissions have no automated tests.
-- Community upload page is protected for anonymous visitors.
-- Retention cleanup (Workstream 7) has no scheduler yet.
-
-## External blockers
-
-- GitHub API and Actions results are not readable from this session.
-- Vercel Preview, Render, staging database and Drive review folder are not reachable from this session.
+| Workstream | Status | Evidence and remaining verification |
+| --- | --- | --- |
+| Courses removal | Tested on baseline | Route-removal regressions ran in the backend suite. |
+| Public Community Upload | Reviewed and tested on baseline. Stale-session follow-up implemented and pending CI. | Anonymous and student uploads, quarantine checks, invalid requests and admin download authorization have baseline tests. The follow-up adds revoked and missing-account session cases and preserves mandatory password change. Real Drive review isolation remains a staging release check. |
+| Public and student dashboards | Reviewed in source | Both navigation definitions expose Browse Resources and Community Upload. The student sidebar has no Overview or Continue Studying entry. Browser behavior remains unverified. |
+| File access and payment concurrency | Tested on baseline | Backend and PostgreSQL suites cover paid access, competing payment decisions, entitlement writes and rollback. End-to-end checkout and file access remain unverified. |
+| Administrator credential reissue | Tested on baseline | PostgreSQL suite covers admin-only reissue, expiration, session rotation and mandatory password change. Browser flow remains unverified. |
+| Scheduled community retention | Open | Implement bounded, retry-safe deletion and verify scheduling against isolated storage. |
+| Resource HTML and Semester 3/4 sitemap | Open | Verify complete database-backed sitemap coverage and add crawlable resource metadata and validation. |
+| PostgreSQL migration and recovery | Fresh migration tested on baseline | Upgrade with historical fixtures and recovery rehearsal remain open. |
+| Preview and browser | Preview build verified on baseline | Preview API rewrites point to the production backend. Mutating end-to-end tests require an isolated API, PostgreSQL database and Drive fixtures. |
+| Regression, security and documentation | Baseline reviewed | Re-run checks on the final head and record release blockers in the PR and handover. |

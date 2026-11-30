@@ -12,6 +12,8 @@ const uploads = [];
 const users = {
   "1": { id: 1, role: "student" },
   "2": { id: 2, role: "admin" },
+  "3": { id: 3, role: "student", token_version: 1 },
+  "4": { id: 4, role: "student", must_change_password: true, temporary_password_expires_at: "2099-01-01T00:00:00Z" },
 };
 const folderChecks = [];
 let safeFolder = true;
@@ -102,6 +104,21 @@ test("student upload associates the account using the configured cookie name", a
   const response = await submit({ user: 1 });
   assert.equal(response.status, 201);
   assert.equal(submissions[1].user_id, 1);
+});
+
+test("missing-account and revoked sessions fall back to guest uploads", async () => {
+  for (const user of [99, 3]) {
+    const response = await submit({ user });
+    assert.equal(response.status, 201);
+    assert.equal(submissions.at(-1).user_id, null);
+  }
+});
+
+test("a valid temporary session still requires a password change", async () => {
+  const count = uploads.length;
+  const response = await submit({ user: 4 });
+  assert.equal(response.status, 403);
+  assert.equal(uploads.length, count);
 });
 
 test("invalid titles, missing files and mismatched media never reach Drive", async () => {

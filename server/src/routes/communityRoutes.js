@@ -14,7 +14,12 @@ const upload = multer({
 
 function identifyContributor(req, res, next) {
   if (!req.cookies?.[env.cookieName]) return next();
-  return authenticate(req, res, () => authenticatedActionLimiter(req, res, next));
+  return authenticate(req, res, (error) => {
+    // An expired or revoked session does not remove access to this public route.
+    if (error instanceof ApiError && error.statusCode === 401) return next();
+    if (error) return next(error);
+    return authenticatedActionLimiter(req, res, next);
+  });
 }
 
 const singleFile = upload.single("file");

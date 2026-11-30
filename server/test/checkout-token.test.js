@@ -65,3 +65,22 @@ test("signing secret is independent of JWT_SECRET by default in development", ()
 test("TTL is bounded by configuration", () => {
   assert.equal(env.guestPayment.tokenTtlMinutes, 30);
 });
+
+test("refresh keeps the original issue time so the refresh window cannot be extended", () => {
+  const originalIat = Date.now() - 8 * 24 * 60 * 60 * 1000;
+  const refreshed = svc.issueCheckoutToken(REF, DRIVE, Date.now(), originalIat);
+  const v = svc.verifyCheckoutToken(refreshed.token, REF, DRIVE, { forRefresh: true });
+  assert.equal(v.ok, false);
+  assert.equal(v.reason, "too_old");
+  assert.equal(v.payload === undefined, true);
+});
+
+test("refresh within the window still issues a fresh expiry", () => {
+  const originalIat = Date.now() - 60 * 1000;
+  const now = Date.now();
+  const refreshed = svc.issueCheckoutToken(REF, DRIVE, now, originalIat);
+  const v = svc.verifyCheckoutToken(refreshed.token, REF, DRIVE, { forRefresh: true });
+  assert.equal(v.ok, true);
+  assert.equal(v.payload.iat, originalIat);
+  assert.equal(v.payload.exp, now + 30 * 60 * 1000);
+});

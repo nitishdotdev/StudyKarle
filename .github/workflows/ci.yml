@@ -65,6 +65,7 @@ jobs:
           node --test test/protected-resource-postgres.test.js
           node --test test/resource-seo-postgres.test.js
           node --test test/checkout-refresh-postgres.test.js
+          node --test test/password-change-revocation-postgres.test.js
 
       - name: Rehearse database upgrade and recovery
         working-directory: server

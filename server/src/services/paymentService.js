@@ -170,9 +170,12 @@ function signCheckoutPayload(payloadJson) {
     .digest();
 }
 
-function issueCheckoutToken(reference, driveId, now = Date.now()) {
+// `issuedAt` keeps the original issue time across refreshes, so the refresh
+// window (CHECKOUT_REFRESH_MAX_AGE_MS) is measured from the first checkout and
+// cannot be extended indefinitely by refreshing.
+function issueCheckoutToken(reference, driveId, now = Date.now(), issuedAt = now) {
   const ttlMs = env.guestPayment.tokenTtlMinutes * 60 * 1000;
-  const payloadJson = JSON.stringify({ v: 2, ref: reference, drv: driveId, iat: now, exp: now + ttlMs });
+  const payloadJson = JSON.stringify({ v: 2, ref: reference, drv: driveId, iat: issuedAt, exp: now + ttlMs });
   const body = Buffer.from(payloadJson, "utf8").toString("base64url");
   return {
     token: body + "." + signCheckoutPayload(payloadJson).toString("base64url"),
@@ -275,7 +278,7 @@ async function refreshGuestCheckout(input = {}) {
   if (existing) {
     throw ApiError.conflict("This payment reference has already been used. Open the file again to start a new checkout.");
   }
-  const issued = issueCheckoutToken(ref, driveId);
+  const issued = issueCheckoutToken(ref, driveId, Date.now(), verified.payload.iat);
   return checkoutPayload(cfg, ref, {
     guest: true,
     refreshed: true,

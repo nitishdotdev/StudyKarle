@@ -102,7 +102,9 @@ module.exports = {
       if (!updated) throw ApiError.conflict("The temporary password changed or expired. Log in again.");
       return updated.token_version;
     }
-    await userModel.updatePassword(userId, newHash);
-    return null;
+    // Revoke every other session: bumping token_version invalidates existing
+    // cookies. The returned version re-signs the current session in the controller.
+    const updated = await userModel.updatePassword(userId, newHash, true);
+    return updated ? updated.token_version : null;
   },
 };

@@ -10,7 +10,7 @@ import Modal from '../../components/common/Modal';
 import { formatBytes } from '../../utils/formatBytes';
 import { formatRelativeTime, formatDateTime } from '../../utils/formatDate';
 import useFetch from '../../hooks/useFetch';
-import { useToast } from '../../context/ToastContext';
+import { notify } from '../../utils/notify';
 import Badge from '../../components/common/Badge';
 import {
   fetchAdminStats,
@@ -54,7 +54,6 @@ function ActivityPdfName({ item }) {
 
 export default function AdminOverviewPage() {
   const { data: stats, loading, error, reload } = useFetch(fetchAdminStats, []);
-  const toast = useToast();
   const [syncing, setSyncing] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -69,13 +68,13 @@ export default function AdminOverviewPage() {
       triggerDriveSync()
         .then(function (result) {
           if (result.status === 'unconfigured') {
-            toast.error('Library refresh is not configured on the server.');
+            notify.error('Library refresh is not configured on the server.');
           } else if (result.status === 'error') {
-            toast.error('Refresh failed: ' + (result.error || 'unknown error'));
+            notify.error('Refresh failed: ' + (result.error || 'unknown error'));
           } else if (result.status === 'already-running') {
-            toast.info('A refresh is already running.');
+            notify.info('A refresh is already running.');
           } else {
-            toast.success(
+            notify.success(
               'Updated ' +
                 (result.counts ? result.counts.folders : 0) +
                 ' folders and ' +
@@ -87,25 +86,25 @@ export default function AdminOverviewPage() {
           reload();
         })
         .catch(function (err) {
-          toast.error(err.message || 'Failed to refresh library');
+          notify.error(err.message || 'Failed to refresh library');
         })
         .finally(function () {
           setSyncing(false);
         });
     },
-    [syncState, reload, toast]
+    [syncState, reload]
   );
 
   function handleClear() {
     setClearing(true);
     clearAdminPdfActivity()
       .then(function () {
-        toast.success('Recent activity cleared');
+        notify.success('Recent activity cleared');
         setClearOpen(false);
         reload();
       })
       .catch(function (err) {
-        toast.error(err.message || 'Failed to clear recent activity');
+        notify.error(err.message || 'Failed to clear recent activity');
       })
       .finally(function () {
         setClearing(false);

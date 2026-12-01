@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import Modal from "../common/Modal";
 import Button from "../common/Button";
 import Spinner from "../common/Spinner";
-import { useToast } from "../../context/ToastContext";
+import { notify } from "../../utils/notify";
 import useAuth from "../../hooks/useAuth";
 import {
   listDriveShares,
@@ -20,7 +20,6 @@ function shareUrlForToken(token) {
 }
 
 export default function ShareModal({ open, onClose, nodeId, fileName }) {
-  const toast = useToast();
   const { isAdmin } = useAuth();
   const [shares, setShares] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -35,7 +34,7 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
         setShares(data.shares || []);
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setLoading(false);
@@ -65,10 +64,10 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
         setShares(function (prev) {
           return [{ shareId: share.shareId, token: share.token, permission: share.permission, expiresAt: share.expiresAt }, ...prev];
         });
-        toast.success("Share link created");
+        notify.success("Share link created");
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);
@@ -79,10 +78,10 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
     navigator.clipboard
       .writeText(shareUrlForToken(token))
       .then(function () {
-        toast.success("Share link copied to clipboard");
+        notify.success("Share link copied to clipboard");
       })
       .catch(function () {
-        toast.error("Could not copy the link");
+        notify.error("Could not copy the link");
       });
   }
 
@@ -95,10 +94,10 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
             return s.shareId !== shareId;
           });
         });
-        toast.success("Share link revoked");
+        notify.success("Share link revoked");
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);

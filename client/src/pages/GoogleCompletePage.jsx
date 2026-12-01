@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import * as authApi from "../api/authApi";
 import PageLoader from "../components/common/PageLoader";
 import { consumeOAuthHash, clearOAuthTicket } from "../utils/oauthTicket";
@@ -11,7 +11,6 @@ let completionStarted = false;
 
 export default function GoogleCompletePage() {
   const { isAuthenticated, loading, setUser } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
   const [failed, setFailed] = useState(false);
   const [ticketPresent, setTicketPresent] = useState(true);
@@ -28,7 +27,7 @@ export default function GoogleCompletePage() {
       if (!ticket) {
         setTicketPresent(false);
         clearOAuthTicket();
-        toast.error("Google sign-in failed. Please try again.");
+        notify.error("Google sign-in failed. Please try again.");
         setFailed(true);
         navigate("/login", { replace: true });
         return;
@@ -39,13 +38,13 @@ export default function GoogleCompletePage() {
           clearOAuthTicket();
           clearReturnTo();
           setUser(user);
-          toast.success("Welcome back!");
+          notify.success("Welcome back!");
           const target = isSafeReturnPath(redirect) ? redirect : "/dashboard";
           navigate(target, { replace: true });
         })
         .catch(function (err) {
           clearOAuthTicket();
-          toast.error(err.message || "Google sign-in failed. Please try again.");
+          notify.error(err.message || "Google sign-in failed. Please try again.");
           setFailed(true);
           navigate("/login", { replace: true });
         });

@@ -1,13 +1,12 @@
 import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
-import { useToast } from '../../context/ToastContext';
+import { notify } from '../../utils/notify';
 import { useNavigate } from 'react-router-dom';
 import { ADMIN_NAV_ITEMS, getNavForViewer } from '../../utils/constants';
 
 export default function Sidebar() {
   const { logout, isAdmin, isAuthenticated } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
   const items = isAdmin ? ADMIN_NAV_ITEMS : getNavForViewer(isAuthenticated).desktop;
   const homePath = isAuthenticated ? '/dashboard' : '/explore';
@@ -15,11 +14,11 @@ export default function Sidebar() {
   function handleLogout() {
     logout()
       .then(function () {
-        toast.success('Logged out successfully');
+        notify.success('Logged out successfully');
         navigate('/login', { replace: true });
       })
       .catch(function () {
-        toast.error('Failed to log out. Please try again.');
+        notify.error('Failed to log out. Please try again.');
       });
   }
 

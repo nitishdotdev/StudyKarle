@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import useFetch from "../../hooks/useFetch";
 import useDebounce from "../../hooks/useDebounce";
-import { useToast } from "../../context/ToastContext";
+import { notify } from "../../utils/notify";
 import Button from "../../components/common/Button";
 import Input from "../../components/common/Input";
 import ErrorState from "../../components/common/ErrorState";
@@ -18,7 +18,6 @@ export default function SemesterAccessPanel() {
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const search = useDebounce(email.trim(), 350);
-  const toast = useToast();
   const { data, loading, error, reload } = useFetch(
     () => fetchAdminSemesterAccess({ email: search, status, page }),
     [search, status, page]
@@ -29,12 +28,12 @@ export default function SemesterAccessPanel() {
     try {
       const revoked = selected.status !== "revoked";
       await setAdminSemesterAccessRevoked(selected.id, revoked);
-      toast.success(revoked ? "Semester access revoked" : "Semester access restored");
+      notify.success(revoked ? "Semester access revoked" : "Semester access restored");
       setSelected(null);
       if (page > 1) setPage(1);
       else reload();
     } catch (err) {
-      toast.error(err.message || "Unable to update semester access");
+      notify.error(err.message || "Unable to update semester access");
     } finally {
       setBusy(false);
     }

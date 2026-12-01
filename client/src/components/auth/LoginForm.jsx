@@ -5,13 +5,12 @@ import Button from "../common/Button";
 import GoogleButton, { AuthSeparator } from "./GoogleButton";
 import useAuth from "../../hooks/useAuth";
 import useDraft from "../../hooks/useDraft";
-import { useToast } from "../../context/ToastContext";
+import { notify } from "../../utils/notify";
 import { firstInvalidField, focusField, mergeServerFieldErrors, validateLogin } from "../../utils/formValidation";
 import { clearReturnTo, isSafeReturnPath, readReturnTo } from "../../utils/sessionReturn";
 
 export default function LoginForm({ redirectTo: requestedReturn }) {
   const { login } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [form, setForm] = useState({ email: "", password: "" });
@@ -62,7 +61,7 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
       .then(function () {
         draft.discard();
         clearReturnTo();
-        toast.success("Welcome back!");
+        notify.success("Welcome back!");
         navigate(redirectTo, { replace: true });
       })
       .catch(function (err) {
@@ -71,7 +70,7 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
           setErrors(merged);
           focusField(firstInvalidField(merged));
         } else {
-          toast.error(err.message || "Couldn't sign in. Check your email and password.");
+          notify.error(err.message || "Couldn't sign in. Check your email and password.");
         }
       })
       .finally(function () {

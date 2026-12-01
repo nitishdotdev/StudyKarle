@@ -6,12 +6,11 @@ import GoogleButton, { AuthSeparator } from "./GoogleButton";
 import { clearReturnTo } from "../../utils/sessionReturn";
 import useAuth from "../../hooks/useAuth";
 import useDraft from "../../hooks/useDraft";
-import { useToast } from "../../context/ToastContext";
+import { notify } from "../../utils/notify";
 import { firstInvalidField, focusField, mergeServerFieldErrors, validateSignup } from "../../utils/formValidation";
 
 export default function SignupForm({ redirectTo }) {
   const { requestOtp, verifyOtp, resendOtp } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
@@ -57,7 +56,7 @@ export default function SignupForm({ redirectTo }) {
     setSubmitting(true);
     requestOtp(form)
       .then(function (data) {
-        toast.success(data.message || "Verification code sent to your email");
+        notify.success(data.message || "Verification code sent to your email");
         setStep(2);
         startResendTimer();
       })
@@ -67,7 +66,7 @@ export default function SignupForm({ redirectTo }) {
           setErrors(merged);
           focusField(firstInvalidField(merged));
         } else {
-          toast.error(err.message || "Failed to send verification code");
+          notify.error(err.message || "Failed to send verification code");
         }
       })
       .finally(function () {
@@ -91,7 +90,7 @@ export default function SignupForm({ redirectTo }) {
     verifyOtp({ email: form.email, otp: otp })
       .then(function () {
         draft.discard();
-        toast.success("Account created. Welcome to StudyKarle!");
+        notify.success("Account created. Welcome to StudyKarle!");
         clearReturnTo();
         navigate(redirectTo || "/dashboard", { replace: true });
       })
@@ -110,11 +109,11 @@ export default function SignupForm({ redirectTo }) {
     setSubmitting(true);
     resendOtp({ email: form.email })
       .then(function (data) {
-        toast.success("New code sent. Remaining attempts: " + data.remainingAttempts);
+        notify.success("New code sent. Remaining attempts: " + data.remainingAttempts);
         startResendTimer();
       })
       .catch(function (err) {
-        toast.error(err.message || "Failed to resend code");
+        notify.error(err.message || "Failed to resend code");
       })
       .finally(function () {
         setSubmitting(false);

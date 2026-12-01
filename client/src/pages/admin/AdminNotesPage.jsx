@@ -10,11 +10,10 @@ import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import Modal from '../../components/common/Modal';
 import useDebounce from '../../hooks/useDebounce';
-import { useToast } from '../../context/ToastContext';
+import { notify } from '../../utils/notify';
 import { fetchAdminNotes, deleteAdminNote, updateAdminNote } from '../../api/adminApi';
 
 export default function AdminNotesPage() {
-  const toast = useToast();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 400);
   const [page, setPage] = useState(1);
@@ -49,11 +48,11 @@ export default function AdminNotesPage() {
     const nextStatus = note.status === 'published' ? 'draft' : 'published';
     updateAdminNote(note.id, { status: nextStatus })
       .then(function () {
-        toast.success('Note status updated');
+        notify.success('Note status updated');
         load();
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       });
   }
 
@@ -64,12 +63,12 @@ export default function AdminNotesPage() {
     setDeleting(true);
     deleteAdminNote(noteToDelete.id)
       .then(function () {
-        toast.success('Note deleted');
+        notify.success('Note deleted');
         setNoteToDelete(null);
         load();
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setDeleting(false);

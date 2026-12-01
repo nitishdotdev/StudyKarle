@@ -10,7 +10,7 @@ import SlowLoadNotice from "../components/common/SlowLoadNotice";
 import RefreshErrorBanner from "../components/common/RefreshErrorBanner";
 import FaqAccordion from "../components/payments/FaqAccordion";
 import PaymentSupportFooter from "../components/payments/PaymentSupportFooter";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import useAuth from "../hooks/useAuth";
 import {
   fetchPaymentOffer,
@@ -109,7 +109,6 @@ export default function AccessPage() {
   // resource they selected and add their name and email; signed-in students
   // use their account. Layout, copy and controls are identical.
   const isGuest = !isAuthenticated;
-  const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const reason = params.get("reason");
@@ -203,7 +202,7 @@ export default function AccessPage() {
       : previewCheckout().then(applyCheckout);
     request
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);
@@ -233,7 +232,7 @@ export default function AccessPage() {
         navigate(paymentAccessPath("PAYMENT_PENDING"), { replace: true });
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);
@@ -244,7 +243,7 @@ export default function AccessPage() {
     if (!value) return;
     navigator.clipboard.writeText(value).then(function () {
       setCopied(label);
-      toast.success(label + " copied");
+      notify.success(label + " copied");
       setTimeout(function () {
         setCopied("");
       }, 2000);
@@ -283,10 +282,10 @@ export default function AccessPage() {
       .then(function () {
         setSubmitted(true);
         setStage("submitted");
-        toast.success("Details submitted. Verification is in progress.");
+        notify.success("Details submitted. Verification is in progress.");
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);
@@ -319,7 +318,7 @@ export default function AccessPage() {
       .then(function (data) {
         setSubmitted(true);
         setStage("submitted");
-        toast.success("Proof submitted. Verification is in progress.");
+        notify.success("Proof submitted. Verification is in progress.");
         setCheckout(function (current) {
           return Object.assign({}, current || {}, {
             paymentReference: data.paymentReference,
@@ -330,7 +329,7 @@ export default function AccessPage() {
         });
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);

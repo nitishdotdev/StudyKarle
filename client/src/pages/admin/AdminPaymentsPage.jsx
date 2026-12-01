@@ -12,7 +12,7 @@ import ErrorState from "../../components/common/ErrorState";
 import EmptyState from "../../components/common/EmptyState";
 import Modal from "../../components/common/Modal";
 import { formatDateTime } from "../../utils/formatDate";
-import { useToast } from "../../context/ToastContext";
+import { notify } from "../../utils/notify";
 import {
   fetchAdminPayments,
   approveAdminPayment,
@@ -62,7 +62,6 @@ export default function AdminPaymentsPage() {
 }
 
 function PaymentRequests() {
-  const toast = useToast();
   const [status, setStatus] = useState("pending");
   const [email, setEmail] = useState("");
   const search = useDebounce(email.trim(), 350);
@@ -80,7 +79,7 @@ function PaymentRequests() {
     setBusy(true);
     approveAdminPayment(selected.id)
       .then(function (result) {
-        toast.success("Payment approved");
+        notify.success("Payment approved");
         if (result.temporaryPassword) {
           setTemporaryPassword(result.temporaryPassword);
         } else {
@@ -89,7 +88,7 @@ function PaymentRequests() {
         load();
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);
@@ -101,13 +100,13 @@ function PaymentRequests() {
     setBusy(true);
     rejectAdminPayment(selected.id, note)
       .then(function () {
-        toast.success("Payment rejected");
+        notify.success("Payment rejected");
         setSelected(null);
         setNote("");
         load();
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);
@@ -118,8 +117,8 @@ function PaymentRequests() {
     if (!selected) return;
     setBusy(true);
     markAdminCredentialsSent(selected.id).then(function () {
-      toast.success("Credential delivery recorded"); setSelected(null); load();
-    }).catch(function (err) { toast.error(err.message); }).finally(function () { setBusy(false); });
+      notify.success("Credential delivery recorded"); setSelected(null); load();
+    }).catch(function (err) { notify.error(err.message); }).finally(function () { setBusy(false); });
   }
 
   async function handleReissue() {
@@ -130,7 +129,7 @@ function PaymentRequests() {
       setSelected({ ...selected, credentialsSentAt: null });
       load();
     } catch (error) {
-      toast.error(error.message);
+      notify.error(error.message);
     } finally {
       setBusy(false);
     }

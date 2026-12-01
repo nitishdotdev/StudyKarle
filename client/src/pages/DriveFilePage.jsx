@@ -12,7 +12,7 @@ import { formatDate } from "../utils/formatDate";
 import useFetch from "../hooks/useFetch";
 import useDelayedFlag from "../hooks/useDelayedFlag";
 import SlowLoadNotice from "../components/common/SlowLoadNotice";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import useAuth from "../hooks/useAuth";
 import ShareModal from "../components/drive/ShareModal";
 import {
@@ -33,7 +33,6 @@ export default function DriveFilePage() {
   const route = useParams();
   const nodeId = route.nodeId;
   const navigate = useNavigate();
-  const toast = useToast();
   const { isAdmin, user } = useAuth();
   const userId = user && user.id;
   const { data, loading, error, errorStatus, errorDetails, reload } = useFetch(
@@ -135,10 +134,10 @@ export default function DriveFilePage() {
     action
       .then(function () {
         setSaved(!saved);
-        toast.success(saved ? "Removed from saved files" : "Saved for later");
+        notify.success(saved ? "Removed from saved files" : "Saved for later");
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setSavingBusy(false);
@@ -149,14 +148,14 @@ export default function DriveFilePage() {
     setDownloadBusy(true);
     downloadDriveFile(nodeId)
       .then(function (result) {
-        toast.success("Downloading " + (result.filename || "file"));
+        notify.success("Downloading " + (result.filename || "file"));
       })
       .catch(function (err) {
         if (err.status === 402) {
           navigate(paymentAccessPathFromError(err), { replace: true });
           return;
         }
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setDownloadBusy(false);

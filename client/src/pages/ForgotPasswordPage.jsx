@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import Input from "../components/common/Input";
 import Button from "../components/common/Button";
 import useAuth from "../hooks/useAuth";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import { firstInvalidField, focusField } from "../utils/formValidation";
 import * as authApi from "../api/authApi";
 import LoginImage from "../assets/illustrations/login.png";
@@ -22,7 +22,6 @@ function Icon({ name, className = "" }) {
 
 export default function ForgotPasswordPage() {
   const { isAuthenticated, loading } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
@@ -72,12 +71,12 @@ export default function ForgotPasswordPage() {
     authApi
       .requestPasswordReset({ email: email })
       .then(function (data) {
-        toast.success(data.message || "If an eligible account exists, a reset code has been sent.");
+        notify.success(data.message || "If an eligible account exists, a reset code has been sent.");
         setStep(2);
         startResendTimer();
       })
       .catch(function (err) {
-        toast.error(err.message || "Unable to send reset code");
+        notify.error(err.message || "Unable to send reset code");
       })
       .finally(function () {
         setSubmitting(false);
@@ -101,7 +100,7 @@ export default function ForgotPasswordPage() {
       .verifyPasswordResetOtp({ email: email, otp: otp })
       .then(function (data) {
         setResetToken(data.resetToken);
-        toast.success(data.message || "Code verified. Set a new password.");
+        notify.success(data.message || "Code verified. Set a new password.");
         setStep(3);
       })
       .catch(function (err) {
@@ -119,11 +118,11 @@ export default function ForgotPasswordPage() {
     authApi
       .resendPasswordReset({ email: email })
       .then(function (data) {
-        toast.success(data.message || "If an eligible account exists, a new code has been sent.");
+        notify.success(data.message || "If an eligible account exists, a new code has been sent.");
         startResendTimer();
       })
       .catch(function (err) {
-        toast.error(err.message || "Failed to resend code");
+        notify.error(err.message || "Failed to resend code");
       })
       .finally(function () {
         setSubmitting(false);
@@ -155,11 +154,11 @@ export default function ForgotPasswordPage() {
         confirmPassword: confirmPassword,
       })
       .then(function (data) {
-        toast.success(data.message || "Password updated. You can now log in.");
+        notify.success(data.message || "Password updated. You can now log in.");
         setStep(4);
       })
       .catch(function (err) {
-        toast.error(err.message || "Unable to update password");
+        notify.error(err.message || "Unable to update password");
       })
       .finally(function () {
         setSubmitting(false);

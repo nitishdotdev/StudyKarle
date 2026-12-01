@@ -4,7 +4,7 @@ import Input from "../components/common/Input";
 import Button from "../components/common/Button";
 import PageLoader from "../components/common/PageLoader";
 import useAuth from "../hooks/useAuth";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import * as authApi from "../api/authApi";
 import { consumeOAuthHash, clearOAuthTicket } from "../utils/oauthTicket";
 
@@ -34,7 +34,6 @@ function safeRedirect(path) {
 
 export default function GoogleLinkPage() {
   const { setUser } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
 
   const startedRef = useRef(false);
@@ -67,7 +66,7 @@ export default function GoogleLinkPage() {
       const captured = consumeOAuthHash().ticket;
       if (!captured) {
         clearOAuthTicket();
-        toast.error("This Google linking link is invalid or has expired.");
+        notify.error("This Google linking link is invalid or has expired.");
         navigate("/login", { replace: true });
         return;
       }
@@ -96,7 +95,7 @@ export default function GoogleLinkPage() {
   function completeLogin(result) {
     clearOAuthTicket();
     setUser(result.user);
-    toast.success("Google account connected. You're signed in.");
+    notify.success("Google account connected. You're signed in.");
     navigate(safeRedirect(result.redirect), { replace: true });
   }
 
@@ -134,7 +133,7 @@ export default function GoogleLinkPage() {
       .then(function (data) {
         setOtpSent(true);
         startResendTimer();
-        toast.success(
+        notify.success(
           "Verification code sent to " + (data.email || "your email")
         );
       })

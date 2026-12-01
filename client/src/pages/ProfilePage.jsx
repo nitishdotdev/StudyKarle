@@ -10,7 +10,7 @@ import { formatDate } from "../utils/formatDate";
 import useAuth from "../hooks/useAuth";
 import useDraft from "../hooks/useDraft";
 import useDelayedFlag from "../hooks/useDelayedFlag";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import { fetchProfile, updateProfile, changePassword } from "../api/userApi";
 import { readDraft, shouldRestoreDraft } from "../utils/draftStore";
 import { MOBILE_SETTINGS_LINKS } from "../utils/constants";
@@ -22,7 +22,6 @@ import {
 
 export default function ProfilePage() {
   const { user, refreshUser, logout } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
 
   const [profileData, setProfileData] = useState(null);
@@ -112,11 +111,11 @@ export default function ProfilePage() {
     updateProfile(form)
       .then(function () {
         draft.discard();
-        toast.success("Profile saved. Your name and course details are up to date.");
+        notify.success("Profile saved. Your name and course details are up to date.");
         return refreshUser();
       })
       .catch(function (err) {
-        toast.error(err.message || "Couldn't save your profile. Try again.");
+        notify.error(err.message || "Couldn't save your profile. Try again.");
       })
       .finally(function () {
         setSavingProfile(false);
@@ -141,11 +140,11 @@ export default function ProfilePage() {
     setSavingPassword(true);
     changePassword(pwForm)
       .then(function () {
-        toast.success("Password changed successfully");
+        notify.success("Password changed successfully");
         setPwForm({ currentPassword: "", newPassword: "" });
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setSavingPassword(false);
@@ -156,11 +155,11 @@ export default function ProfilePage() {
     setLoggingOut(true);
     logout()
       .then(function () {
-        toast.success("Logged out successfully");
+        notify.success("Logged out successfully");
         navigate("/login", { replace: true });
       })
       .catch(function () {
-        toast.error("Failed to log out. Please try again.");
+        notify.error("Failed to log out. Please try again.");
       })
       .finally(function () {
         setLoggingOut(false);

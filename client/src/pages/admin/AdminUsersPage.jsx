@@ -10,12 +10,11 @@ import Modal from '../../components/common/Modal';
 import Button from '../../components/common/Button';
 import useAuth from '../../hooks/useAuth';
 import useDebounce from '../../hooks/useDebounce';
-import { useToast } from '../../context/ToastContext';
+import { notify } from '../../utils/notify';
 import { fetchAdminUsers, updateUserRole, deleteAdminUser } from '../../api/adminApi';
 
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
-  const toast = useToast();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 400);
   const [page, setPage] = useState(1);
@@ -58,12 +57,12 @@ export default function AdminUsersPage() {
     setBusy(true);
     updateUserRole(pendingRoleChange.user.id, pendingRoleChange.newRole)
       .then(function () {
-        toast.success('Role updated');
+        notify.success('Role updated');
         setPendingRoleChange(null);
         load();
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);
@@ -77,12 +76,12 @@ export default function AdminUsersPage() {
     setBusy(true);
     deleteAdminUser(userToDelete.id)
       .then(function () {
-        toast.success('User deleted');
+        notify.success('User deleted');
         setUserToDelete(null);
         load();
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setBusy(false);

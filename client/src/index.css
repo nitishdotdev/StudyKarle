@@ -85,3 +85,8 @@
 .react-pdf__Page__annotations {
   max-width: 100% !important;
 }
+
+/* Toasts use the app's Inter (already loaded in index.html) instead of a second font request. */
+.dynaura-root {
+  --dynaura-font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}

@@ -2,12 +2,11 @@ import React, { useState } from "react";
 import { Navigate } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import { submitCommunity } from "../api/publicLibraryApi";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import useAuth from "../hooks/useAuth";
 
 export default function CommunityUploadPage() {
   const { user } = useAuth();
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
 
   async function submit(event) {
@@ -15,16 +14,16 @@ export default function CommunityUploadPage() {
     const form = event.currentTarget;
     const payload = new FormData(form);
     if (String(payload.get("title")).trim().length < 2) {
-      toast.error("Enter a notes title with at least two characters.");
+      notify.error("Enter a notes title with at least two characters.");
       return;
     }
     setBusy(true);
     try {
       await submitCommunity(payload);
       form.reset();
-      toast.success("Your notes were submitted for review.");
+      notify.success("Your notes were submitted for review.");
     } catch (error) {
-      toast.error(error.message);
+      notify.error(error.message);
     } finally {
       setBusy(false);
     }

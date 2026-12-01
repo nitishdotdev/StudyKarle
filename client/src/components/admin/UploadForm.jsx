@@ -6,10 +6,9 @@ import {
   uploadNote,
   fetchSubjectUnits,
 } from "../../api/adminApi"; // fetchSubjectUnits added
-import { useToast } from "../../context/ToastContext";
+import { notify } from "../../utils/notify";
 
 export default function UploadForm({ onUploaded }) {
-  const toast = useToast();
   const [subjects, setSubjects] = useState([]);
   const [units, setUnits] = useState([]);
   const [form, setForm] = useState({
@@ -28,7 +27,7 @@ export default function UploadForm({ onUploaded }) {
     fetchAdminSubjects()
       .then(setSubjects)
       .catch(function () {
-        toast.error("Failed to load subjects");
+        notify.error("Failed to load subjects");
       });
   }, []);
 
@@ -37,7 +36,7 @@ export default function UploadForm({ onUploaded }) {
     let active = true;
     fetchSubjectUnits(form.subjectId)
       .then((rows) => { if (active) setUnits(rows); })
-      .catch(() => { if (active) toast.error("Failed to load units"); });
+      .catch(() => { if (active) notify.error("Failed to load units"); });
     return () => { active = false; };
   }, [form.subjectId]);
 
@@ -102,7 +101,7 @@ export default function UploadForm({ onUploaded }) {
     setUploadProgress(0);
     uploadNote(formData, setUploadProgress)
       .then(function (note) {
-        toast.success("Note uploaded successfully");
+        notify.success("Note uploaded successfully");
         setForm({
           title: "",
           description: "",
@@ -117,7 +116,7 @@ export default function UploadForm({ onUploaded }) {
         }
       })
       .catch(function (err) {
-        toast.error(err.response?.data?.message || err.message);
+        notify.error(err.response?.data?.message || err.message);
       })
       .finally(function () {
         setSubmitting(false);

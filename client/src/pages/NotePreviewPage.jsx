@@ -14,7 +14,7 @@ import useFetch from "../hooks/useFetch";
 import useDelayedFlag from "../hooks/useDelayedFlag";
 import { fetchNote, downloadNoteFile } from "../api/notesApi";
 import { saveNote, unsaveNote } from "../api/savedApi";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import useAuth from "../hooks/useAuth";
 import { paymentAccessPath, paymentAccessPathFromError } from "../utils/paymentRedirect";
 import {
@@ -33,7 +33,6 @@ const PdfPreview = lazy(function () {
 export default function NotePreviewPage() {
   const { noteId } = useParams();
   const navigate = useNavigate();
-  const toast = useToast();
   const { isAdmin, user } = useAuth();
   const userId = user && user.id;
   const {
@@ -96,10 +95,10 @@ export default function NotePreviewPage() {
     action
       .then(function () {
         setSaved(!saved);
-        toast.success(saved ? "Removed from saved notes" : "Saved for later");
+        notify.success(saved ? "Removed from saved notes" : "Saved for later");
       })
       .catch(function (err) {
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setSavingBusy(false);
@@ -111,14 +110,14 @@ export default function NotePreviewPage() {
     setDownloadBusy(true);
     downloadNoteFile(note.id)
       .then(function (result) {
-        toast.success("Downloading " + (result.filename || "file"));
+        notify.success("Downloading " + (result.filename || "file"));
       })
       .catch(function (err) {
         if (err.status === 402) {
           navigate(paymentAccessPathFromError(err), { replace: true });
           return;
         }
-        toast.error(err.message);
+        notify.error(err.message);
       })
       .finally(function () {
         setDownloadBusy(false);
@@ -132,14 +131,14 @@ export default function NotePreviewPage() {
         .share({ title: note ? note.title : "StudyKarle Note", url: shareUrl })
         .catch(function (err) {
           if (err && err.name === "NotAllowedError") {
-            toast.info("Sharing was blocked in this browser. The link was copied instead.");
+            notify.info("Sharing was blocked in this browser. The link was copied instead.");
             navigator.clipboard.writeText(shareUrl).catch(function () {});
             return;
           }
         });
     } else {
       navigator.clipboard.writeText(shareUrl);
-      toast.success("Link copied to clipboard");
+      notify.success("Link copied to clipboard");
     }
   }
 

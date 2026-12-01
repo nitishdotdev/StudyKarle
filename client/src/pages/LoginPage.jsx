@@ -3,7 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import LoginForm from "../components/auth/LoginForm";
 import { authReturnQuery, isSafeReturnPath, readReturnTo } from "../utils/sessionReturn";
 import useAuth from "../hooks/useAuth";
-import { useToast } from "../context/ToastContext";
+import { notify } from "../utils/notify";
 import LoginImage from "../assets/illustrations/login.png";
 
 function Icon({ name, className = "" }) {
@@ -20,13 +20,12 @@ function Icon({ name, className = "" }) {
 
 export default function LoginPage() {
   const { isAuthenticated, loading } = useAuth();
-  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(function () {
     const error = searchParams.get("error");
     if (error) {
-      toast.error(error);
+      notify.error(error);
       searchParams.delete("error");
       setSearchParams(searchParams, { replace: true });
     }

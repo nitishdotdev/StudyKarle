@@ -18,7 +18,8 @@ import {
   startCheckout,
   submitPaymentProof,
 } from "../api/paymentApi";
-import { firstInvalidField, focusField, validatePaymentProof } from "../utils/formValidation";
+import { firstInvalidField, focusField, validateEmail, validatePaymentProof } from "../utils/formValidation";
+import { guestCheckout, refreshGuestCheckout, submitGuestProof } from "../api/publicLibraryApi";
 
 const OFFER_FAQ = [
   {
@@ -103,12 +104,18 @@ function Card({ children, className }) {
 }
 
 export default function AccessPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isAuthenticated } = useAuth();
+  // One payment page serves both audiences. Guests (no session) pay for the
+  // resource they selected and add their name and email; signed-in students
+  // use their account. Layout, copy and controls are identical.
+  const isGuest = !isAuthenticated;
   const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const reason = params.get("reason");
+  const resource = params.get("resource");
   const returnPath = "/dashboard";
+  const libraryPath = isGuest ? "/explore" : "/dashboard";
 
   const [offer, setOffer] = useState(null);
   const [checkout, setCheckout] = useState(null);
@@ -116,6 +123,8 @@ export default function AccessPage() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
+  const [guestName, setGuestName] = useState("");
+  const [guestEmail, setGuestEmail] = useState("");
   const [utr, setUtr] = useState("");
   const [file, setFile] = useState(null);
   const [proofErrors, setProofErrors] = useState({});
@@ -146,6 +155,13 @@ export default function AccessPage() {
   }
 
   function load() {
+    if (isGuest) {
+      // Guests have no account offer to fetch. The offer stays on screen until
+      // they choose a protected resource to pay for.
+      setOffer({ available: true });
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     fetchPaymentOffer()
@@ -179,14 +195,29 @@ export default function AccessPage() {
 
   function handleStartPay() {
     setBusy(true);
-    previewCheckout()
-      .then(applyCheckout)
+    const request = isGuest
+      ? guestCheckout({ driveId: resource }).then(function (data) {
+          setCheckout(data);
+          setStage("pay");
+        })
+      : previewCheckout().then(applyCheckout);
+    request
       .catch(function (err) {
         toast.error(err.message);
       })
       .finally(function () {
         setBusy(false);
       });
+  }
+
+  // Guests pay first and then send name, email and proof together. Students
+  // persist the payment reference on their account before uploading proof.
+  function handleContinueFromPay() {
+    if (isGuest) {
+      setStage("proof");
+      return;
+    }
+    handleCompleteSetup();
   }
 
   function handleCompleteSetup() {
@@ -220,12 +251,64 @@ export default function AccessPage() {
     });
   }
 
+  // An expired checkout token is refreshed for the same payment reference and the
+  // submission is retried once. The reference is kept, so no second payment is needed.
+  function submitGuest() {
+    setBusy(true);
+    let current = checkout;
+    const build = function () {
+      const form = new FormData();
+      form.append("name", guestName.trim());
+      form.append("email", guestEmail.trim());
+      form.append("utr", utr.trim());
+      form.append("screenshot", file);
+      form.append("paymentReference", current.paymentReference);
+      form.append("checkoutToken", current.checkoutToken);
+      form.append("driveId", resource);
+      return form;
+    };
+    submitGuestProof(build())
+      .catch(function (failure) {
+        if (failure.code !== "CHECKOUT_TOKEN_EXPIRED") throw failure;
+        return refreshGuestCheckout({
+          reference: current.paymentReference,
+          driveId: resource,
+          checkoutToken: current.checkoutToken,
+        }).then(function (refreshed) {
+          current = refreshed;
+          setCheckout(refreshed);
+          return submitGuestProof(build());
+        });
+      })
+      .then(function () {
+        setSubmitted(true);
+        setStage("submitted");
+        toast.success("Details submitted. Verification is in progress.");
+      })
+      .catch(function (err) {
+        toast.error(err.message);
+      })
+      .finally(function () {
+        setBusy(false);
+      });
+  }
+
   function handleSubmit(event) {
     event.preventDefault();
     const next = validatePaymentProof({ file: file });
+    if (isGuest) {
+      const nameOk = guestName.trim().length >= 2 && guestName.trim().length <= 120;
+      if (!nameOk) next.name = "Enter your full name";
+      const emailError = validateEmail(guestEmail);
+      if (emailError) next.email = emailError;
+    }
     setProofErrors(next);
     if (Object.keys(next).length) {
       focusField(firstInvalidField(next) === "screenshot" ? "screenshot" : firstInvalidField(next));
+      return;
+    }
+    if (isGuest) {
+      submitGuest();
       return;
     }
     const form = new FormData();
@@ -312,6 +395,12 @@ export default function AccessPage() {
                   >
                     {offer.unavailableReason || "Checkout is temporarily unavailable."}
                   </p>
+                ) : isGuest && !resource ? (
+                  <Link to="/explore" className="mt-8 inline-flex">
+                    <Button className="w-full sm:w-auto" size="lg">
+                      Browse resources to pay
+                    </Button>
+                  </Link>
                 ) : (
                   <Button
                     className="mt-8 w-full sm:w-auto"
@@ -361,7 +450,7 @@ export default function AccessPage() {
                   selection and copy.
                 </p>
                 <Link
-                  to="/dashboard"
+                  to={libraryPath}
                   className="mt-5 inline-flex min-h-[44px] items-center text-primary font-semibold"
                 >
                   Browse the library
@@ -421,7 +510,7 @@ export default function AccessPage() {
                       </Button>
                     </div>
                     <p className="text-body-sm leading-relaxed text-text-secondary">
-                      Amount <strong>₹{checkout.amountFormatted}</strong>
+                      Amount <strong>₹{checkout.amountFormatted || checkout.amountRupees}</strong>
                     </p>
                     <p className="text-body-sm leading-relaxed text-text-secondary">
                       Payment note{" "}
@@ -446,7 +535,7 @@ export default function AccessPage() {
                   className="mt-8 w-full sm:w-auto"
                   size="lg"
                   loading={busy}
-                  onClick={handleCompleteSetup}
+                  onClick={handleContinueFromPay}
                 >
                   I have paid — complete setup
                 </Button>
@@ -479,6 +568,41 @@ export default function AccessPage() {
                   5MB.
                 </p>
                 <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
+                  {isGuest ? (
+                    <>
+                      <Input
+                        id="name"
+                        label="Full name"
+                        required
+                        autoComplete="name"
+                        maxLength={120}
+                        value={guestName}
+                        error={proofErrors.name}
+                        onChange={function (event) {
+                          setGuestName(event.target.value);
+                          if (proofErrors.name) setProofErrors({});
+                        }}
+                      />
+                      <Input
+                        id="email"
+                        type="email"
+                        label="Student email"
+                        required
+                        autoComplete="email"
+                        maxLength={254}
+                        value={guestEmail}
+                        error={proofErrors.email}
+                        onChange={function (event) {
+                          setGuestEmail(event.target.value);
+                          if (proofErrors.email) setProofErrors({});
+                        }}
+                      />
+                      <p className="-mt-2 text-body-sm leading-relaxed text-text-muted">
+                        Your login credentials are sent to this email after an administrator approves
+                        your payment.
+                      </p>
+                    </>
+                  ) : null}
                   <div>
                     <label
                       htmlFor="screenshot"
@@ -552,14 +676,21 @@ export default function AccessPage() {
                 Reference <strong>{checkout.paymentReference}</strong>. Status: pending.
                 Materials stay locked until an administrator approves this request.
               </p>
-              <button
-                type="button"
-                onClick={load}
-                className="mt-4 rounded-lg border px-4 py-2 font-semibold text-primary"
-              >
-                Check access status
-              </button>
-              <Link to="/dashboard" className="mt-8 inline-flex">
+              {isGuest ? (
+                <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
+                  Your StudyKarle login will be sent to <strong>{guestEmail.trim()}</strong> after
+                  approval.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={load}
+                  className="mt-4 rounded-lg border px-4 py-2 font-semibold text-primary"
+                >
+                  Check access status
+                </button>
+              )}
+              <Link to={libraryPath} className="mt-8 inline-flex">
                 <Button variant="secondary">Back to library</Button>
               </Link>
             </Card>

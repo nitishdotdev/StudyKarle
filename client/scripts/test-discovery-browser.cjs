@@ -108,9 +108,10 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
   await page.getByRole("link", { name: new RegExp(file.name.replace(".", "\\.")) }).click();
   await page.waitForURL((url) => url.pathname === "/access/guest" && url.searchParams.get("resource") === file.nodeId);
   await page.getByRole("heading", { name: "Get StudyKarle access" }).waitFor();
-  await page.getByText("₹9 · Fixture Payee", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Student email").count(), 0);
-  await page.getByRole("button", { name: "I’ve paid" }).click();
+  await page.getByRole("button", { name: "Continue to payment · ₹9" }).click();
+  await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
+  await page.getByRole("button", { name: "I have paid — complete setup" }).click();
   await page.getByLabel("Full name").fill("Fixture Student");
   await page.getByLabel("Student email").fill("student@example.invalid");
   await page.getByLabel("Payment screenshot").setInputFiles({
@@ -118,8 +119,9 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
     mimeType: "image/png",
     buffer: Buffer.from("synthetic screenshot"),
   });
-  await page.getByRole("button", { name: "Submit payment details" }).click();
-  await page.getByText(/Your payment details have been submitted successfully/).waitFor();
+  await page.getByRole("button", { name: "Submit for verification" }).click();
+  await page.getByRole("heading", { name: "We have your payment proof" }).waitFor();
+  await page.getByText("student@example.invalid", { exact: false }).waitFor();
   assert.deepEqual(writes.map(([path]) => path), ["/payments/guest/checkout", "/payments/guest/submit"]);
   assert.deepEqual(JSON.parse(writes[0][1]), { driveId: "fixture-notes" });
   assert.match(writes[1][1], /student@example\.invalid/);

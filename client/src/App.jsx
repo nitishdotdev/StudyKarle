@@ -61,7 +61,6 @@ const AccessPage = lazy(function () {
 });
 const PublicSearchPage = lazy(function () { return import("./pages/PublicSearchPage"); });
 const PublicResourcePage = lazy(function () { return import("./pages/PublicResourcePage"); });
-const GuestAccessPage = lazy(function () { return import("./pages/GuestAccessPage"); });
 const GuestSettingsPage = lazy(function () { return import("./pages/GuestSettingsPage"); });
 const CommunityUploadPage = lazy(function () { return import("./pages/CommunityUploadPage"); });
 const FeedbackPage = lazy(function () { return import("./pages/FeedbackPage"); });
@@ -144,7 +143,7 @@ export default function App() {
       <Route path="/settings" element={isAuthenticated ? <Navigate to="/profile" replace /> : <SuspenseRoute><GuestSettingsPage /></SuspenseRoute>} />
       <Route path="/explore/search" element={<SuspenseRoute><PublicSearchPage /></SuspenseRoute>} />
       <Route path="/resource/:nodeId/:slug" element={<SuspenseRoute><PublicResourcePage /></SuspenseRoute>} />
-      <Route path="/access/guest" element={<SuspenseRoute><GuestAccessPage /></SuspenseRoute>} />
+      <Route path="/access/guest" element={<SuspenseRoute><AccessPage /></SuspenseRoute>} />
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<SuspenseRoute><LoginPage /></SuspenseRoute>} />
         <Route path="/signup" element={<SuspenseRoute><SignupPage /></SuspenseRoute>} />

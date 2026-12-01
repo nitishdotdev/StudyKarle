@@ -64,6 +64,9 @@ async function fixture(t, { student = false, mobile = false } = {}) {
         json: { success: false, message: "Approved access is required", details: { code: "PAYMENT_REQUIRED", accessPath: "/access" } },
       });
     }
+    if (path === "/users/me") {
+      return respond({ user: { id: 11, role: "student", name: "Fixture Student", email: "student@example.invalid" } });
+    }
     if (path.startsWith("/payments/")) return respond({ status: "none", hasAccess: false });
     return respond({ items: [] });
   });
@@ -72,22 +75,37 @@ async function fixture(t, { student = false, mobile = false } = {}) {
   return { page, writes };
 }
 
-test("guest browses all years without payment prompts and starts checkout only when opening a file", async (t) => {
+const GUEST_DESKTOP = ["Dashboard", "Search", "Get Access", "Help & Support"];
+const GUEST_MOBILE = ["Dashboard", "Search", "Get Access", "Settings"];
+const STUDENT_DESKTOP = ["Dashboard", "Search", "Saved Notes", "Community Upload", "Feedback", "Help & Support", "Settings"];
+const STUDENT_MOBILE = ["Dashboard", "Search", "Saved Notes", "Settings"];
+const PAYMENT_WORDS = /₹|premium|unlock|payment/i;
+
+async function navLabels(locator) {
+  // Each link prints its Material Symbols icon name before the visible label.
+  return (await locator.getByRole("link").allTextContents()).map((label) => label.trim().replace(/^[a-z_]+(?=[A-Z])/, ""));
+}
+
+test("guest desktop navigation is exact and browsing shows no payment prompts", async (t) => {
   const { page, writes } = await fixture(t);
   await page.goto(origin + "/explore");
-  const nav = page.getByRole("navigation", { name: "Public resource navigation" });
-  await nav.getByRole("link", { name: "Browse Resources" }).waitFor();
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  assert.deepEqual(await navLabels(nav), GUEST_DESKTOP);
+  assert.equal(await page.getByRole("link", { name: "My Access" }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Saved Notes" }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Community Upload" }).count(), 0);
 
   for (const index of [1, 2, 3, 4]) {
-    await nav.getByRole("link", { name: "Year " + index, exact: true }).click();
-    await page.getByRole("link", { name: "Year " + index + " Materials" }).waitFor();
-    assert.doesNotMatch(await page.getByRole("main").innerText(), /₹|premium|unlock|payment/i);
+    await page.getByRole("link", { name: "Year " + index + " Materials" }).click();
+    await page.getByRole("link", { name: new RegExp(file.name.replace(".", "\\.")) }).waitFor();
+    assert.doesNotMatch(await page.getByRole("main").innerText(), PAYMENT_WORDS);
+    await page.goBack();
   }
-  await page.getByRole("link", { name: "Year 4 Materials" }).click();
-  await page.getByRole("button", { name: file.name }).waitFor();
-  assert.doesNotMatch(await page.getByRole("main").innerText(), /₹|premium|unlock|payment/i);
   assert.deepEqual(writes, []);
-  await page.getByRole("button", { name: file.name }).click();
+
+  await page.getByRole("link", { name: "Year 4 Materials" }).click();
+  await page.getByRole("link", { name: new RegExp(file.name.replace(".", "\\.")) }).click();
   await page.waitForURL((url) => url.pathname === "/access/guest" && url.searchParams.get("resource") === file.nodeId);
   await page.getByRole("heading", { name: "Get StudyKarle access" }).waitFor();
   await page.getByText("₹9 · Fixture Payee", { exact: true }).waitFor();
@@ -108,35 +126,71 @@ test("guest browses all years without payment prompts and starts checkout only w
   assert.match(writes[1][1], /fixture-quote/);
 });
 
-test("guest can submit private notes from the public mobile navigation", async (t) => {
+test("guest mobile navigation is exact, Settings holds Help & Support, and Community Upload requires login", async (t) => {
   const { page, writes } = await fixture(t, { mobile: true });
   await page.goto(origin + "/explore");
-  await page.getByText("Menu", { exact: true }).click();
-  await page.getByRole("link", { name: "Community Upload" }).click();
-  await page.getByRole("heading", { name: "Community Upload" }).waitFor();
-  await page.getByLabel("Notes title").fill("Synthetic study notes");
-  await page.getByLabel("File", { exact: true }).setInputFiles({
-    name: "notes.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-fixture"),
-  });
-  await page.getByRole("button", { name: "Submit for review" }).click();
-  await page.getByText("Your notes were submitted for review.").waitFor();
-  assert.deepEqual(writes.map(([path]) => path), ["/community-submissions"]);
-  assert.match(writes[0][1], /Synthetic study notes/);
+  const bar = page.getByRole("navigation", { name: "Mobile navigation" });
+  await bar.getByRole("link", { name: "Dashboard" }).waitFor();
+  assert.deepEqual(await navLabels(bar), GUEST_MOBILE);
+
+  await bar.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL((url) => url.pathname === "/settings");
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  await page.getByRole("link", { name: "Help & Support" }).first().waitFor();
+  assert.equal(await page.getByRole("link", { name: "Community Upload" }).count(), 0);
+
+  await page.goto(origin + "/community-upload");
+  await page.waitForURL((url) => url.pathname === "/login");
+  assert.deepEqual(writes, []);
 });
 
-test("student sidebar uses the final entries and a protected-file 402 opens My Access", async (t) => {
+test("student desktop navigation is exact and My Access is absent", async (t) => {
   const { page } = await fixture(t, { student: true });
   await page.goto(origin + "/dashboard");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await nav.getByRole("link", { name: "Browse Resources" }).waitFor();
-  const labels = (await nav.getByRole("link").allTextContents()).map((label) => label.trim());
-  for (const label of ["Browse Resources", "Search", "Saved Notes", "Community Upload", "Feedback", "My Access", "Settings"]) {
-    assert.ok(labels.some((entry) => entry.endsWith(label)), label);
-  }
-  assert.equal(labels.length, 7);
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  assert.deepEqual(await navLabels(nav), STUDENT_DESKTOP);
+  assert.equal(await page.getByRole("link", { name: "My Access" }).count(), 0);
   await page.getByRole("button", { name: "Logout" }).waitFor();
   await page.getByRole("link", { name: new RegExp(file.name.replace(".", "\\.")) }).click();
   await page.waitForURL((url) => url.pathname === "/access" && url.searchParams.get("reason") === "PAYMENT_REQUIRED");
+});
+
+test("student mobile navigation is exact and Settings holds the moved entries", async (t) => {
+  const { page } = await fixture(t, { student: true, mobile: true });
+  await page.goto(origin + "/dashboard");
+  const bar = page.getByRole("navigation", { name: "Mobile navigation" });
+  await bar.getByRole("link", { name: "Dashboard" }).waitFor();
+  assert.deepEqual(await navLabels(bar), STUDENT_MOBILE);
+
+  await bar.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL((url) => url.pathname === "/profile");
+  const more = page.getByRole("navigation", { name: "More tools" });
+  for (const label of ["Community Upload", "Feedback", "Help & Support"]) {
+    await more.getByRole("link", { name: label }).waitFor();
+  }
+  assert.equal(await page.getByRole("link", { name: "My Access" }).count(), 0);
+});
+
+test("offline notice shows only 'You're offline' and clears when connectivity returns", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(origin + "/explore");
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  await page.context().setOffline(true);
+  const notice = page.getByRole("status").filter({ hasText: "offline" });
+  await notice.waitFor();
+  assert.equal((await notice.innerText()).trim(), "You're offline");
+  await page.context().setOffline(false);
+  await notice.waitFor({ state: "detached" });
+});
+
+test("guest dashboard has no horizontal overflow at every required width", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(origin + "/explore");
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, width + "px overflows by " + overflow + "px");
+  }
 });

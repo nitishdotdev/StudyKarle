@@ -13,15 +13,58 @@ export const SUBJECT_COLORS = {
   },
 };
 
-export const NAV_ITEMS = [
-  { label: "Browse Resources", icon: "folder_open", path: "/dashboard" },
-  { label: "Search", icon: "search", path: "/search" },
-  { label: "Saved Notes", icon: "bookmark", path: "/saved" },
+// Role-specific navigation. Each surface (desktop sidebar, mobile bottom bar)
+// reads from here so labels and routes are defined in exactly one place.
+// `end` marks routes that should only highlight on an exact match.
+export const STUDENT_NAV = {
+  desktop: [
+    { label: "Dashboard", icon: "dashboard", path: "/dashboard", end: true },
+    { label: "Search", icon: "search", path: "/search" },
+    { label: "Saved Notes", icon: "bookmark", path: "/saved" },
+    { label: "Community Upload", icon: "upload_file", path: "/community-upload" },
+    { label: "Feedback", icon: "feedback", path: "/feedback" },
+    { label: "Help & Support", icon: "help", path: "/contact" },
+    { label: "Settings", icon: "settings", path: "/profile" },
+  ],
+  mobile: [
+    { label: "Dashboard", icon: "dashboard", path: "/dashboard", end: true },
+    { label: "Search", icon: "search", path: "/search" },
+    { label: "Saved Notes", icon: "bookmark", path: "/saved" },
+    { label: "Settings", icon: "settings", path: "/profile" },
+  ],
+};
+
+export const GUEST_NAV = {
+  desktop: [
+    { label: "Dashboard", icon: "dashboard", path: "/explore", end: true },
+    { label: "Search", icon: "search", path: "/explore/search" },
+    { label: "Get Access", icon: "payments", path: "/access/guest" },
+    { label: "Help & Support", icon: "help", path: "/contact" },
+  ],
+  mobile: [
+    { label: "Dashboard", icon: "dashboard", path: "/explore", end: true },
+    { label: "Search", icon: "search", path: "/explore/search" },
+    { label: "Get Access", icon: "payments", path: "/access/guest" },
+    { label: "Settings", icon: "settings", path: "/settings" },
+  ],
+};
+
+// Entries that live inside the mobile Settings page rather than the bottom bar.
+export const MOBILE_SETTINGS_LINKS = [
   { label: "Community Upload", icon: "upload_file", path: "/community-upload" },
   { label: "Feedback", icon: "feedback", path: "/feedback" },
-  { label: "My Access", icon: "payments", path: "/access" },
-  { label: "Settings", icon: "settings", path: "/profile" },
+  { label: "Help & Support", icon: "help", path: "/contact" },
 ];
+
+export const GUEST_SETTINGS_LINKS = [
+  { label: "Help & Support", icon: "help", path: "/contact" },
+];
+
+// Returns the nav set for a signed-in or anonymous viewer. Admins use
+// ADMIN_NAV_ITEMS directly, so they are not handled here.
+export function getNavForViewer(isAuthenticated) {
+  return isAuthenticated ? STUDENT_NAV : GUEST_NAV;
+}
 
 export const ADMIN_NAV_ITEMS = [
   { label: "Overview", icon: "dashboard", path: "/admin" },

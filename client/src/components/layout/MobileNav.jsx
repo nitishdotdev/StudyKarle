@@ -1,10 +1,10 @@
 import React from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
-import { NAV_ITEMS, ADMIN_NAV_ITEMS } from '../../utils/constants';
+import { ADMIN_NAV_ITEMS, getNavForViewer } from '../../utils/constants';
 
 export default function MobileNav() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isAuthenticated } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
@@ -26,20 +26,24 @@ export default function MobileNav() {
     );
   }
 
+  const items = getNavForViewer(isAuthenticated).mobile;
+
+  // Four equal columns keep every item the same width and prevent horizontal
+  // scrolling at narrow widths. Labels truncate instead of widening the bar.
   return (
     <nav
-      className="lg:hidden fixed bottom-0 left-0 w-full bg-white border-t border-border-subtle flex items-stretch overflow-x-auto py-2 z-50"
+      className="lg:hidden fixed bottom-0 left-0 w-full bg-white border-t border-border-subtle grid grid-cols-4 py-2 z-50"
       aria-label="Mobile navigation"
     >
-      {NAV_ITEMS.map(function (item) {
+      {items.map(function (item) {
         return (
           <NavLink
             key={item.path}
             to={item.path}
-            end={item.path === '/admin'}
+            end={Boolean(item.end)}
             className={function (props) {
               return (
-                'flex flex-1 shrink-0 min-w-[76px] flex-col items-center gap-1 px-2 py-1.5 rounded-lg text-center ' +
+                'flex min-w-0 flex-col items-center gap-1 px-1 py-1.5 rounded-lg text-center ' +
                 (props.isActive ? 'text-primary' : 'text-text-muted')
               );
             }}
@@ -54,7 +58,7 @@ export default function MobileNav() {
                   >
                     {item.icon}
                   </span>
-                  <span className={'text-[10px] ' + (props.isActive ? 'font-bold' : 'font-medium')}>
+                  <span className={'w-full truncate text-[10px] ' + (props.isActive ? 'font-bold' : 'font-medium')}>
                     {item.label}
                   </span>
                 </React.Fragment>

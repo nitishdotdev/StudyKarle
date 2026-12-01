@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import Input from "../components/common/Input";
 import Button from "../components/common/Button";
@@ -13,6 +13,7 @@ import useDelayedFlag from "../hooks/useDelayedFlag";
 import { useToast } from "../context/ToastContext";
 import { fetchProfile, updateProfile, changePassword } from "../api/userApi";
 import { readDraft, shouldRestoreDraft } from "../utils/draftStore";
+import { MOBILE_SETTINGS_LINKS } from "../utils/constants";
 import {
   firstInvalidField,
   focusField,
@@ -376,6 +377,21 @@ export default function ProfilePage() {
           </div>
         </React.Fragment>
       )}
+      <section aria-labelledby="mobile-more-heading" className="mt-8 space-y-3 lg:hidden">
+        <h2 id="mobile-more-heading" className="font-headline-md text-headline-md text-text-primary">More</h2>
+        <nav aria-label="More tools" className="grid gap-2">
+          {MOBILE_SETTINGS_LINKS.map((link) => (
+            <Link
+              key={link.path}
+              to={link.path}
+              className="flex items-center gap-3 rounded-xl border border-border-subtle bg-white p-4 text-text-primary"
+            >
+              <span className="material-symbols-outlined text-primary" aria-hidden="true">{link.icon}</span>
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+      </section>
     </AppShell>
   );
 }

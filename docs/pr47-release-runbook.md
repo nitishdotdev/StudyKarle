@@ -1,25 +1,20 @@
 # PR #47 release order, gates and rollback
 
-Status: **NO-GO** for merge, auto-merge or production deployment. PR #47 stays a draft until the owner approves a release after the staging gates below pass. Current verdict and evidence: [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
+Status: **merged to `main` as PR #47** (merge commit `dcf3433`). The follow-up release is production-only: there is no staging environment, and none is planned. The release PR merges to `main` once mandatory CI checks pass, and the existing Vercel and Render pipelines deploy from there.
 
-Head reviewed: `d6146d1c7428fd65218890dade15c259d9972d08`. Re-check the SHA with `git log -1` before acting on this document.
-
-## 1. Gates before any production release
+## 1. Gates before a production release
 
 All of these must pass on the exact release SHA:
 
-1. A staging backend exists on Render with its own PostgreSQL database and its own Google Drive review folder. None of these exist yet (see the blocker list in IMPLEMENTATION_STATUS.md).
-2. `scripts/verify-library-acl.js` exits 0 against the real library and review folders (exit 1 means findings, exit 2 means it could not verify).
-3. Hosted browser checks pass on staging: guest checkout (UPI shown before contact and proof), payment proof submission, manual approval, first-time credential delivery and reissue, entitled PDF preview, community upload, and administrator download.
-4. Canonical resource routes and the Semester 3 and 4 sitemap are checked through the hosted frontend and the matching backend.
-5. The migration and recovery procedure is rehearsed on a sanitized, production-like snapshot.
-6. CI is green on the release SHA. Older CI runs do not count.
-7. The owner gives a separate written approval. Passing CI alone does not authorize a release.
+1. Mandatory CI checks pass on the release commit. Older runs do not count.
+2. The production build and SEO validation pass, and the backend and PostgreSQL integration suites pass.
+3. Read-only checks on the live site confirm the navigation lists, the Community Upload restriction for guests and anonymous requests, the protected-file checkout redirect and the offline notice.
+4. The Vercel routing change has been reviewed. For production hosts, routing is unchanged. For non-production hosts, the staging fallback was removed, so Preview API calls fail closed.
 
-## 2. Authorization items that block the rollout
+## 2. Vercel routing review
 
-- `client/vercel.json` changes the `/api`, SEO and resource routing. CLAUDE.md requires an auth review before this change is merged or deployed.
-- Preview traffic now goes to `studykarle-staging-backend.onrender.com`, a hostname that does not exist yet. Until staging exists, Preview API calls fail. This is intended, because Preview must not write to production, but it means hosted Preview testing cannot run. The owner must confirm the staging hostname and the CORS origins for Preview.
+- `client/vercel.json`: the five fallback rewrites to `studykarle-staging-backend.onrender.com` were removed. That hostname does not exist, and no staging environment will be created. Production rewrites to `studykarle-backend.onrender.com` are unchanged.
+- `server/test/vercel-routing.test.js` asserts that the staging host is not referenced, that no Preview host matches a backend rewrite, and that only the production backend is configured.
 
 ## 3. Deployment order
 

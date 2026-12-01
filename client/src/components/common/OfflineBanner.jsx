@@ -1,6 +1,9 @@
 import React from "react";
 import useNetworkStatus from "../../hooks/useNetworkStatus";
 
+// Compact, non-blocking notice. It is fixed to the top edge so it never shifts
+// page content, ignores pointer input, and unmounts as soon as connectivity
+// returns (useNetworkStatus listens for the browser online/offline events).
 export default function OfflineBanner() {
   const { offline } = useNetworkStatus();
 
@@ -12,11 +15,10 @@ export default function OfflineBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="sticky top-0 z-[60] border-b border-border-subtle bg-surface-low px-4 py-2.5 text-center"
+      className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex justify-center px-4"
     >
-      <p className="text-body-sm text-text-primary">
-        <span className="font-semibold">You're offline.</span>{" "}
-        Saved notes on this device stay listed. New pages, search, PDFs, and downloads still need a connection.
+      <p className="rounded-full bg-on-surface px-3 py-1.5 text-body-sm font-medium text-white shadow-md">
+        You're offline
       </p>
     </div>
   );

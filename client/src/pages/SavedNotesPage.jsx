@@ -91,7 +91,7 @@ export default function SavedNotesPage() {
       ) : state === LOAD_STATES.EMPTY ? (
         <EmptyState
           icon="bookmark"
-          title="Your study library is empty"
+          title="No saved notes yet"
           description="Save useful notes here so you can find them quickly during revision."
           action={
             <Link to="/dashboard">

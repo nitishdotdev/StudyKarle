@@ -3,13 +3,14 @@ import { Link, NavLink } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import { useToast } from '../../context/ToastContext';
 import { useNavigate } from 'react-router-dom';
-import { NAV_ITEMS, ADMIN_NAV_ITEMS } from '../../utils/constants';
+import { ADMIN_NAV_ITEMS, getNavForViewer } from '../../utils/constants';
 
 export default function Sidebar() {
-  const { logout, isAdmin } = useAuth();
+  const { logout, isAdmin, isAuthenticated } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
-  const items = isAdmin ? ADMIN_NAV_ITEMS : NAV_ITEMS;
+  const items = isAdmin ? ADMIN_NAV_ITEMS : getNavForViewer(isAuthenticated).desktop;
+  const homePath = isAuthenticated ? '/dashboard' : '/explore';
 
   function handleLogout() {
     logout()
@@ -34,7 +35,7 @@ export default function Sidebar() {
           </span>
         </div>
         <div>
-          <Link to="/dashboard">
+          <Link to={homePath}>
             <span className="font-headline-md text-headline-md font-bold text-primary leading-none">
               StudyKarle
             </span>
@@ -48,7 +49,7 @@ export default function Sidebar() {
             <NavLink
               key={item.path}
               to={item.path}
-              end={item.path === "/admin"}
+              end={Boolean(item.end) || item.path === "/admin"}
               className={function (props) {
                 return (
                   "flex items-center gap-3 px-4 py-3 rounded-lg transition-all font-label-md text-label-md " +
@@ -67,18 +68,31 @@ export default function Sidebar() {
         })}
       </nav>
 
-      <div className="pt-4 border-t border-border-subtle">
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-4 py-3 text-status-danger hover:bg-error-container/20 rounded-lg transition-all font-label-md text-label-md"
-        >
-          <span className="material-symbols-outlined" aria-hidden="true">
-            logout
-          </span>
-          Logout
-        </button>
-      </div>
+      {isAuthenticated || isAdmin ? (
+        <div className="pt-4 border-t border-border-subtle">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-3 text-status-danger hover:bg-error-container/20 rounded-lg transition-all font-label-md text-label-md"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true">
+              logout
+            </span>
+            Logout
+          </button>
+        </div>
+      ) : (
+        <div className="pt-4 border-t border-border-subtle flex flex-col gap-1">
+          <Link to="/login" className="flex items-center gap-3 px-4 py-3 rounded-lg text-text-secondary hover:bg-surface-low font-label-md text-label-md">
+            <span className="material-symbols-outlined" aria-hidden="true">login</span>
+            Login
+          </Link>
+          <Link to="/signup" className="flex items-center gap-3 px-4 py-3 rounded-lg text-text-secondary hover:bg-surface-low font-label-md text-label-md">
+            <span className="material-symbols-outlined" aria-hidden="true">person_add</span>
+            Sign Up
+          </Link>
+        </div>
+      )}
     </aside>
   );
 }

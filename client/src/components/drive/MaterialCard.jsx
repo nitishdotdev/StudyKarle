@@ -1,16 +1,27 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatBytes } from "../../utils/formatBytes";
 import useAuthenticatedImage from "../../hooks/useAuthenticatedImage";
 
-export default function MaterialCard({ file }) {
-  const { src, failed } = useAuthenticatedImage(
-    file.nodeId ? "/drive/files/" + encodeURIComponent(file.nodeId) + "/thumbnail" : null
+// Props let the same card serve signed-in students (drive endpoints) and
+// guests (public endpoints) without a second implementation:
+//   href         - destination for the card itself (defaults to the student file page)
+//   detailsHref  - optional secondary "Resource details" link (public SEO page)
+//   thumbnailUrl - public thumbnail URL; skips the authenticated image request
+//   onSelect     - called when the card is opened (used for recently viewed)
+export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, onSelect }) {
+  const authed = useAuthenticatedImage(
+    !thumbnailUrl && file.nodeId ? "/drive/files/" + encodeURIComponent(file.nodeId) + "/thumbnail" : null
   );
+  const [publicFailed, setPublicFailed] = useState(false);
 
-  return (
+  const src = thumbnailUrl ? (publicFailed ? null : thumbnailUrl) : authed.src;
+  const failed = thumbnailUrl ? publicFailed : authed.failed;
+
+  const card = (
     <Link
-      to={"/drive/file/" + file.nodeId}
+      to={href || "/drive/file/" + file.nodeId}
+      onClick={onSelect ? function () { onSelect(file); } : undefined}
       className="group bg-white rounded-xl border border-border-subtle shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col"
     >
       <div className="relative bg-surface-low aspect-[3/4] overflow-hidden">
@@ -27,6 +38,7 @@ export default function MaterialCard({ file }) {
             alt=""
             width="320"
             height="420"
+            onError={thumbnailUrl ? function () { setPublicFailed(true); } : undefined}
             className="w-full h-full object-cover object-top"
           />
         )}
@@ -36,9 +48,22 @@ export default function MaterialCard({ file }) {
           {file.name}
         </h4>
         <p className="text-body-sm text-text-muted mt-auto">
-          {formatBytes(file.sizeBytes)}
+          {file.sizeBytes ? formatBytes(file.sizeBytes) : ""}
         </p>
       </div>
     </Link>
+  );
+
+  if (!detailsHref) {
+    return card;
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {card}
+      <Link to={detailsHref} className="px-1 text-sm text-primary underline">
+        Resource details
+      </Link>
+    </div>
   );
 }

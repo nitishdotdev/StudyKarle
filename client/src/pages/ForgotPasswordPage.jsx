@@ -378,9 +378,7 @@ export default function ForgotPasswordPage() {
           <section className="relative hidden flex-col justify-between overflow-hidden bg-surface-container-low p-10 md:flex md:w-1/2">
             <div className="relative z-10">
               <Link to="/" className="mb-10 inline-flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                  <Icon name="school" className="text-[22px]" />
-                </span>
+                <img src="/studykarle-logo.svg" alt="" width="40" height="40" className="h-10 w-10 shrink-0 object-contain" />
                 <span className="text-headline-md font-semibold tracking-tight text-primary">
                   StudyKarle
                 </span>
@@ -405,9 +403,7 @@ export default function ForgotPasswordPage() {
           <section className="flex w-full flex-col justify-center p-6 sm:p-10 md:w-1/2">
             <div className="mx-auto w-full max-w-md">
               <div className="mb-8 flex items-center justify-center gap-2.5 md:hidden">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                  <Icon name="school" className="text-[22px]" />
-                </span>
+                <img src="/studykarle-logo.svg" alt="" width="40" height="40" className="h-10 w-10 shrink-0 object-contain" />
                 <span className="text-headline-md font-semibold tracking-tight text-primary">
                   StudyKarle
                 </span>

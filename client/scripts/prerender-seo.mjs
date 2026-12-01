@@ -98,6 +98,7 @@ function renderPage(path, page) {
         "@id": `${site}/#organization`,
         name: "StudyKarle",
         url: `${site}/`,
+        logo: `${site}/studykarle-logo.svg`,
       },
       {
         "@type": "WebSite",

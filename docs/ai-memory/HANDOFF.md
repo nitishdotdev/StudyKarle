@@ -6,6 +6,12 @@
 
 ---
 
+## Branding refresh (2026-12-01)
+
+- New StudyKarle S-shaped page mark, vector-adapted from the owner-approved generated logo, in `client/public/studykarle-logo.svg`.
+- Reused by public header/footer, desktop/mobile app navigation and login, signup and password recovery screens. SVG favicon on client and server-rendered resource pages; organization schema references the logo.
+- Existing social preview retained; no auth/payment changes. CI and browser verification pending at handoff; do not merge without approval.
+
 ## Dashboard unification and navigation (2026-12-01)
 
 - One dashboard component (`pages/DashboardPage.jsx`) serves students (drive API at `/dashboard`) and guests (public API at `/explore`, `/explore/f/:nodeId/:slug`). Same grids, cards and load states; only data source and link targets differ.

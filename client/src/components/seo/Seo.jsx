@@ -116,6 +116,7 @@ export default function Seo({
           "@id": SITE_URL + "/#organization",
           name: "StudyKarle",
           url: SITE_URL + "/",
+          logo: SITE_URL + "/studykarle-logo.svg",
           sameAs: [
             "https://www.instagram.com/nitishdotdev",
             "https://www.linkedin.com/in/nitishdotdev",

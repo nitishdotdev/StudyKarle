@@ -56,23 +56,16 @@ test("production host pattern accepts only the apex and www hostnames", () => {
   for (const host of rejected) assert.ok(!PRODUCTION_HOST.test(host), host);
 });
 
-test("every production rewrite is followed by a staging fallback for the same source", () => {
-  const prodRules = backendRewrites.filter((r) => backendHostOf(r.destination) === PROD_BACKEND_HOST);
-  for (const prod of prodRules) {
-    const index = config.rewrites.indexOf(prod);
-    const fallback = config.rewrites
-      .slice(index + 1)
-      .find((r) => r.source === prod.source && !hostCondition(r));
-    assert.ok(fallback, "missing unconditional fallback for " + prod.source);
-    assert.equal(
-      backendHostOf(fallback.destination),
-      STAGING_BACKEND_HOST,
-      "fallback for " + prod.source + " must target staging, found " + fallback.destination
-    );
+test("no rewrite targets a nonexistent staging backend", () => {
+  // Non-production hosts have no backend rewrite, so their API calls fail closed
+  // instead of reaching production or an unprovisioned service.
+  for (const rule of config.rewrites) {
+    assert.notEqual(backendHostOf(rule.destination), STAGING_BACKEND_HOST, rule.source);
   }
+  assert.ok(!JSON.stringify(config).includes(STAGING_BACKEND_HOST), "staging host referenced");
 });
 
-test("a Preview hostname resolves to the staging backend, never production", () => {
+test("a Preview hostname never reaches any backend", () => {
   const previewHost = "studykarle-git-feat-public-dashboard-team.vercel.app";
   for (const source of ["/api/auth/me", "/sitemap.xml", "/resource/abc/x"]) {
     const rule = config.rewrites.find(
@@ -81,18 +74,13 @@ test("a Preview hostname resolves to the staging backend, never production", () 
         matchesHost(r, previewHost) &&
         new RegExp("^" + r.source.replace(/:[a-z]+\*?/g, "[^/]+").replace(/\(\.\*\)/g, ".*") + "$").test(source)
     );
-    assert.ok(rule, "no rewrite for preview host and " + source);
-    assert.notEqual(backendHostOf(rule.destination), PROD_BACKEND_HOST, source + " routed to production");
+    assert.equal(rule, undefined, "backend rewrite matched preview host for " + source);
   }
 });
 
-test("no backend destination other than the two known hosts is configured", () => {
+test("only the production backend is configured", () => {
   for (const rule of backendRewrites) {
-    const host = backendHostOf(rule.destination);
-    assert.ok(
-      host === PROD_BACKEND_HOST || host === STAGING_BACKEND_HOST,
-      "unexpected backend destination: " + rule.destination
-    );
+    assert.equal(backendHostOf(rule.destination), PROD_BACKEND_HOST, rule.destination);
   }
 });
 

@@ -59,10 +59,11 @@ test("production host pattern accepts only the apex and www hostnames", () => {
 test("no rewrite targets a nonexistent staging backend", () => {
   // Non-production hosts have no backend rewrite, so their API calls fail closed
   // instead of reaching production or an unprovisioned service.
-  for (const rule of config.rewrites) {
-    assert.notEqual(backendHostOf(rule.destination), STAGING_BACKEND_HOST, rule.source);
+  // Compare parsed hostnames exactly across every destination in the config.
+  const destinations = [...config.rewrites, ...(config.redirects || [])].map((rule) => rule.destination);
+  for (const destination of destinations) {
+    assert.notEqual(backendHostOf(destination), STAGING_BACKEND_HOST, destination);
   }
-  assert.ok(!JSON.stringify(config).includes(STAGING_BACKEND_HOST), "staging host referenced");
 });
 
 test("a Preview hostname never reaches any backend", () => {

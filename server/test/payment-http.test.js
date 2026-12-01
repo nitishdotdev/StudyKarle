@@ -198,6 +198,12 @@ const driveNodeModel = {
     const n = driveNodes.get(id);
     return n && n.kind === "file" ? n : null;
   },
+  async findByIds(ids) {
+    return (ids || []).map((id) => driveNodes.get(id)).filter(Boolean);
+  },
+  async findFilesByIds(ids) {
+    return (ids || []).map((id) => driveNodes.get(id)).filter((n) => n && n.kind === "file");
+  },
   async findChildren(parentId) {
     return Array.from(driveNodes.values()).filter(function (n) {
       return n.parent_drive_id === parentId;

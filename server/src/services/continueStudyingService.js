@@ -52,8 +52,7 @@ function isApproved(entitlement) {
   return !!(entitlement && entitlement.hasAccess && entitlement.status === "approved");
 }
 
-async function recommendationItems(user) {
-  const entitlement = await accessEntitlementService.getEntitlementState(user.id);
+async function recommendationItems(user, entitlement) {
   if (isApproved(entitlement)) return [];
 
   const preferredYear = Number.parseInt(String(user.currentYear || ""), 10);
@@ -64,7 +63,7 @@ async function recommendationItems(user) {
   for (let i = 0; i < candidates.length && items.length < MAX_ITEMS; i++) {
     const node = candidates[i];
     if (!isPdf(node) || !yearScope.isProtectedNode(node)) continue;
-    const decision = await materialGate.authorizeDriveNode(user, node);
+    const decision = await materialGate.authorizeDriveNode(user, node, entitlement);
     if (!decision.protected || decision.canPreview || decision.canDownload) continue;
     items.push(toDriveItem({ source: "recommendation" }, node, decision));
   }
@@ -93,7 +92,12 @@ async function listForStudent(user) {
   const userId = user && user.id;
   if (!userId) return [];
 
-  const opened = await pdfActivityService.recentOpenedByUser(userId);
+  // Both the opened-item checks and the recommendation fallback need the same
+  // entitlement, so it is looked up once for this request.
+  const [opened, entitlement] = await Promise.all([
+    pdfActivityService.recentOpenedByUser(userId),
+    accessEntitlementService.getEntitlementState(userId),
+  ]);
   const unique = [];
   const seen = new Set();
   opened.forEach(function (row) {
@@ -133,18 +137,18 @@ async function listForStudent(user) {
     if (row.resourceType === "drive") {
       const node = driveById.get(row.pdfId);
       if (!node) continue;
-      const decision = await materialGate.authorizeDriveNode(user, node);
+      const decision = await materialGate.authorizeDriveNode(user, node, entitlement);
       items.push(toDriveItem(row, node, decision));
     } else {
       const note = noteById.get(String(row.pdfId));
       if (!note) continue;
-      const decision = await materialGate.authorizeNote(user, note);
+      const decision = await materialGate.authorizeNote(user, note, entitlement);
       items.push(toNoteItem(row, note, decision));
     }
   }
 
   if (items.length > 0) return items;
-  return recommendationItems(user);
+  return recommendationItems(user, entitlement);
 }
 
 module.exports = {

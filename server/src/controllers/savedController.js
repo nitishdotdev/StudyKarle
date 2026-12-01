@@ -7,28 +7,47 @@ const asyncHandler = require('../middleware/asyncHandler');
 const ApiResponse = require('../utils/ApiResponse');
 const ApiError = require('../utils/ApiError');
 
+function applyDecision(row, decision) {
+  row.protected = decision.protected;
+  row.canPreview = decision.canPreview;
+  row.canDownload = decision.canDownload;
+  row.accessCode = decision.code || null;
+}
+
+// Every row in one saved list shares the caller's entitlement, so it is
+// resolved once per request instead of once per row.
 async function decorateNotes(user, notes) {
   const rows = notes || [];
+  if (!rows.length) return rows;
+  const entitlement = await materialGate.resolveEntitlement(user);
   for (let i = 0; i < rows.length; i++) {
-    const decision = await materialGate.authorizeNote(user, rows[i]);
-    rows[i].protected = decision.protected;
-    rows[i].canPreview = decision.canPreview;
-    rows[i].canDownload = decision.canDownload;
-    rows[i].accessCode = decision.code || null;
+    applyDecision(rows[i], await materialGate.authorizeNote(user, rows[i], entitlement));
   }
   return rows;
 }
 
+// Loads all saved files in one query and their ancestor chains in one batched
+// walk (one query per tree level), then decorates each row. Rows whose Drive
+// node no longer exists are left undecorated, as before.
 async function decorateFiles(user, files) {
   const rows = files || [];
-  for (let i = 0; i < rows.length; i++) {
-    const raw = await driveNodeModel.findFileById(rows[i].driveId);
-    if (!raw) continue;
-    const decision = await materialGate.authorizeDriveNode(user, raw);
-    rows[i].protected = decision.protected;
-    rows[i].canPreview = decision.canPreview;
-    rows[i].canDownload = decision.canDownload;
-    rows[i].accessCode = decision.code || null;
+  if (!rows.length) return rows;
+  const raws = await driveNodeModel.findFilesByIds(rows.map((row) => row.driveId));
+  const rawById = new Map(raws.map((raw) => [raw.drive_id, raw]));
+  const found = rows.filter((row) => rawById.has(row.driveId));
+  if (!found.length) return rows;
+  const ancestorsById = await driveNodeModel.findAncestorsForNodes(
+    found.map((row) => ({
+      nodeId: row.driveId,
+      parentDriveId: rawById.get(row.driveId).parent_drive_id,
+    }))
+  );
+  const entitlement = await materialGate.resolveEntitlement(user);
+  for (const row of found) {
+    const raw = Object.assign({}, rawById.get(row.driveId), {
+      ancestors: ancestorsById.get(row.driveId) || [],
+    });
+    applyDecision(row, await materialGate.authorizeDriveNode(user, raw, entitlement));
   }
   return rows;
 }

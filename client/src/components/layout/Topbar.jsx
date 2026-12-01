@@ -3,21 +3,23 @@ import { useNavigate } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 
 export default function Topbar() {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const homePath = isAuthenticated ? '/dashboard' : '/explore';
+  const searchPath = isAuthenticated ? '/search?q=' : '/explore/search?q=';
 
   function handleSearchSubmit(e) {
     e.preventDefault();
     if (query.trim()) {
-      navigate('/search?q=' + encodeURIComponent(query.trim()));
+      navigate(searchPath + encodeURIComponent(query.trim()));
     }
   }
 
   return (
     <header className="sticky top-0 z-30 bg-white shadow-sm flex justify-between items-center gap-3 sm:gap-4 px-4 sm:px-6 lg:px-8 py-3.5 w-full">
       <a
-        href="/dashboard"
+        href={homePath}
         className="lg:hidden flex items-center gap-2.5 shrink-0"
         aria-label="StudyKarle home"
       >
@@ -61,19 +63,28 @@ export default function Topbar() {
         />
       </form>
 
-      <a className="flex items-center gap-3 sm:gap-4 shrink-0" href="/profile">
-        <div className="hidden sm:flex flex-col items-end leading-tight">
-          <span className="font-label-md text-label-md text-text-primary">
-            Hi, {user ? user.name.split(" ")[0] : ""}
-          </span>
-          <span className="text-body-sm text-text-muted capitalize">
-            {user ? user.role : ""}
-          </span>
-        </div>
-        <div className="w-10 h-10 rounded-full bg-primary-container flex items-center justify-center text-white font-bold shrink-0">
-          {user && user.name ? user.name.charAt(0).toUpperCase() : "U"}
-        </div>
-      </a>
+      {isAuthenticated ? (
+        <a className="flex items-center gap-3 sm:gap-4 shrink-0" href="/profile">
+          <div className="hidden sm:flex flex-col items-end leading-tight">
+            <span className="font-label-md text-label-md text-text-primary">
+              Hi, {user ? user.name.split(" ")[0] : ""}
+            </span>
+            <span className="text-body-sm text-text-muted capitalize">
+              {user ? user.role : ""}
+            </span>
+          </div>
+          <div className="w-10 h-10 rounded-full bg-primary-container flex items-center justify-center text-white font-bold shrink-0">
+            {user && user.name ? user.name.charAt(0).toUpperCase() : "U"}
+          </div>
+        </a>
+      ) : (
+        <a
+          href="/login"
+          className="shrink-0 rounded-lg bg-primary px-4 py-2 font-label-md text-label-md text-white hover:bg-primary-container transition-all"
+        >
+          Login
+        </a>
+      )}
     </header>
   );
 }

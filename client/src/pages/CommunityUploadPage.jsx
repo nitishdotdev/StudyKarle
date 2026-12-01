@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Navigate } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
-import PublicExplorerShell from "../components/public/PublicExplorerShell";
 import { submitCommunity } from "../api/publicLibraryApi";
 import { useToast } from "../context/ToastContext";
 import useAuth from "../hooks/useAuth";
@@ -10,7 +9,6 @@ export default function CommunityUploadPage() {
   const { user } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const Shell = user?.role === "student" ? AppShell : PublicExplorerShell;
 
   async function submit(event) {
     event.preventDefault();
@@ -35,7 +33,7 @@ export default function CommunityUploadPage() {
   if (user?.must_change_password) return <Navigate replace to="/change-password" />;
 
   return (
-    <Shell>
+    <AppShell>
       <h1 className="font-headline-lg">Community Upload</h1>
       <p className="mb-6 text-text-secondary">Share notes privately for administrator review.</p>
       <form onSubmit={submit} className="max-w-xl space-y-4 rounded-xl border bg-white p-6">
@@ -52,6 +50,6 @@ export default function CommunityUploadPage() {
           {busy ? "Uploading…" : "Submit for review"}
         </button>
       </form>
-    </Shell>
+    </AppShell>
   );
 }

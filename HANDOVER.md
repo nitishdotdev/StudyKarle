@@ -4,10 +4,10 @@
 
 ## Product behavior
 
-- Public visitors browse all four academic years, folders, subjects, units, search results and resource metadata without a login or payment display during ordinary browsing.
+- Guests and students share one dashboard layout. Guests browse at `/explore` and `/explore/f/:nodeId/:slug` with public data, guest navigation (Dashboard, Search, Get Access, Help & Support; mobile swaps Help & Support for Settings at `/settings`), and no pricing or lock indicators. Public visitors browse all four academic years, folders, subjects, units, search results and resource metadata without a login or payment display during ordinary browsing.
 - Opening a protected file sends guests to the ₹9 checkout and unpaid students to My Access. The guest sees the UPI details first, then submits their email and screenshot after paying. A signed reference ties the quote to the selected resource. The payment row is created once, when valid proof and contact details arrive. An administrator reviews the payment evidence, approves the entitlement, and sends first-time credentials manually. Existing accounts retain their credentials.
 - New accounts must replace their temporary password. An administrator can reissue expired or lost temporary credentials while the account still requires a password change. Reissue rotates the account session version and records an audit event.
-- Public visitors and signed-in students can submit a title and a PDF, JPEG or PNG for private review. Administrators can download the original attachment and organize material manually. Students retain the Browse Resources, Search, Saved Notes, Community Upload, Feedback, My Access and Settings entries, with Logout below them.
+- Signed-in students can submit a title and a PDF, JPEG or PNG for private review. Guests are routed to login for Community Upload, and the guest navigation does not offer it. Administrators can download the original attachment and organize material manually. Students use one dashboard: Dashboard, Search, Saved Notes, Community Upload, Feedback, Help & Support and Settings on desktop, and Dashboard, Search, Saved Notes and Settings in the mobile bar. Mobile Settings links to Community Upload, Feedback and Help & Support. My Access is no longer in any navigation surface; its route remains for payment status and redirects.
 - The Courses feature routes and navigation are retired. Historical tables and attribution columns remain available for data continuity.
 
 ## Operations and verification

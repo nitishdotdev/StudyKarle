@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 // Renders a set of canonical tree folders as cards. Each folder links to its
 // node-based URL (`/drive/folder/:nodeId`) so navigation always uses the
 // stable node id, never a reconstructed path.
-export default function FolderGrid({ folders }) {
+export default function FolderGrid({ folders, hrefFor }) {
   if (!folders || folders.length === 0) {
     return null;
   }
@@ -14,7 +14,7 @@ export default function FolderGrid({ folders }) {
         return (
           <Link
             key={folder.nodeId}
-            to={"/drive/folder/" + folder.nodeId}
+            to={hrefFor ? hrefFor(folder) : "/drive/folder/" + folder.nodeId}
             className="bg-white p-6 rounded-xl border border-border-subtle shadow-sm hover:shadow-md transition-all group flex flex-col gap-3"
           >
             <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:scale-110 transition-transform">

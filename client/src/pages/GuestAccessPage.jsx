@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import PublicExplorerShell from "../components/public/PublicExplorerShell";
+import AppShell from "../components/layout/AppShell";
 import { guestCheckout, refreshGuestCheckout, submitGuestProof } from "../api/publicLibraryApi";
 
 function GuestCheckout({ resource }) {
@@ -122,7 +122,7 @@ export default function GuestAccessPage() {
   const [params] = useSearchParams();
   const resource = params.get("resource");
   return (
-    <PublicExplorerShell>
+    <AppShell>
       <div className="mx-auto max-w-xl rounded-xl border border-border-subtle bg-white p-6">
         <h1 className="font-headline-lg">Get StudyKarle access</h1>
         {resource ? <GuestCheckout key={resource} resource={resource} /> : (
@@ -131,6 +131,6 @@ export default function GuestAccessPage() {
           </p>
         )}
       </div>
-    </PublicExplorerShell>
+    </AppShell>
   );
 }

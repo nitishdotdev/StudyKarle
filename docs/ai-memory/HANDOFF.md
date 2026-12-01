@@ -6,6 +6,16 @@
 
 ---
 
+## Dashboard unification and navigation (2026-12-01)
+
+- One dashboard component (`pages/DashboardPage.jsx`) serves students (drive API at `/dashboard`) and guests (public API at `/explore`, `/explore/f/:nodeId/:slug`). Same grids, cards and load states; only data source and link targets differ.
+- Navigation is role-based in `utils/constants.js` (`STUDENT_NAV`, `GUEST_NAV`, `MOBILE_SETTINGS_LINKS`). `My Access` removed from nav only; `/access` route kept.
+- `PublicExplorerShell` and `PublicExplorePage` removed. Guest pages use `AppShell`, which is role-aware. `GuestAccessPage` checkout content is unchanged.
+- `/settings` is a guest settings page (Help & Support, Login, Sign Up); signed-in users are redirected to `/profile`.
+- Offline notice reduced to "You're offline", fixed and non-blocking.
+- Decision to confirm with owner: `/community-upload` now requires login (was public).
+- Verified locally: client build and `test:seo` pass; server `npm test` 428/428 after `npm ci`; SSR render of nav for guest and student. Not verified: browser/visual checks, screenshots, CI on the branch.
+
 ## Route and UI audit (2026-11-27)
 
 - Put course materials before the access offer, trimmed the dashboard and PDF headers, and compacted student search results. Search now tracks URL changes. Mobile admins can navigate to all nine admin pages.

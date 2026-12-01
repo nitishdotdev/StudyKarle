@@ -59,10 +59,10 @@ const ProfilePage = lazy(function () {
 const AccessPage = lazy(function () {
   return import("./pages/AccessPage");
 });
-const PublicExplorePage = lazy(function () { return import("./pages/PublicExplorePage"); });
 const PublicSearchPage = lazy(function () { return import("./pages/PublicSearchPage"); });
 const PublicResourcePage = lazy(function () { return import("./pages/PublicResourcePage"); });
 const GuestAccessPage = lazy(function () { return import("./pages/GuestAccessPage"); });
+const GuestSettingsPage = lazy(function () { return import("./pages/GuestSettingsPage"); });
 const CommunityUploadPage = lazy(function () { return import("./pages/CommunityUploadPage"); });
 const FeedbackPage = lazy(function () { return import("./pages/FeedbackPage"); });
 const TemporaryPasswordPage = lazy(function () { return import("./pages/TemporaryPasswordPage"); });
@@ -122,7 +122,7 @@ function SuspenseRoute({ children }) {
 }
 
 export default function App() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isAuthenticated } = useAuth();
   return (
     <>
       <Routes>
@@ -139,8 +139,9 @@ export default function App() {
         {/* Public, token-gated share links (separate from the authenticated file page) */}
         <Route path="/drive/share/:token" element={<SuspenseRoute><DriveSharePage /></SuspenseRoute>} />
       </Route>
-      <Route path="/explore" element={<SuspenseRoute><PublicExplorePage /></SuspenseRoute>} />
-      <Route path="/explore/f/:nodeId/:slug" element={<SuspenseRoute><PublicExplorePage /></SuspenseRoute>} />
+      <Route path="/explore" element={<SuspenseRoute><DashboardPage /></SuspenseRoute>} />
+      <Route path="/explore/f/:nodeId/:slug" element={<SuspenseRoute><DashboardPage /></SuspenseRoute>} />
+      <Route path="/settings" element={isAuthenticated ? <Navigate to="/profile" replace /> : <SuspenseRoute><GuestSettingsPage /></SuspenseRoute>} />
       <Route path="/explore/search" element={<SuspenseRoute><PublicSearchPage /></SuspenseRoute>} />
       <Route path="/resource/:nodeId/:slug" element={<SuspenseRoute><PublicResourcePage /></SuspenseRoute>} />
       <Route path="/access/guest" element={<SuspenseRoute><GuestAccessPage /></SuspenseRoute>} />
@@ -224,7 +225,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      <Route path="/community-upload" element={<SuspenseRoute><CommunityUploadPage /></SuspenseRoute>} />
+      <Route path="/community-upload" element={<ProtectedRoute><SuspenseRoute><CommunityUploadPage /></SuspenseRoute></ProtectedRoute>} />
       <Route path="/feedback" element={<ProtectedRoute><SuspenseRoute><FeedbackPage /></SuspenseRoute></ProtectedRoute>} />
       <Route
         path="/admin"

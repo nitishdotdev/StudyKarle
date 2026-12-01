@@ -23,6 +23,13 @@ Verify with `git log` and the GitHub PR list before acting on anything below.
   - #56 remove unused `react-dropzone`; lazy-load pdf.js for thumbnails
 - **Staging:** not created and not planned, per owner direction. KNOWN_ISSUES I-009 is therefore not being pursued, and hosted Preview API calls to the non-existent staging backend remain broken until the owner decides otherwise.
 - **Migrations at startup:** production runs migrations twice per start (`npm run migrate && npm start`, plus `prestart`). Recommended fix is an owner change to the Render start command only. Not changed by this work.
+## Phase 1 baseline and audit (2026-12-01)
+
+- Branch `docs/phase1-baseline-audit` from `main` `67c2e43`. Docs only: `docs/baseline-audit.md`.
+- Measured: client build passes (JS about 975 KiB raw, CSS about 49 KiB raw); server `npm test` 429/429 in about 15 s; `npm audit --omit=dev` shows 7 moderate (server) and 2 moderate (client).
+- Not measured: Core Web Vitals, API latency, DB query counts, Drive call counts, Render cold start. These need a live or staging environment (see KNOWN_ISSUES I-009).
+- Candidates for later phases: `react-dropzone` appears unused; migrations run twice if the Render start command is `npm run migrate && npm start` (Render setting unverified, owner decision).
+- Not done: PR #47 untouched; no auth, payment, schema, or deploy changes.
 
 ## Dashboard unification and navigation (2026-12-01)
 

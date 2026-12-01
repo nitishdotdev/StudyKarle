@@ -1,6 +1,8 @@
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test_secret_change_me";
 process.env.COOKIE_NAME = "community_test_session";
+// Authorization cases share one client IP; keep the per-IP limit out of their way.
+process.env.COMMUNITY_UPLOAD_RATE_LIMIT_MAX = "1000";
 process.env.GOOGLE_DRIVE_FOLDER_ID = "academic-library";
 process.env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID = "quarantine";
 
@@ -109,27 +111,40 @@ async function submit({ user, title = "Discrete mathematics", contents = "%PDF-t
   });
 }
 
-test("guest upload stores private quarantine metadata without exposing the Drive ID", async () => {
+test("anonymous upload is rejected with 401 before anything is stored", async () => {
+  const count = uploads.length;
+  const submissionCount = submissions.length;
   const response = await submit();
-  assert.equal(response.status, 201);
-  assert.deepEqual((await response.json()).data, { id: 1, status: "pending" });
-  assert.equal(submissions[0].user_id, null);
-  assert.deepEqual(folderChecks[0], ["quarantine", "academic-library"]);
-  assert.equal(uploads[0].parent, "quarantine");
+  assert.equal(response.status, 401);
+  assert.equal(uploads.length, count);
+  assert.equal(submissions.length, submissionCount);
 });
 
-test("student upload associates the account using the configured cookie name", async () => {
+test("student upload stores quarantine metadata without exposing the Drive ID", async () => {
   const response = await submit({ user: 1 });
   assert.equal(response.status, 201);
-  assert.equal(submissions[1].user_id, 1);
+  assert.deepEqual((await response.json()).data, { id: submissions.length, status: "pending" });
+  assert.equal(submissions.at(-1).user_id, 1);
+  assert.deepEqual(folderChecks.at(-1), ["quarantine", "academic-library"]);
+  assert.equal(uploads.at(-1).parent, "quarantine");
 });
 
-test("missing-account and revoked sessions fall back to guest uploads", async () => {
+test("missing-account and revoked sessions are rejected with 401", async () => {
   for (const user of [99, 3]) {
+    const count = uploads.length;
+    const submissionCount = submissions.length;
     const response = await submit({ user });
-    assert.equal(response.status, 201);
-    assert.equal(submissions.at(-1).user_id, null);
+    assert.equal(response.status, 401);
+    assert.equal(uploads.length, count);
+    assert.equal(submissions.length, submissionCount);
   }
+});
+
+test("authenticated non-student roles are rejected with 403", async () => {
+  const count = uploads.length;
+  const response = await submit({ user: 2 });
+  assert.equal(response.status, 403);
+  assert.equal(uploads.length, count);
 });
 
 test("a valid temporary session still requires a password change", async () => {
@@ -142,7 +157,7 @@ test("a valid temporary session still requires a password change", async () => {
 test("invalid titles, missing files and mismatched media never reach Drive", async () => {
   const count = uploads.length;
   for (const input of [{ title: " " }, { contents: null }, { contents: "<html>" }, { mime: "image/png" }]) {
-    const response = await submit(input);
+    const response = await submit({ user: 1, ...input });
     assert.equal(response.status, 400);
   }
   assert.equal(uploads.length, count);
@@ -152,7 +167,7 @@ test("an unsafe review folder fails closed before storing either file or submiss
   const count = uploads.length;
   safeFolder = false;
   try {
-    assert.equal((await submit()).status, 503);
+    assert.equal((await submit({ user: 1 })).status, 503);
     assert.equal(uploads.length, count);
     assert.equal(submissions.length, count);
   } finally {

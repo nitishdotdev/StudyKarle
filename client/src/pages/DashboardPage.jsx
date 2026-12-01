@@ -79,7 +79,9 @@ function LibraryDashboard({ isGuest, nodeId, year }) {
   });
 
   const isRootView = isGuest && !nodeId && !year;
-  const heading = isGuest && data ? data.node.name : "Browse Resources";
+  // "Browse Resources" heads the resource section for guests and students alike;
+  // folder context is shown through the breadcrumb trail.
+  const heading = "Browse Resources";
   const searchPath = isGuest ? "/explore/search" : "/search";
 
   return (

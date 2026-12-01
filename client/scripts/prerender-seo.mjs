@@ -16,9 +16,11 @@ const pages = {
       "StudyKarle brings notes, previous-year papers, assignments, lab files and semester-wise resources into one structured academic platform.",
   },
   "/explore": {
-    title: "Browse Engineering Study Resources | StudyKarle",
-    description: "Browse organized engineering academic folders, notes, question papers, and study resources on StudyKarle.",
-    heading: "Browse Engineering Study Resources",
+    // Must match GUEST_SEO_ROOT and the "Browse Resources" heading in pages/DashboardPage.jsx,
+    // which the React app writes after it loads. validate-seo.mjs enforces this.
+    title: "Browse Academic Resources | StudyKarle",
+    description: "Browse engineering notes, previous-year papers, assignments and study materials across all four academic years.",
+    heading: "Browse Resources",
     intro: "Explore semester-wise academic folders and resource information on StudyKarle.",
   },
   "/features": {

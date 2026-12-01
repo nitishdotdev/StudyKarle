@@ -4,6 +4,7 @@ import AppShell from "../../components/layout/AppShell";
 import Button from "../../components/common/Button";
 import Skeleton from "../../components/common/Skeleton";
 import ErrorState from "../../components/common/ErrorState";
+import EmptyState from "../../components/common/EmptyState";
 
 export default function AdminSubjectsPage() {
   const [subjects, setSubjects] = useState([]);
@@ -275,9 +276,11 @@ export default function AdminSubjectsPage() {
       ) : error ? (
         <ErrorState message={error} onRetry={fetchSubjects} />
       ) : subjects.length === 0 ? (
-        <div className="text-center py-12 text-text-muted">
-          <p>No subjects yet. Add your first subject above.</p>
-        </div>
+        <EmptyState
+          icon="category"
+          title="No subjects yet"
+          description="Add your first subject above."
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {subjects.map((subject) => (

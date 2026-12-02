@@ -203,3 +203,40 @@ test("classifies from a stored path when ancestors are missing", function () {
     false
   );
 });
+
+// Regression: zero-padded year folders ("Year 01", "Y01") must be protected
+// exactly like "Year 1". Previously they were unprotected, so the access gate
+// let "Year 01/DSA/OS.pdf" through to students without an entitlement.
+test("zero-padded Year folder names are protected (regression)", function () {
+  const cases = [
+    ["Year 01", 1],
+    ["year 001", 1],
+    ["Y01", 1],
+    ["y01", 1],
+    ["Year 02", 2],
+    ["Y03", 3],
+    ["Year 04", 4],
+  ];
+  cases.forEach(function ([name, year]) {
+    assert.equal(yearScope.isAcademicYearFolderName(name), true, name);
+    assert.equal(yearScope.classifyYearFolder(name), year, name);
+  });
+});
+
+test("zero-padded numbers that are not year 1-4 stay unprotected", function () {
+  ["Year 0", "Year 00", "Year 10", "Y10", "Y0"].forEach(function (name) {
+    assert.equal(yearScope.classifyYearFolder(name), null, name);
+  });
+});
+
+test("file under a zero-padded Year folder is protected by path (regression)", function () {
+  assert.equal(
+    yearScope.isProtectedNode({
+      kind: "file",
+      name: "OS.pdf",
+      path: "Year 01/DSA/OS.pdf",
+      ancestors: [],
+    }),
+    true
+  );
+});

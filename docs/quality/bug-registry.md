@@ -90,7 +90,7 @@ Where a commit body is empty, the symptom is taken from the commit subject only 
 - **Fixing commit / PR**: PR #33 (merge `40c7bfa`); PR #34 (merge `9f17851`); `889f5d4` (committed to `main`).
 - **Regression tests**: `server/test/continue-studying-http.test.js`, "locked Year 1 resources keep access flags without exposing file bytes" and "recent locked resources remain visible across every unverified entitlement state"; `server/test/continue-studying.test.mjs`, "locked resources navigate through the existing viewer authorization flow" (navigation only).
 - **Invariant**: a locked resource is listed with its access code and never exposes file bytes.
-- **Verification status**: test present, passing (server gating). The client test covers navigation only.
+- **Verification status**: historical tests retired when the feature and API were removed. The remaining material-gate and payment tests still cover protected resource access.
 
 ## BR-09: Payment bypass paths: student download, share promotion, reject-approved
 

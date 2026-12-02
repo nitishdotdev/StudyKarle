@@ -104,17 +104,13 @@ async function seed() {
   for (let i = 1; i <= 5; i++) add("d-y3-note-" + i, "d-y3-notes", "Open note " + i + ".pdf", "file", "Year 3/Notes/Open note " + i + ".pdf", i);
   await db("drive_nodes").insert(nodes);
 
-  // Same saved list and opened-PDF history for every principal, so each
+  // Same saved list for every principal, so each
   // workflow does comparable work whichever entitlement branch applies.
   for (const uid of [unpaid.id, paid.id, admin.id]) {
     const saved = [];
     for (let i = 1; i <= 12; i++) saved.push({ user_id: uid, drive_id: "d-u1-p" + i, created_at: FIXED });
     for (let i = 1; i <= 3; i++) saved.push({ user_id: uid, drive_id: "d-y3-note-" + i, created_at: FIXED });
     await db("saved_files").insert(saved);
-    await db("pdf_activity").insert([
-      { user_id: uid, activity_type: "pdf_opened", resource_type: "drive", pdf_id: "d-u1-p1", pdf_name: "Unit1 p1.pdf", created_at: new Date("2026-01-16T10:00:00Z") },
-      { user_id: uid, activity_type: "pdf_opened", resource_type: "drive", pdf_id: "d-u1-p2", pdf_name: "Unit1 p2.pdf", created_at: new Date("2026-01-17T10:00:00Z") },
-    ]);
   }
 
   return { unpaid: unpaid.id, paid: paid.id, admin: admin.id };
@@ -129,7 +125,6 @@ const REQUESTS = [
   ["getFile y3 note 1 (unprotected)", "/api/drive/files/d-y3-note-1"],
   ["thumbnail u1 p1 (cache miss)", "/api/drive/files/d-u1-p1/thumbnail"],
   ["saved list (12 files depth 3 + 3 files)", "/api/saved"],
-  ["continue-studying (2 opened)", "/api/users/me/continue-studying"],
 ];
 
 function sha(buf) {

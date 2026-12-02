@@ -236,6 +236,7 @@ test("guest and student history is below folders and clear is account scoped", a
     await page.goto(origin + (student ? "/dashboard" : "/explore"));
     const main = page.getByRole("main");
     await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor();
+    assert.equal(await main.getByRole("heading", { name: "Continue Studying", exact: true }).count(), 0);
     const headings = await main.getByRole("heading", { level: 3 }).allTextContents();
     assert.ok(headings.indexOf("Folders") >= 0);
     assert.ok(headings.indexOf("Folders") < headings.indexOf("Recently Viewed"));

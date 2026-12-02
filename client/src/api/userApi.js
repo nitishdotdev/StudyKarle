@@ -18,8 +18,3 @@ export function changePassword(payload) {
   });
 }
 
-export function fetchContinueStudying() {
-  return axiosClient.get('/users/me/continue-studying').then(function (res) {
-    return res.data.data;
-  });
-}

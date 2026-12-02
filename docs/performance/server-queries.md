@@ -60,7 +60,7 @@ Full test suite on the branch (`cd server && npm ci && npm test`): 429 pass, 0 f
   `decorateListing` batch-loads nodes with `findByIds` and resolves entitlement once per listing.
 - `savedController.js`: resolves entitlement once per list. Batch-loads files and ancestors
   with `findFilesByIds` and `findAncestorsForNodes`.
-- `continueStudyingService.js`: loads entitlement once per request and passes it to each row.
+- `continueStudyingService.js`: loads entitlement once per request and passes it to each row. (Historical; feature subsequently removed.)
 - `materialGateService.js`: `authorizeDriveNode` and `authorizeNote` accept an optional
   pre-resolved entitlement. When it is omitted, behaviour is unchanged.
 - `driveNodeModel.js`: adds `findByIds`.

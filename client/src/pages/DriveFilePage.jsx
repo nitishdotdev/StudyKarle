@@ -14,6 +14,7 @@ import useDelayedFlag from "../hooks/useDelayedFlag";
 import SlowLoadNotice from "../components/common/SlowLoadNotice";
 import { useToast } from "../context/ToastContext";
 import useAuth from "../hooks/useAuth";
+import { rememberResource } from "../utils/recentResources";
 import ShareModal from "../components/drive/ShareModal";
 import {
   fetchDriveFile,
@@ -49,6 +50,12 @@ export default function DriveFilePage() {
   const [savedChecked, setSavedChecked] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
+
+  useEffect(function () {
+    if (user?.role === "student" && userId != null && data?.node?.nodeId === nodeId) {
+      rememberResource(data.node, userId);
+    }
+  }, [data, nodeId, userId, user?.role]);
 
   useEffect(
     function () {

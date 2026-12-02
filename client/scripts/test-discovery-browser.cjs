@@ -57,7 +57,7 @@ async function fixture(t, { student = false, mobile = false } = {}) {
       return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE", checkoutToken: "fixture-quote" });
     }
     if (path === "/payments/guest/submit") return respond({ status: "pending" }, 201);
-    if (path === "/drive") return respond({ folders: [], files: [file] });
+    if (path === "/drive") return respond({ folders, files: [file] });
     if (path === "/drive/files/" + file.nodeId) {
       return route.fulfill({
         status: 402,
@@ -218,4 +218,39 @@ test("guest nested folder uses the student listing order and back navigation wit
   await guest.page.waitForFunction(() => Array.from(document.querySelectorAll("main img")).some((img) => img.src.includes("/fixture-notes/thumbnail") && img.complete && img.naturalWidth > 0));
   await guest.page.getByRole("button", { name: "Back to parent folder" }).click();
   await guest.page.waitForURL((url) => url.pathname === "/explore");
+});
+
+
+test("guest and student history is below folders and clear is account scoped", async (t) => {
+  for (const student of [false, true]) {
+    const { page } = await fixture(t, { student });
+    await page.addInitScript(({ file, student }) => {
+      const ownKey = student ? "studykarle:student-recent:11" : "studykarle:public-recent";
+      const otherKey = student ? "studykarle:public-recent" : "studykarle:student-recent:11";
+      if (!sessionStorage.getItem("history-fixture")) {
+        localStorage.setItem(ownKey, JSON.stringify([file]));
+        localStorage.setItem(otherKey, JSON.stringify([{ ...file, nodeId: "other-history", name: "Other history.pdf" }]));
+        sessionStorage.setItem("history-fixture", "1");
+      }
+    }, { file, student });
+    await page.goto(origin + (student ? "/dashboard" : "/explore"));
+    const main = page.getByRole("main");
+    await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor();
+    const headings = await main.getByRole("heading", { level: 3 }).allTextContents();
+    assert.ok(headings.indexOf("Folders") >= 0);
+    assert.ok(headings.indexOf("Folders") < headings.indexOf("Recently Viewed"));
+    assert.equal(await main.getByText("Other history.pdf", { exact: true }).count(), 0);
+    await main.getByRole("button", { name: "Clear history" }).click();
+    await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor({ state: "detached" });
+    assert.equal(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:student-recent:11" : "studykarle:public-recent"), student), null);
+    assert.ok(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:public-recent" : "studykarle:student-recent:11"), student));
+    await page.reload();
+    await main.getByRole("heading", { name: "Folders", exact: true }).waitFor();
+    assert.equal(await main.getByRole("heading", { name: "Recently Viewed", exact: true }).count(), 0);
+    await main.getByRole("link", { name: "Year 1 Materials" }).click();
+    await main.getByRole("link", { name: /Fixture Notes\.pdf/ }).click();
+    await page.waitForURL((url) => student ? url.pathname === "/access" : url.pathname === "/access/guest");
+    await page.goto(origin + (student ? "/dashboard" : "/explore"));
+    await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor();
+  }
 });

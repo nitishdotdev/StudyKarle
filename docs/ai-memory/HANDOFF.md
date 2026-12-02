@@ -6,6 +6,11 @@
 
 ---
 
+## Dashboard history placement (2026-12-02)
+
+- Root guest and student dashboards show Folders and Files before Recently Viewed. Existing guest history is retained; student history is stored separately per account in the current browser. Clear history affects only the current local history, not saved notes or server activity. Existing Continue Studying remains below resources.
+- File-card clicks and student file metadata loads update the appropriate history. Thumbnail rendering and access routes are unchanged. Browser regressions added; CI pending.
+
 ## Guest card thumbnail parity (2026-12-02)
 
 - Owner explicitly requested real Drive thumbnails and removal of the visible Resource details links on guest cards, matching student listings. This supersedes the placeholder-only UI decision below.

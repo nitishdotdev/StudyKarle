@@ -1,11 +1,9 @@
 import React, { useEffect } from "react";
-import { guide, guidePath } from "../../content/aktu-study-guide.mjs";
 
 const SITE_URL = "https://www.studykarle.me";
 const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
 
 export const PUBLIC_SEO = {
-  [guidePath]: guide,
   "/": {
     title: "StudyKarle | Engineering Notes, PYQs and Study Materials",
     description:

@@ -1,6 +1,5 @@
 import { accessGuide } from "../src/content/access-guide.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { guide, guidePath, logicOperations, truthRows } from "../src/content/aktu-study-guide.mjs";
 
 const root = new URL("../dist/", import.meta.url);
 const base = await readFile(new URL("index.html", root), "utf8");
@@ -8,7 +7,6 @@ const site = "https://www.studykarle.me";
 const image = `${site}/social-preview.png`;
 
 const pages = {
-  [guidePath]: guide,
   "/": {
     title: "StudyKarle | Engineering Notes, PYQs and Study Materials",
     description:
@@ -81,50 +79,6 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-function renderGuide() {
-  const link = ({ path, label }) => `<a class="text-primary underline" href="${escapeHtml(path)}">${escapeHtml(label)}</a>`;
-  const exercises = guide.exercises.map(({ subject, prompt, answer, path, label }) => `
-    <article class="space-y-3 rounded-xl border border-border-subtle bg-white p-5">
-      <h3 class="font-semibold">${escapeHtml(subject)}</h3>
-      <p>${escapeHtml(prompt)}</p>
-      <details><summary class="cursor-pointer font-semibold">Worked answer</summary><p>${escapeHtml(answer)}</p></details>
-      ${link({ path, label })}
-    </article>`).join("");
-  const [implication] = logicOperations;
-  const cellClass = 'class="border border-border-subtle p-2"';
-  const truthTableBody = truthRows(implication).map((row) =>
-    `<tr>${row.map((value) => `<td ${cellClass}>${value}</td>`).join("")}</tr>`).join("");
-  return `
-    <section aria-labelledby="materials" class="mt-10 space-y-3">
-      <h2 id="materials" class="font-headline-md text-headline-md">Find notes and question papers</h2>
-      <p>${escapeHtml(guide.syllabusText)} ${link({ path: guide.syllabusUrl, label: "AKTU syllabus" })}</p>
-      <ul class="list-disc pl-5">${guide.semesters.map((semester) => `<li>${link(semester)}</li>`).join("")}</ul>
-      ${guide.subjectGroups.map(({ heading, links }) => `
-        <section class="space-y-2">
-          <h3 class="font-semibold">${escapeHtml(heading)}</h3>
-          <ul class="list-disc space-y-2 pl-5">${links.map((item) => `<li>${link(item)}</li>`).join("")}</ul>
-        </section>`).join("")}
-      <p>${escapeHtml(guide.access)} ${link({ path: "/how-it-works", label: "How access works" })}</p>
-    </section>
-    <section aria-labelledby="practice" class="mt-10 space-y-4">
-      <h2 id="practice" class="font-headline-md text-headline-md">Semester 3 practice questions</h2>
-      ${exercises}
-    </section>
-    <section aria-labelledby="truth-table-title" class="mt-10 space-y-3">
-      <h2 id="truth-table-title" class="font-headline-md text-headline-md">Two-variable truth table</h2>
-      <table class="w-full max-w-xs border-collapse text-center">
-        <caption class="mb-2 text-left">True (T) and false (F) values for ${implication.symbol}</caption>
-        <thead><tr><th scope="col" ${cellClass}>P</th><th scope="col" ${cellClass}>Q</th><th scope="col" ${cellClass}>${implication.symbol}</th></tr></thead>
-        <tbody>${truthTableBody}</tbody>
-      </table>
-    </section>
-    <section aria-labelledby="mini-project" class="mt-10 space-y-3">
-      <h2 id="mini-project" class="font-headline-md text-headline-md">${escapeHtml(guide.miniProject.heading)}</h2>
-      <p>${escapeHtml(guide.miniProject.intro)}</p>
-      <ol class="list-decimal space-y-2 pl-5">${guide.miniProject.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
-    </section>`;
-}
-
 function removeSchemaScript(html) {
   const start = html.indexOf('<script id="studykarle-schema"');
   if (start === -1) return html;
@@ -195,7 +149,6 @@ function renderPage(path, page) {
       <main class="mx-auto max-w-4xl space-y-4 px-4 py-8 sm:px-8">
         <nav aria-label="Primary" class="flex flex-wrap gap-4 text-primary">
           <a href="/">StudyKarle</a>
-          <a href="${guidePath}">AKTU Study Guide</a>
           <a href="/features">Features</a>
           <a href="/how-it-works">How It Works</a>
           <a href="/about">About</a>
@@ -203,7 +156,7 @@ function renderPage(path, page) {
         </nav>
         <h1 class="font-headline-lg text-headline-lg">${escapeHtml(page.heading)}</h1>
         <p>${escapeHtml(page.intro)}</p>
-        ${path === guidePath ? renderGuide() : accessSteps + browseLink}
+        ${accessSteps + browseLink}
       </main>
     </div>`;
   return removeSchemaScript(base)

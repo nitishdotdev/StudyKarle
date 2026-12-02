@@ -256,10 +256,6 @@
       "destination": "/index.html"
     },
     {
-      "source": "/aktu-study-guide",
-      "destination": "/aktu-study-guide/index.html"
-    },
-    {
       "source": "/features",
       "destination": "/features/index.html"
     },

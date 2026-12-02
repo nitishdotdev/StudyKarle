@@ -290,7 +290,15 @@ without that approval.
 
 ---
 
-*Add new issues above this line with the next sequential ID (I-022, ...).*
+### I-022 — Community upload and feedback skip the temporary-password check [OPEN — auth, owner decision]
+
+**Evidence**: `POST /community-submissions` (`server/src/routes/communityRoutes.js`) and `POST /feedback` (`server/src/routes/feedbackRoutes.js`) apply `authenticate` and `authorize("student")` but not `requirePasswordChange`. The other student-facing routers (`/drive`, `/payments`, `/notes`, `/saved`, `/search`, `/users`) apply it. Found by code reading on 2026-12-02; not reproduced against a running server.
+
+**Next step**: Owner decides whether these two routes should require a password change first. This is an auth-boundary change, so it is not made without approval.
+
+---
+
+*Add new issues above this line with the next sequential ID (I-023, ...).*
 *Move resolved issues to the RESOLVED section with evidence.*
 
 ## PR #47 hosted verification

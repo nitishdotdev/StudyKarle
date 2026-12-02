@@ -6,6 +6,14 @@
 
 ---
 
+## Dead-code cleanup and audit (2026-12-02)
+
+- Local branch `chore/remove-unused-client-exports` from `main` `043ab18`. Not pushed. Removed 58 lines of client code with no references anywhere in the repo: `SUBJECT_COLORS`, four admin subject and PDF-activity wrappers in `adminApi.js`, and two drive-share wrappers in `driveApi.js`.
+- Baseline, before and after: server `npm test` 426 tests, 422 pass, 0 fail, 4 todo. Client `npm run build` exits 0 with the same 12 `'use client'` warnings, which already appear on `main`.
+- Kept on purpose: payment-area wrappers (`paymentApi.js`, `paymentRedirect.js`, CLAUDE.md boundary); exports that server tests import; `ROLES` in `server/src/config/constants.js` (authorization-adjacent, unreferenced, left for owner review).
+- Security pass: route guards checked for every router. No confirmed vulnerability. Suspected gap logged as I-022.
+- Not done: browser verification, because this session has no browser runtime.
+
 ## Continue Studying removal (2026-12-02)
 
 - Owner requested full removal of the Continue Studying dashboard section. Dedicated UI, API, recommendation and recent-open query code and obsolete tests removed. Recently Viewed, PDF reading position, admin activity and existing payment/access behavior are retained. CI verification pending.

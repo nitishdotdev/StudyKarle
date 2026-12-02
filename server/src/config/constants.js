@@ -1,8 +1,4 @@
 module.exports = {
-  ROLES: {
-    STUDENT: 'student',
-    ADMIN: 'admin'
-  },
   NOTE_STATUS: {
     DRAFT: 'draft',
     PUBLISHED: 'published'

@@ -210,6 +210,12 @@ test("guest nested folder uses the student listing order and back navigation wit
   }
   const guestCard = guest.page.getByRole("link", { name: /Fixture Notes\.pdf/ });
   assert.equal(await guestCard.getAttribute("href"), "/access/guest?resource=fixture-notes");
+  assert.equal(await guest.page.getByRole("link", { name: "Resource details" }).count(), 0);
+  const image = guestCard.locator("img");
+  await image.waitFor();
+  assert.equal(new URL(await image.getAttribute("src"), origin).pathname, "/api/public/library/files/fixture-notes/thumbnail");
+  await image.scrollIntoViewIfNeeded();
+  await guest.page.waitForFunction(() => Array.from(document.querySelectorAll("main img")).some((img) => img.src.includes("/fixture-notes/thumbnail") && img.complete && img.naturalWidth > 0));
   await guest.page.getByRole("button", { name: "Back to parent folder" }).click();
   await guest.page.waitForURL((url) => url.pathname === "/explore");
 });

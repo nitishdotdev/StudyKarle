@@ -14,6 +14,7 @@ const db = require("../src/config/db");
 const token = require("../src/services/tokenService");
 const shares = require("../src/services/driveShareService");
 const app = require("../src/app");
+const thumbnailService = require("../src/services/thumbnailService");
 
 const prefix = "protected-" + randomUUID();
 const address = (purpose) => prefix + "-" + purpose + "@example.com";
@@ -87,12 +88,34 @@ test("identifier manipulation returns not found and never returns the wrong kind
   assert.notEqual(wrongKind.status, 200, "a folder id cannot be previewed as a file");
 });
 
-test("protected thumbnails are placeholders and anonymous requests never receive PDF bytes", async () => {
+test("guest cards use the authorized student thumbnail image, never PDF bytes", async (t) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=", "base64");
+  const getThumbnail = t.mock.method(thumbnailService, "getThumbnail", async (node) => {
+    assert.equal(node.drive_id, year3File);
+    return { mimeType: "image/png", bytes: png };
+  });
   const anonymous = await request("/api/public/library/files/" + year3File + "/thumbnail");
   assert.equal(anonymous.status, 200);
-  assert.equal(anonymous.headers.get("content-type"), "image/svg+xml");
+  assert.equal(anonymous.headers.get("content-type"), "image/png");
   assert.equal(anonymous.headers.get("cache-control"), "no-store");
-  assert.ok(!(await anonymous.text()).startsWith("%PDF"));
+  assert.deepEqual(Buffer.from(await anonymous.arrayBuffer()), png);
+  const authorized = await request("/api/drive/files/" + year3File + "/thumbnail", { session: cookie(admin) });
+  assert.equal(authorized.status, 200);
+  assert.deepEqual(Buffer.from(await authorized.arrayBuffer()), png);
+  assert.equal(getThumbnail.mock.callCount(), 2);
+  getThumbnail.mock.mockImplementation(async () => ({ mimeType: "image/png", bytes: Buffer.from("%PDF-1.7") }));
+  const rejected = await request("/api/public/library/files/" + year3File + "/thumbnail");
+  assert.equal(rejected.headers.get("content-type"), "image/svg+xml");
+  assert.deepEqual(Buffer.from(await rejected.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  getThumbnail.mock.mockImplementation(async () => ({ mimeType: "image/svg+xml", bytes: Buffer.from("<svg><script/></svg>") }));
+  const fallback = await request("/api/public/library/files/" + year3File + "/thumbnail");
+  assert.deepEqual(Buffer.from(await fallback.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  assert.equal((await request("/api/public/library/files/" + year3Folder + "/thumbnail")).status, 404);
+  const detachedId = prefix + "-detached-thumbnail";
+  await db("drive_nodes").insert({ drive_id: detachedId, parent_drive_id: "outside-library", name: "Detached.pdf", kind: "file", mime_type: "application/pdf", depth: 1, path: "Detached.pdf" });
+  const calls = getThumbnail.mock.callCount();
+  assert.equal((await request("/api/public/library/files/" + detachedId + "/thumbnail")).status, 404);
+  assert.equal(getThumbnail.mock.callCount(), calls);
 
   assert.equal((await request("/api/drive/files/" + year3File + "/thumbnail")).status, 401);
   assert.equal((await request("/api/drive/files/" + year3File + "/preview")).status, 401);

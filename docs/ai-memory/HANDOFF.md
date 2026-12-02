@@ -6,6 +6,12 @@
 
 ---
 
+## Guest card thumbnail parity (2026-12-02)
+
+- Owner explicitly requested real Drive thumbnails and removal of the visible Resource details links on guest cards, matching student listings. This supersedes the placeholder-only UI decision below.
+- Guest thumbnail endpoint now uses the same cached thumbnail service as students, checks configured-library membership, accepts raster image signatures only, and falls back to the built-in placeholder. PDF preview/download and payment rules are unchanged. Guest images load lazily; resource SEO routes and sitemap remain intact.
+- Added HTTP/DB and browser regression coverage; verify CI before merging. Guest thumbnail images (including any legible first-page text) are intentionally public; full PDF bytes are not.
+
 ## Guest folder listing parity (2026-12-02)
 
 - Both nested folder routes render `DriveBrowsePage` with role-specific endpoints and links. Both endpoints already read the same ordered `drive_nodes` mirror; guest folder views no longer apply the root-only year filter.

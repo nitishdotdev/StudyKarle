@@ -42,10 +42,6 @@ function fileHref(file) {
   return "/access/guest?resource=" + encodeURIComponent(file.nodeId);
 }
 
-function detailsHref(file) {
-  return "/resource/" + encodeURIComponent(file.nodeId) + "/" + file.slug;
-}
-
 function thumbnailFor(file) {
   return publicThumbnailUrl(file.nodeId);
 }
@@ -148,7 +144,6 @@ function LibraryDashboard({ isGuest, year }) {
                   <MaterialGrid
                     files={recent}
                     hrefFor={fileHref}
-                    detailsHrefFor={detailsHref}
                     thumbnailFor={thumbnailFor}
                     onSelect={rememberResource}
                   />
@@ -167,7 +162,6 @@ function LibraryDashboard({ isGuest, year }) {
                 <MaterialGrid
                   files={files}
                   hrefFor={isGuest ? fileHref : undefined}
-                  detailsHrefFor={isGuest ? detailsHref : undefined}
                   thumbnailFor={isGuest ? thumbnailFor : undefined}
                   onSelect={isGuest ? rememberResource : undefined}
                 />

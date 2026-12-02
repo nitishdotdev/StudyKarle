@@ -48,7 +48,6 @@ export default function DriveBrowsePage({ isGuest = false }) {
     ? "/explore/f/" + encodeURIComponent(folder.nodeId) + "/" + folder.slug
     : "/drive/folder/" + folder.nodeId;
   const fileHref = (file) => "/access/guest?resource=" + encodeURIComponent(file.nodeId);
-  const detailsHref = (file) => "/resource/" + encodeURIComponent(file.nodeId) + "/" + file.slug;
 
   function handleBack() {
     navigate(parent ? folderHref(parent) : libraryPath);
@@ -148,7 +147,6 @@ export default function DriveBrowsePage({ isGuest = false }) {
               <MaterialGrid
                 files={files}
                 hrefFor={isGuest ? fileHref : undefined}
-                detailsHrefFor={isGuest ? detailsHref : undefined}
                 thumbnailFor={isGuest ? (file) => publicThumbnailUrl(file.nodeId) : undefined}
                 onSelect={isGuest ? rememberResource : undefined}
               />

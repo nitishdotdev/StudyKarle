@@ -64,9 +64,15 @@ function setLink(rel, href) {
   node.setAttribute("href", href);
 }
 
+function removeNode(selector) {
+  const node = document.head.querySelector(selector);
+  if (node) node.remove();
+}
+
 export default function Seo({
   path,
   noindex = false,
+  omitCanonical = false,
   title,
   description,
   extraGraph = null,
@@ -78,7 +84,9 @@ export default function Seo({
   };
   const resolvedTitle = title || baseConfig.title;
   const resolvedDescription = description || baseConfig.description;
-  const canonical = SITE_URL + (path === "/" ? "/" : path);
+  // Pages that are not real URLs (such as the 404 screen) must not advertise a
+  // canonical that resolves to nothing; their canonical tags are removed instead.
+  const canonical = omitCanonical ? null : SITE_URL + (path === "/" ? "/" : path);
   const extraGraphKey = extraGraph ? JSON.stringify(extraGraph) : "";
 
   useEffect(
@@ -90,12 +98,20 @@ export default function Seo({
         "robots",
         noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large"
       );
-      setLink("canonical", canonical);
+      if (canonical) {
+        setLink("canonical", canonical);
+      } else {
+        removeNode('link[rel="canonical"]');
+      }
 
       setMeta("property", "og:type", "website");
       setMeta("property", "og:title", resolvedTitle);
       setMeta("property", "og:description", resolvedDescription);
-      setMeta("property", "og:url", canonical);
+      if (canonical) {
+        setMeta("property", "og:url", canonical);
+      } else {
+        removeNode('meta[property="og:url"]');
+      }
       setMeta("property", "og:image", SOCIAL_IMAGE);
       setMeta("property", "og:image:secure_url", SOCIAL_IMAGE);
       setMeta("property", "og:image:type", "image/png");
@@ -131,15 +147,17 @@ export default function Seo({
           description: PUBLIC_SEO["/"].description,
           publisher: { "@id": SITE_URL + "/#organization" },
         },
-        {
+      ];
+      if (canonical) {
+        graph.push({
           "@type": "WebPage",
           "@id": canonical + "#webpage",
           url: canonical,
           name: resolvedTitle,
           description: resolvedDescription,
           isPartOf: { "@id": SITE_URL + "/#website" },
-        },
-      ];
+        });
+      }
       if (Array.isArray(extraGraph) && extraGraph.length > 0) {
         extraGraph.forEach(function (node) {
           graph.push(node);

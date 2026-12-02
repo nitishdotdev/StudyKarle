@@ -6,11 +6,35 @@
 
 ---
 
-## Branding refresh (2026-12-01)
+## Branding refresh (2026-12-02)
 
-- New StudyKarle S-shaped page mark, vector-adapted from the owner-approved generated logo, in `client/public/studykarle-logo.svg`.
-- Reused by public header/footer, desktop/mobile app navigation and login, signup and password recovery screens. SVG favicon on client and server-rendered resource pages; organization schema references the logo.
-- Existing social preview retained; no auth/payment changes. CI and browser verification pending at handoff; do not merge without approval.
+- PR #57 adds the owner-approved S-shaped StudyKarle mark in `client/public/studykarle-logo.svg` to public, app and authentication layouts, favicon and organization metadata.
+- Synced with main at `ee74dd295`; retains the SEO and performance release and existing social preview. CI must pass on the synchronized head before merge.
+
+## Current state (2026-12-01, supersedes older entries where they conflict)
+
+Verify with `git log` and the GitHub PR list before acting on anything below.
+
+- **PR #47** (public resource discovery, paid file access, community review): **merged** at `dcf3433`. Earlier entries that call it a draft or NO-GO are obsolete.
+- **PR #48** (dashboard unification, role-based navigation): merged at `6a78a9f`.
+- **PR #49** (original shared payment page restored for guests and unpaid students): merged at `67c2e43`, which is `main` at the time of writing.
+- **PR #51** (Dynaura notifications): **closed, deferred, not merged.** Branch `feat/dynaura-notifications` kept. Production `ToastContext` and notifications are unchanged.
+- **Open draft PRs for owner review, not merged or deployed:**
+  - #50 Phase 1 baseline and audit (docs)
+  - #52 fast-check property tests, bug registry, invariant status (tests and docs)
+  - #53 Year 01 access-gate fix (access control; owner approval required)
+  - #54 SEO metadata alignment, custom 404 page, empty-state consistency
+  - #55 Drive and saved-list query reductions; migration startup documentation
+  - #56 remove unused `react-dropzone`; lazy-load pdf.js for thumbnails
+- **Staging:** not created and not planned, per owner direction. KNOWN_ISSUES I-009 is therefore not being pursued, and hosted Preview API calls to the non-existent staging backend remain broken until the owner decides otherwise.
+- **Migrations at startup:** production runs migrations twice per start (`npm run migrate && npm start`, plus `prestart`). Recommended fix is an owner change to the Render start command only. Not changed by this work.
+## Phase 1 baseline and audit (2026-12-01)
+
+- Branch `docs/phase1-baseline-audit` from `main` `67c2e43`. Docs only: `docs/baseline-audit.md`.
+- Measured: client build passes (JS about 975 KiB raw, CSS about 49 KiB raw); server `npm test` 429/429 in about 15 s; `npm audit --omit=dev` shows 7 moderate (server) and 2 moderate (client).
+- Not measured: Core Web Vitals, API latency, DB query counts, Drive call counts, Render cold start. These need a live or staging environment (see KNOWN_ISSUES I-009).
+- Candidates for later phases: `react-dropzone` appears unused; migrations run twice if the Render start command is `npm run migrate && npm start` (Render setting unverified, owner decision).
+- Not done: PR #47 untouched; no auth, payment, schema, or deploy changes.
 
 ## Dashboard unification and navigation (2026-12-01)
 
@@ -190,5 +214,5 @@ offline PDF/library/search/download (no service worker).
 - Resumed the remote feature branch from `f0ed4fc`. See the root implementation ledger for the exact scope and CI evidence.
 - Committed stale-session handling for community submissions, scheduled quarantine retention, resource HTML and the Semester 3/4 sitemap, plus isolated CI coverage for PostgreSQL recovery and browser flows. Updated guest checkout to show UPI payment details before collecting contact information and proof.
 - Hosted end-to-end tests still need a staging backend, database and Drive folder. The current `client/vercel.json` no longer proxies Preview API calls to production; non-production `/api` traffic goes to `studykarle-staging-backend.onrender.com`, which does not exist yet (KNOWN_ISSUES I-009). Hosted Preview API calls fail until staging is provisioned.
-- Current head `d6146d1`: CI run 46411681077 and PR #47 run 46411670960 succeeded. Local `cd server && npm test` gave 411 pass, 0 fail. The release verdict is NO-GO; PR #47 stays a draft. Release order, rollback and gates are in `docs/pr47-release-runbook.md`.
+- Head `d6146d1` had CI run 46411681077 and PR #47 run 46411670960 succeed, and local `cd server && npm test` gave 411 pass, 0 fail. **Correction:** PR #47 was later merged at `dcf3433`. The NO-GO verdict and the draft status above are historical only. Release order, rollback and gates in `docs/pr47-release-runbook.md` are kept for reference.
 - Session note: the ai-memory MCP tools (`memory_handoff_list`, `memory_briefing`, `memory_query`, `memory_handoff_begin`) were not available in this session. This file and KNOWN_ISSUES.md were read and updated directly (Layer A).

@@ -128,3 +128,91 @@ if (!imports.some((match) => match[1].endsWith(".css")) || !imports.some((match)
   throw new Error("Resource app bootstrap must load the built JavaScript and stylesheet");
 }
 for (const [, asset] of imports) await readFile(new URL("." + asset, root));
+
+// Drift checks: built metadata must match the React source of truth, so the
+// no-JavaScript view that crawlers see does not contradict the rendered page.
+const seoSource = await readFile(new URL("../src/components/seo/Seo.jsx", import.meta.url), "utf8");
+const dashboardSource = await readFile(new URL("../src/pages/DashboardPage.jsx", import.meta.url), "utf8");
+const pageSources = {
+  "/features": "FeaturesPage.jsx",
+  "/how-it-works": "HowItWorksPage.jsx",
+  "/about": "AboutPage.jsx",
+  "/contact": "ContactPage.jsx",
+  "/privacy": "PrivacyPage.jsx",
+  "/terms": "TermsPage.jsx",
+};
+function readSeoFields(block) {
+  const title = block.match(/title:\s*"([^"]*)"/)?.[1];
+  const description = block.match(/description:\s*"([^"]*)"/)?.[1];
+  if (!title || !description) throw new Error("SEO source entry is missing a title or description");
+  return { title, description };
+}
+const publicConfig = readSeoFields(seoSource.match(/"\/": \{[\s\S]*?\n  \}/)[0]);
+const guestConfig = readSeoFields(dashboardSource.match(/const GUEST_SEO_ROOT = \{[\s\S]*?\n\};/)[0]);
+const expectedSeo = {};
+for (const page of pages) {
+  if (page.path === "/explore") {
+    expectedSeo[page.path] = guestConfig;
+  } else if (page.path === "/") {
+    expectedSeo[page.path] = publicConfig;
+  } else {
+    expectedSeo[page.path] = readSeoFields(seoSource.match(new RegExp(`"${page.path}": \\{[\\s\\S]*?\\n  \\}`))[0]);
+  }
+}
+
+const socialImage = site + "/social-preview.png";
+const png = await readFile(new URL("../public/social-preview.png", import.meta.url));
+if (png.subarray(1, 4).toString() !== "PNG") throw new Error("social-preview.png is not a PNG");
+const pngWidth = png.readUInt32BE(16);
+const pngHeight = png.readUInt32BE(20);
+if (pngWidth !== 1200 || pngHeight !== 630) {
+  throw new Error(`social-preview.png must be 1200x630, found ${pngWidth}x${pngHeight}`);
+}
+
+for (const page of pages) {
+  const html = await readFile(new URL(page.file, root), "utf8");
+  const pick = (pattern) => html.match(pattern)?.[1];
+  const titleValue = pick(/<title>([\s\S]*?)<\/title>/i);
+  const descriptionValue = pick(/<meta name="description" content="([^"]*)"/i);
+  const canonicalValue = pick(/<link rel="canonical" href="([^"]+)"/i);
+  const ogUrl = pick(/<meta property="og:url" content="([^"]+)"/i);
+  const ogTitle = pick(/<meta property="og:title" content="([^"]*)"/i);
+  const ogImage = pick(/<meta property="og:image" content="([^"]+)"/i);
+  const twitterImage = pick(/<meta name="twitter:image" content="([^"]+)"/i);
+  const expected = expectedSeo[page.path];
+
+  if (titleValue !== expected.title) {
+    throw new Error(`${page.file}: built title does not match the React SEO source`);
+  }
+  if (descriptionValue !== expected.description) {
+    throw new Error(`${page.file}: built description does not match the React SEO source`);
+  }
+  const robotsValue = pick(/<meta name="robots" content="([^"]*)"/i);
+  if (robotsValue !== "index, follow, max-image-preview:large") {
+    throw new Error(`${page.file}: public page must be indexable with the standard robots directive`);
+  }
+  if (ogTitle !== titleValue || ogUrl !== canonicalValue) {
+    throw new Error(`${page.file}: og:title or og:url does not match title and canonical`);
+  }
+  if (ogImage !== socialImage || twitterImage !== socialImage) {
+    throw new Error(`${page.file}: social image must be the absolute HTTPS social-preview.png`);
+  }
+  if (
+    !html.includes(`<meta property="og:image:width" content="${pngWidth}" />`) ||
+    !html.includes(`<meta property="og:image:height" content="${pngHeight}" />`)
+  ) {
+    throw new Error(`${page.file}: og:image dimensions do not match social-preview.png`);
+  }
+
+  // The homepage H1 is split across JSX lines and is checked above, so only
+  // the single-line headings of the other pages are compared here.
+  if (page.path !== "/") {
+    const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const sourceFile = page.path === "/explore" ? dashboardSource : await readFile(new URL("../src/pages/" + pageSources[page.path], import.meta.url), "utf8");
+    if (!sourceFile.includes(h1)) {
+      throw new Error(`${page.file}: built H1 "${h1}" does not appear in its React page source`);
+    }
+  }
+}
+
+console.log("SEO metadata matches React sources and social preview is 1200x630");

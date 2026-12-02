@@ -188,22 +188,8 @@ module.exports = {
 
   async getThumbnail(fileId) {
     const drive = getDriveClient();
-    try {
-      const response = await drive.files.get(
-        {
-          fileId: fileId,
-          alt: "media",
-        },
-        {
-          responseType: "arraybuffer",
-          headers: { Range: "bytes=0-0" },
-        }
-      );
-      void response;
-    } catch (err) {
-      logger.error("Drive thumbnail range probe failed for " + fileId, err);
-    }
-
+    // The metadata call below is the only Drive request this needs: a former
+    // one-byte media "range probe" here had its response discarded.
     try {
       const meta = await drive.files.get({
         fileId: fileId,

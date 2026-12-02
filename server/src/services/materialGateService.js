@@ -58,16 +58,18 @@ async function resolveEntitlement(user) {
   return accessEntitlementService.getEntitlementState(user.id);
 }
 
-async function authorizeDriveNode(user, node) {
+// `entitlement` is optional. List endpoints resolve it once per request and
+// pass it to every row; when omitted, it is looked up here as before.
+async function authorizeDriveNode(user, node, entitlement) {
   const withPath = await withAncestors(node);
-  const entitlement = await resolveEntitlement(user);
-  return materialAccess.authorizeMaterial(user, withPath, entitlement);
+  const resolved = entitlement === undefined ? await resolveEntitlement(user) : entitlement;
+  return materialAccess.authorizeMaterial(user, withPath, resolved);
 }
 
-async function authorizeNote(user, note) {
+async function authorizeNote(user, note, entitlement) {
   const node = noteAsNode(note);
-  const entitlement = await resolveEntitlement(user);
-  return materialAccess.authorizeMaterial(user, node, entitlement);
+  const resolved = entitlement === undefined ? await resolveEntitlement(user) : entitlement;
+  return materialAccess.authorizeMaterial(user, node, resolved);
 }
 
 async function assertDrivePreview(user, node) {
@@ -131,4 +133,5 @@ module.exports = {
   assertNoteDownload,
   denyProtectedShare,
   noteAsNode,
+  resolveEntitlement,
 };

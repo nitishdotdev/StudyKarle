@@ -42,7 +42,12 @@ module.exports = {
   getFile: asyncHandler(async function (req, res) {
     const node = await requireLibraryFile(req);
     const data = await driveNodeService.getFile(req.params.nodeId);
-    const decision = await materialGate.authorizeDriveNode(req.user, node);
+    // The service already walked this file's ancestor chain for the response;
+    // reuse it instead of walking the tree a second time for authorization.
+    const decision = await materialGate.authorizeDriveNode(
+      req.user,
+      Object.assign({}, node, { ancestors: data.ancestors })
+    );
     data.access = toAccessView(decision);
     if (data.node) {
       data.node.protected = decision.protected;
@@ -260,21 +265,24 @@ function toAccessView(decision) {
   };
 }
 
+// One batch lookup for all listed nodes and one entitlement lookup for the
+// whole listing (previously one of each per row). The ancestor chain is the
+// listing's own chain plus the listed folder, which is what each row needs.
 async function decorateListing(user, data) {
   const items = []
     .concat(data.folders || [])
     .concat(data.files || []);
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const raw = await driveNodeModel.findById(item.nodeId);
-    if (!raw) continue;
-    raw.ancestors = data.ancestors || [];
-    if (data.node) {
-      raw.ancestors = (data.ancestors || []).concat([
-        { name: data.node.name, nodeId: data.node.nodeId },
-      ]);
-    }
-    const decision = await materialGate.authorizeDriveNode(user, raw);
+  const rawRows = await driveNodeModel.findByIds(items.map((item) => item.nodeId));
+  const rawById = new Map(rawRows.map((raw) => [raw.drive_id, raw]));
+  const found = items.filter((item) => rawById.has(item.nodeId));
+  if (!found.length) return data;
+  const ancestors = data.node
+    ? (data.ancestors || []).concat([{ name: data.node.name, nodeId: data.node.nodeId }])
+    : data.ancestors || [];
+  const entitlement = await materialGate.resolveEntitlement(user);
+  for (const item of found) {
+    const raw = Object.assign({}, rawById.get(item.nodeId), { ancestors: ancestors });
+    const decision = await materialGate.authorizeDriveNode(user, raw, entitlement);
     item.protected = decision.protected;
     item.canPreview = decision.canPreview;
     item.canDownload = decision.canDownload;

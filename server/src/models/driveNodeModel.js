@@ -28,6 +28,14 @@ module.exports = {
     return db(TABLE).whereIn("drive_id", list).andWhere({ kind: "file" });
   },
 
+  // Batch lookup of nodes of any kind (folders and files) by Drive id, so list
+  // endpoints can load every row in one query instead of one query per row.
+  async findByIds(ids) {
+    const list = (ids || []).filter(Boolean);
+    if (!list.length) return [];
+    return db(TABLE).whereIn("drive_id", list);
+  },
+
   async findRecommendedPdfFiles(preferredYear) {
     const yearPattern =
       "(^|/)(year[[:space:]_-]*1|1st[[:space:]_-]*year|first[[:space:]_-]*year|y1|year[[:space:]_-]*2|2nd[[:space:]_-]*year|second[[:space:]_-]*year|y2)(/|$)";

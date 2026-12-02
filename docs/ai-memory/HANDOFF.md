@@ -14,6 +14,11 @@
 - Security pass: route guards checked for every router. No confirmed vulnerability. Suspected I-022 (temporary-password bypass on `/community-submissions` and `/feedback`) was not reproduced: `authenticate` enforces the rule on every guarded route (see I-022).
 - Not done: browser verification, because this session has no browser runtime.
 
+## Password reset release follow-up (2026-12-02)
+
+- Recovered the nine supplied commits with `git am` from `043ab18`. A follow-up commit makes reset authorization issuance and redemption use the same per-account lock.
+- Token consumption, password replacement, session revocation, and invalidation of remaining reset authorizations and OTPs commit together. The notification runs after commit. The PostgreSQL regression forces a late OTP invalidation failure and verifies that all writes roll back and the same token can be retried.
+
 ## Targeted fixes and release prep (2026-12-02)
 
 - Password reset (I-016): reproduced on PostgreSQL (token consumed twice), then fixed with a conditional consume checked before any password write. Regression `server/test/password-reset-concurrency-postgres.test.js` added to the PostgreSQL CI job.

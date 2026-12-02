@@ -266,7 +266,7 @@ without that approval.
 
 **Evidence before**: `server/test/password-reset-concurrency-postgres.test.js` reproduced it on PostgreSQL: round 0 reported the token consumed 2 times with both calls fulfilled.
 
-**Fix**: `passwordResetAuthorizationModel.consume` is now a conditional update (`whereNull("consumed_at")` and unexpired), and `passwordResetService.resetPassword` throws `unauthorized` when it changes 0 rows, before any password write. Regression: 15 concurrent rounds, exactly one winner, `token_version` bumped once. The sequential reuse test also passes. Owner approval for the auth change is still needed at PR review.
+**Fix**: `passwordResetAuthorizationModel.consume` is now a conditional update (`whereNull("consumed_at")` and unexpired), and `passwordResetService.resetPassword` throws `unauthorized` when it changes 0 rows, before any password write. Regression: 15 concurrent rounds, exactly one winner, `token_version` bumped once. The sequential reuse test also passes. The release follow-up places token consumption, the password and session update, and remaining authorization and OTP invalidation in one transaction. The PostgreSQL rollback test verifies retry and post-commit notification.
 
 ### I-017 — Search fuzzy-match window and long names [OPEN — deferred]
 

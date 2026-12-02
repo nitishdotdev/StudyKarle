@@ -82,3 +82,70 @@ test("a consumed token cannot be used again sequentially", async function () {
     /invalid or expired/i
   );
 });
+
+test("a late database failure rolls back a temporary-password reset and allows retry", async function (t) {
+  const { user, token } = await newUserWithResetToken();
+  const before = await userModel.setTemporaryPassword(
+    user.id, user.password_hash, new Date(Date.now() + 600000)
+  );
+  const remaining = await resetAuthModel.create({
+    userId: user.id,
+    tokenHash: hmacSha256("reset:" + randomToken(32)),
+    expiresAt: new Date(Date.now() + 600000),
+  });
+  const otp = await db("otp_verifications").insert({
+    email: user.email,
+    purpose: "password_reset",
+    otp: hmacSha256("test reset code"),
+    expires_at: new Date(Date.now() + 600000),
+  }).returning("id").then((rows) => rows[0]);
+
+  let sent = 0;
+  t.mock.method(require("../src/services/emailService"), "sendEmail", async ({ to }) => {
+    assert.equal(to, user.email);
+    // This independent connection must see the committed password and invalidations.
+    const current = await userModel.findById(user.id);
+    assert.equal(current.token_version, before.token_version + 1);
+    assert.equal(current.must_change_password, false);
+    assert.equal(await db("password_reset_authorizations")
+      .where({ user_id: user.id }).whereNull("consumed_at").first(), undefined);
+    assert.ok((await db("otp_verifications").where({ id: otp.id }).first()).consumed_at);
+    sent += 1;
+  });
+
+  try {
+    await db.raw(`
+      CREATE FUNCTION test_fail_reset_otp_invalidation() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'test reset OTP invalidation failure'; END; $$;
+      CREATE TRIGGER test_fail_reset_otp_invalidation BEFORE UPDATE OF consumed_at
+      ON otp_verifications FOR EACH ROW EXECUTE FUNCTION test_fail_reset_otp_invalidation();
+    `);
+    try {
+      await assert.rejects(
+        passwordResetService.resetPassword(token, "RollbackThenRetry!123"),
+        /test reset OTP invalidation failure/
+      );
+    } finally {
+      await db.raw("DROP TRIGGER test_fail_reset_otp_invalidation ON otp_verifications");
+      await db.raw("DROP FUNCTION test_fail_reset_otp_invalidation()");
+    }
+
+    const rolledBack = await userModel.findById(user.id);
+    assert.equal(rolledBack.password_hash, before.password_hash);
+    assert.equal(rolledBack.token_version, before.token_version);
+    assert.equal(rolledBack.must_change_password, true);
+    assert.deepEqual(rolledBack.temporary_password_expires_at, before.temporary_password_expires_at);
+    assert.ok(await resetAuthModel.findValidByHash(hmacSha256("reset:" + token)));
+    assert.ok(await resetAuthModel.findValidByHash(remaining.token_hash));
+    assert.equal((await db("otp_verifications").where({ id: otp.id }).first()).consumed_at, null);
+    assert.equal(sent, 0);
+
+    await passwordResetService.resetPassword(token, "RollbackThenRetry!123");
+    const updated = await userModel.findById(user.id);
+    assert.equal(await bcrypt.compare("RollbackThenRetry!123", updated.password_hash), true);
+    assert.equal(updated.temporary_password_expires_at, null);
+    assert.equal(sent, 1);
+  } finally {
+    await db("otp_verifications").where({ id: otp.id }).del();
+  }
+});

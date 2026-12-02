@@ -30,6 +30,8 @@ class FakeResend {
 }
 stub("resend", { Resend: FakeResend });
 
+stub("../src/config/db", { transaction: async (work) => work({}) });
+
 const users = new Map();
 let nextUserId = 1;
 const userModel = {
@@ -55,13 +57,12 @@ const userModel = {
   async findById(id) {
     return users.get("id:" + id) || null;
   },
-  async updatePassword(id, passwordHash) {
+  async updatePassword(id, passwordHash, revokeSessions) {
     const user = users.get("id:" + id);
-    if (user) user.password_hash = passwordHash;
-  },
-  async incrementTokenVersion(id) {
-    const user = users.get("id:" + id);
-    if (user) user.token_version = (user.token_version || 0) + 1;
+    if (!user) return undefined;
+    user.password_hash = passwordHash;
+    if (revokeSessions) user.token_version += 1;
+    return user;
   },
   publicUser: function () {
     return null;
@@ -118,7 +119,9 @@ const otpVerificationModel = {
     const row = otpRows.find(function (r) {
       return r.id === id;
     });
-    if (row) row.consumed_at = new Date();
+    if (!row || row.consumed_at) return 0;
+    row.consumed_at = new Date();
+    return 1;
   },
   async removeByEmailAndPurpose(email, purpose) {
     for (let i = otpRows.length - 1; i >= 0; i--) {

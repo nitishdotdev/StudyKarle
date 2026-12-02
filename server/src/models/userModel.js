@@ -83,8 +83,8 @@ module.exports = {
     return publicUser(rows[0]);
   },
 
-  async updatePassword(id, passwordHash, revokeSessions = false) {
-    const rows = await db(TABLE).where({ id: id }).update({
+  async updatePassword(id, passwordHash, revokeSessions = false, trx) {
+    const rows = await (trx || db)(TABLE).where({ id: id }).update({
       password_hash: passwordHash,
       ...(revokeSessions ? { token_version: db.raw("COALESCE(token_version, 0) + 1") } : {}),
       updated_at: db.fn.now(),
@@ -103,8 +103,8 @@ module.exports = {
     return rows[0];
   },
 
-  async completeTemporaryPasswordChange(id, passwordHash, expected) {
-    const query = db(TABLE).where({ id, must_change_password: true });
+  async completeTemporaryPasswordChange(id, passwordHash, expected, trx) {
+    const query = (trx || db)(TABLE).where({ id, must_change_password: true });
     if (expected) {
       query.where({ password_hash: expected.password_hash, token_version: expected.token_version })
         .where("temporary_password_expires_at", ">", db.fn.now());

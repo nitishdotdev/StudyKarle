@@ -14,16 +14,20 @@ import MaterialGrid from "../components/drive/MaterialGrid";
 import useFetch from "../hooks/useFetch";
 import useDelayedFlag from "../hooks/useDelayedFlag";
 import { fetchDriveRoot, fetchDriveFolder } from "../api/driveApi";
+import { publicRoot, publicFolder, publicThumbnailUrl } from "../api/publicLibraryApi";
+import Seo from "../components/seo/Seo";
+import { rememberResource } from "../utils/recentResources";
 import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
 
-export default function DriveBrowsePage() {
+export default function DriveBrowsePage({ isGuest = false }) {
   const { nodeId } = useParams();
   const navigate = useNavigate();
   const isRoot = !nodeId;
 
   const { data, loading, error, errorStatus, errorDetails, reload, refreshing } = useFetch(function () {
+    if (isGuest) return isRoot ? publicRoot() : publicFolder(nodeId);
     return isRoot ? fetchDriveRoot() : fetchDriveFolder(nodeId);
-  }, [nodeId]);
+  }, [isGuest, nodeId]);
   const showSkeleton = useDelayedFlag(loading && !data, 200);
 
   const node = data && data.node;
@@ -39,24 +43,28 @@ export default function DriveBrowsePage() {
     refreshing: refreshing,
   });
 
+  const libraryPath = isGuest ? "/explore" : "/drive";
+  const folderHref = (folder) => isGuest
+    ? "/explore/f/" + encodeURIComponent(folder.nodeId) + "/" + folder.slug
+    : "/drive/folder/" + folder.nodeId;
+  const fileHref = (file) => "/access/guest?resource=" + encodeURIComponent(file.nodeId);
+  const detailsHref = (file) => "/resource/" + encodeURIComponent(file.nodeId) + "/" + file.slug;
+
   function handleBack() {
-    if (parent) {
-      navigate("/drive/folder/" + parent.nodeId);
-    } else {
-      navigate("/drive");
-    }
+    navigate(parent ? folderHref(parent) : libraryPath);
   }
 
-  const breadcrumbs = isRoot ? [{ label: "Library" }] : [{ label: "Library", to: "/drive" }]
+  const breadcrumbs = isRoot ? [{ label: "Library" }] : [{ label: "Library", to: libraryPath }]
     .concat(
       ancestors.map(function (a) {
-        return { label: a.name, to: "/drive/folder/" + a.nodeId };
+        return { label: a.name, to: folderHref(a) };
       })
     )
     .concat([{ label: node ? node.name : "..." }]);
 
   return (
     <AppShell>
+      {isGuest && data && data.seo ? <Seo {...data.seo} /> : null}
       <div className="flex items-center gap-3 mb-4">
         {!isRoot ? (
           <button
@@ -71,7 +79,7 @@ export default function DriveBrowsePage() {
           </button>
         ) : null}
         <div className="flex-1 min-w-0">
-          <Breadcrumbs items={breadcrumbs} />
+          <Breadcrumbs items={breadcrumbs} homePath={isGuest ? "/explore" : "/dashboard"} />
         </div>
       </div>
 
@@ -116,7 +124,7 @@ export default function DriveBrowsePage() {
           }
           action={
             isRoot ? (
-              <Button icon="search" onClick={function () { navigate("/search"); }}>
+              <Button icon="search" onClick={function () { navigate(isGuest ? "/explore/search" : "/search"); }}>
                 Search notes
               </Button>
             ) : (
@@ -131,13 +139,19 @@ export default function DriveBrowsePage() {
           {folders.length > 0 ? (
             <div>
               <h3 className="font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h3>
-              <FolderGrid folders={folders} />
+              <FolderGrid folders={folders} hrefFor={isGuest ? folderHref : undefined} />
             </div>
           ) : null}
           {files.length > 0 ? (
             <div>
               <h3 className="font-headline-sm text-headline-sm text-text-primary mb-4">Files</h3>
-              <MaterialGrid files={files} />
+              <MaterialGrid
+                files={files}
+                hrefFor={isGuest ? fileHref : undefined}
+                detailsHrefFor={isGuest ? detailsHref : undefined}
+                thumbnailFor={isGuest ? (file) => publicThumbnailUrl(file.nodeId) : undefined}
+                onSelect={isGuest ? rememberResource : undefined}
+              />
             </div>
           ) : null}
         </div>

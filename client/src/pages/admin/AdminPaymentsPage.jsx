@@ -47,14 +47,24 @@ function AdminPaymentScreenshot({ paymentId }) {
   );
 }
 
+// Segmented control: active view is filled, so it reads differently from ordinary text links.
+function payViewClass(active) {
+  return (
+    "rounded-full border px-4 py-1.5 font-label-md text-label-md no-underline transition-colors " +
+    (active
+      ? "border-primary bg-primary text-white"
+      : "border-border-subtle bg-white text-text-secondary hover:bg-surface-low")
+  );
+}
+
 export default function AdminPaymentsPage() {
   const [params] = useSearchParams();
   const access = params.get("view") === "access";
   return (
     <AppShell>
-      <nav aria-label="Payments and access" className="mb-5 flex flex-wrap gap-4">
-        <Link to="/admin/payments" aria-current={access ? undefined : "page"} className="font-semibold text-primary underline">Payment requests</Link>
-        <Link to="/admin/payments?view=access" aria-current={access ? "page" : undefined} className="font-semibold text-primary underline">Semester access records</Link>
+      <nav aria-label="Payments and access" className="mb-5 flex flex-wrap gap-2">
+        <Link to="/admin/payments" aria-current={access ? undefined : "page"} className={payViewClass(!access)}>Payment requests</Link>
+        <Link to="/admin/payments?view=access" aria-current={access ? "page" : undefined} className={payViewClass(access)}>Semester access records</Link>
       </nav>
       {access ? <SemesterAccessPanel /> : <PaymentRequests />}
     </AppShell>

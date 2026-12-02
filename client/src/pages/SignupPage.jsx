@@ -94,9 +94,6 @@ export default function SignupPage() {
                 <h2 className="font-headline-lg text-headline-lg text-text-primary">
                   Create your account
                 </h2>
-                <p className="mt-2 text-body-sm text-text-secondary">
-                  Fill in your details to start exploring academic resources.
-                </p>
               </div>
 
               <SignupForm redirectTo={redirectTo} />

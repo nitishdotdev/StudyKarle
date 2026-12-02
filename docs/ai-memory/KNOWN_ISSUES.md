@@ -250,23 +250,23 @@ without that approval.
 
 ---
 
-### I-014 — Zero-padded Year folders bypassed the access gate [FIX IN PR #53, awaiting owner approval]
+### I-014 — Zero-padded Year folders bypassed the access gate [RESOLVED — current source and active regression test]
 
 **Symptom**: a material under a folder named `Year 01`, `Y01` or similar was not treated as academic-year content, so the Year 1-4 entitlement gate did not apply.
 
 **Root cause**: `classifyYearFolder` in `server/src/services/yearScopeService.js` did not accept leading zeros.
 
-**Status**: fix and regression tests in PR #53. Regression tests fail on the old code and pass with the fix. Requires owner review. Check against real Drive folder names before deploying, because folders already named this way become gated.
+**Status**: RESOLVED in current source (verified 2026-12-02). `classifyYearFolder` accepts leading zeros, and `Year 01` through `Year 04` and `Y01` through `Y04` classify to their years. The former todo in `server/test/year-scope-property.test.js` now passes for all four years and is an active regression test. The owner reports PR #53 is merged. GitHub access was unavailable in that session, so the merge was not checked independently. Folders already named this way are now gated, so check real Drive folder names if anything depends on them.
 
 ### I-015 — Checkout signature accepts non-canonical base64url [OPEN — payment, owner decision]
 
 **Evidence**: `server/src/services/paymentService.js` (about lines 195-198) accepts alternate base64url spellings of the same token. Recorded as a known-gap test in PR #52. Per owner direction, payment code was not changed here. The token grants no access by itself.
 
-### I-016 — Password-reset token can be consumed twice under concurrency [OPEN — auth, owner decision]
+### I-016 — Password-reset token can be consumed twice under concurrency [RESOLVED (2026-12-02, unpushed)]
 
-**Evidence**: `server/src/services/passwordResetService.js` (about lines 118-119) calls `consume(record.id)` without checking the row count. Two concurrent `/reset-password` calls with the same token could both pass `findValidByHash` and both set a password. Found by code reading. Not reproduced against a live database.
+**Evidence before**: `server/test/password-reset-concurrency-postgres.test.js` reproduced it on PostgreSQL: round 0 reported the token consumed 2 times with both calls fulfilled.
 
-**Next step**: make the consume conditional and check that exactly one row changed, inside a transaction. Needs owner approval because it touches auth.
+**Fix**: `passwordResetAuthorizationModel.consume` is now a conditional update (`whereNull("consumed_at")` and unexpired), and `passwordResetService.resetPassword` throws `unauthorized` when it changes 0 rows, before any password write. Regression: 15 concurrent rounds, exactly one winner, `token_version` bumped once. The sequential reuse test also passes. The release follow-up places token consumption, the password and session update, and remaining authorization and OTP invalidation in one transaction. The PostgreSQL rollback test verifies retry and post-commit notification.
 
 ### I-017 — Search fuzzy-match window and long names [OPEN — deferred]
 
@@ -290,7 +290,19 @@ without that approval.
 
 ---
 
-*Add new issues above this line with the next sequential ID (I-022, ...).*
+### I-022 — Community upload and feedback skip the temporary-password check [NOT REPRODUCED — not a bypass (2026-12-02)]
+
+**Original suspicion**: `POST /community-submissions` and `POST /feedback` do not list `requirePasswordChange` inline, unlike the other student routers.
+
+**Finding**: `middleware/authenticate.js` enforces the temporary-password rule for every route it guards. A `must_change_password` session gets 403 `PASSWORD_CHANGE_REQUIRED` unless the request is `GET /api/auth/me` or `PATCH /api/users/me/password`. An expired temporary password gets 401. Both routes run `authenticate` first, so neither is a bypass.
+
+**Evidence**: `server/test/feedback-password-change.test.js` sends real HTTP requests with temporary-password, expired-password, settled-password, admin and anonymous sessions. The temporary-password case gets 403 and nothing is stored. Disabling the `authenticate` check makes the new test and the existing community test fail (mutation run, then restored). `server/test/community-submissions.test.js` already covered the community route.
+
+**Status**: No code change. Adding `requirePasswordChange` inline would be redundant defense in depth, so it was not added.
+
+---
+
+*Add new issues above this line with the next sequential ID (I-023, ...).*
 *Move resolved issues to the RESOLVED section with evidence.*
 
 ## PR #47 hosted verification

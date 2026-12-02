@@ -109,12 +109,9 @@ test("a folder outside the Year scope is not protected by its name alone", funct
   );
 });
 
-// Known gap, not fixed: zero-padded spellings such as "Year 01" are not classified, so a
-// file under such a folder is not protected by the Year scope. Minimized counterexample:
-// classifyYearFolder("Year 01") returns null and isProtectedNode returns false for
-// "Year 01/DSA/OS.pdf" with ancestors ["Year 01", "DSA"]. This sits in the access gate
-// (payment/entitlement area), so it is recorded and not changed here.
-test("zero-padded Year folder names are classified (known gap: todo)", { todo: "fail-open in the Year-scope gate; not fixed (payment/access area)" }, function () {
+// Regression (was a known-gap todo, I-014): zero-padded spellings such as "Year 01" must
+// classify to their year, so "Year 01/DSA/OS.pdf" stays protected by the Year scope.
+test("zero-padded Year folder names are classified (regression)", function () {
   fc.assert(
     fc.property(fc.integer({ min: 1, max: 4 }), (year) => {
       return yearScope.classifyYearFolder("Year 0" + year) === year;

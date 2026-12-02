@@ -28,8 +28,8 @@ module.exports = {
       .first();
   },
 
-  async findLatestByEmailAndPurpose(email, purpose) {
-    return db(TABLE)
+  async findLatestByEmailAndPurpose(email, purpose, trx) {
+    return (trx || db)(TABLE)
       .where({
         email: String(email).toLowerCase(),
         purpose: purpose,
@@ -49,15 +49,15 @@ module.exports = {
       .first();
   },
 
-  async incrementAttempts(id) {
-    return db(TABLE)
+  async incrementAttempts(id, trx) {
+    return (trx || db)(TABLE)
       .where({ id: id })
       .increment("attempts", 1)
       .update({ updated_at: db.fn.now() });
   },
 
-  async consume(id) {
-    return db(TABLE)
+  async consume(id, trx) {
+    return (trx || db)(TABLE)
       .where({ id: id })
       .whereNull("consumed_at")
       .update({ consumed_at: db.fn.now(), updated_at: db.fn.now() });
@@ -83,8 +83,8 @@ module.exports = {
       .del();
   },
 
-  async consumeByEmailAndPurpose(email, purpose) {
-    return db(TABLE)
+  async consumeByEmailAndPurpose(email, purpose, trx) {
+    return (trx || db)(TABLE)
       .where({
         email: String(email).toLowerCase(),
         purpose: purpose,

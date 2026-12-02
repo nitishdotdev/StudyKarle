@@ -72,9 +72,6 @@ export default function LoginPage() {
               <h2 className="font-headline-xl text-headline-xl leading-tight text-text-primary">
                 Welcome back!
               </h2>
-              <p className="mt-4 max-w-sm text-body-md leading-relaxed text-text-secondary">
-                Log in to continue
-              </p>
 
               <div className="mt-8 flex flex-col items-center">
                 <img
@@ -82,11 +79,6 @@ export default function LoginPage() {
                   alt="Book catalogue illustration"
                   className="max-h-[260px] w-full max-w-[360px] object-contain drop-shadow-[0_16px_30px_rgba(15,23,42,0.12)]"
                 />
-
-                <p className="mt-6 max-w-[320px] text-center text-body-sm italic leading-relaxed text-text-muted">
-                  "The beautiful thing about learning is that no one can take it
-                  away from you."
-                </p>
               </div>
             </div>
           </section>
@@ -106,9 +98,6 @@ export default function LoginPage() {
                 <h2 className="font-headline-lg text-headline-lg text-text-primary">
                   Log in to your account
                 </h2>
-                <p className="mt-2 text-body-sm text-text-secondary">
-                  Enter your details to continue to your dashboard.
-                </p>
               </div>
 
               <LoginForm redirectTo={redirectTo} />

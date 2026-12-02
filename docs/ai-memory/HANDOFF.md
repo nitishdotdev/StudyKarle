@@ -6,6 +6,27 @@
 
 ---
 
+## Dead-code cleanup and audit (2026-12-02)
+
+- Local branch `chore/remove-unused-client-exports` from `main` `043ab18`. Not pushed. Removed 58 lines of client code with no references anywhere in the repo: `SUBJECT_COLORS`, four admin subject and PDF-activity wrappers in `adminApi.js`, and two drive-share wrappers in `driveApi.js`.
+- Baseline, before and after: server `npm test` 426 tests, 422 pass, 0 fail, 4 todo. Client `npm run build` exits 0 with the same 12 `'use client'` warnings, which already appear on `main`.
+- Kept on purpose: payment-area wrappers (`paymentApi.js`, `paymentRedirect.js`, CLAUDE.md boundary); exports that server tests import; `ROLES` in `server/src/config/constants.js` (authorization-adjacent, unreferenced, left for owner review).
+- Security pass: route guards checked for every router. No confirmed vulnerability. Suspected I-022 (temporary-password bypass on `/community-submissions` and `/feedback`) was not reproduced: `authenticate` enforces the rule on every guarded route (see I-022).
+- Not done: browser verification, because this session has no browser runtime.
+
+## Password reset release follow-up (2026-12-02)
+
+- Recovered the nine supplied commits with `git am` from `043ab18`. A follow-up commit makes reset authorization issuance and redemption use the same per-account lock.
+- Token consumption, password replacement, session revocation, and invalidation of remaining reset authorizations and OTPs commit together. The notification runs after commit. The PostgreSQL regression forces a late OTP invalidation failure and verifies that all writes roll back and the same token can be retried.
+
+## Targeted fixes and release prep (2026-12-02)
+
+- Password reset (I-016): reproduced on PostgreSQL (token consumed twice), then fixed with a conditional consume checked before any password write. Regression `server/test/password-reset-concurrency-postgres.test.js` added to the PostgreSQL CI job.
+- Search (bounded candidates): reproduced an exact and a prefix match excluded behind 250 earlier-alphabetical matches within the 200-candidate cap. Fixed by ordering exact, then prefix, then the rest in SQL; candidate bounds unchanged. Regression `server/test/search-candidate-order-postgres.test.js`. Measured on 5,001 synthetic rows: median about +0.5 to +1.7 ms, p90 unchanged. Still open: `meta.total` is capped at 200 (true count 2,501 in the test).
+- UI: removed duplicate taglines and decorative copy on login, signup and forgot-password; guest topbar Login hidden at `lg` and wider (sidebar keeps Login and Sign Up); admin payments subnav is a segmented control. Payment page unchanged.
+- Verified on 2026-12-02: server `npm test` 432 run, 429 pass, 0 fail, 3 todo; PostgreSQL group (11 files) all pass; client build exit 0; browser suite 8/8 pass.
+- Not pushed. Push was denied by the auto-mode classifier after explicit approval; no PR or CI run. A patch file is the handoff artifact.
+
 ## Continue Studying removal (2026-12-02)
 
 - Owner requested full removal of the Continue Studying dashboard section. Dedicated UI, API, recommendation and recent-open query code and obsolete tests removed. Recently Viewed, PDF reading position, admin activity and existing payment/access behavior are retained. CI verification pending.

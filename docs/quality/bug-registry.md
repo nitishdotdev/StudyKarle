@@ -3,7 +3,7 @@
 Scope: defects with a record in git history (`origin/main`), merged or closed PRs (REST listing of closed PRs, 2026-12-01), `docs/ai-memory/KNOWN_ISSUES.md` (RESOLVED section), and `docs/ai-memory/HANDOFF.md`. Entries without such a record are not listed. Coverage is claimed only where a named test exists at this head.
 
 Verification status values:
-- **test present, passing**: the named test exists at this head and passes in `cd server && npm test` (445 run, 441 pass, 4 todo, 0 fail).
+- **test present, passing**: the named test exists at this head and passes in `cd server && npm test` (432 run, 429 pass, 3 todo, 0 fail; run on 2026-12-02).
 - **partial**: a test exists but does not assert the defect's failure mode.
 - **no regression test**: a fix is recorded but no test was found for it.
 - **open counterexample**: a property test reproduces the defect at this head; it is recorded as a todo and not fixed.
@@ -78,9 +78,9 @@ Where a commit body is empty, the symptom is taken from the commit subject only 
 - **Root cause**: the limiter was not applied; `08eb05b` places `publicApiLimiter` before authentication.
 - **Component**: `server/src/routes/feedbackRoutes.js`.
 - **Fixing commit / PR**: `08eb05b`, `79b5ebb` (committed directly to `main`).
-- **Regression test**: none found for the feedback route.
+- **Regression test**: `server/test/feedback-password-change.test.js`, "anonymous feedback is rate-limited by IP before authentication" (added 2026-12-02). Removing `publicApiLimiter` from the route makes it fail.
 - **Invariant**: unauthenticated feedback submissions are rate-limited by IP.
-- **Verification status**: no regression test.
+- **Verification status**: test present, passing.
 
 ## BR-08: Locked Continue Studying resources exposed to unverified students
 
@@ -88,7 +88,7 @@ Where a commit body is empty, the symptom is taken from the commit subject only 
 - **Root cause**: not stated in the commit bodies.
 - **Component**: `server/src/services/continueStudyingService.js`; client `Continue Studying` section.
 - **Fixing commit / PR**: PR #33 (merge `40c7bfa`); PR #34 (merge `9f17851`); `889f5d4` (committed to `main`).
-- **Regression tests**: `server/test/continue-studying-http.test.js`, "locked Year 1 resources keep access flags without exposing file bytes" and "recent locked resources remain visible across every unverified entitlement state"; `server/test/continue-studying.test.mjs`, "locked resources navigate through the existing viewer authorization flow" (navigation only).
+- **Regression tests**: none active. The tests were in `server/test/continue-studying-http.test.js` and `server/test/continue-studying.test.mjs`, which were removed with the feature (Continue Studying is intentionally not restored). Those files no longer exist, so the names are historical only.
 - **Invariant**: a locked resource is listed with its access code and never exposes file bytes.
 - **Verification status**: historical tests retired when the feature and API were removed. The remaining material-gate and payment tests still cover protected resource access.
 
@@ -104,14 +104,15 @@ Where a commit body is empty, the symptom is taken from the commit subject only 
 
 ---
 
-## Open counterexamples (not fixed)
+## Counterexamples
 
-Both are in the payment or access-control area and are recorded, not changed, per the branch constraints. See `docs/quality/invariants.md` for their invariant status.
+OC-02 is in the payment area and is recorded, not changed, per the branch constraints. OC-01 is resolved (see below). See `docs/quality/invariants.md` for invariant status.
 
-- **OC-01, zero-padded Year folders are not protected.** `server/src/services/yearScopeService.js` lines 12 to 15 match `year 1` to `year 4` (and variants) only. `classifyYearFolder("Year 01")` returns `null`, and `isProtectedNode({kind:"file", name:"OS.pdf", path:"Year 01/DSA/OS.pdf", ancestors:[{name:"Year 01"},{name:"DSA"}]})` returns `false`. The gate uses this at `server/src/services/materialAccessService.js` line 4 and `server/src/services/materialGateService.js` line 48. Test: `server/test/year-scope-property.test.js`, "zero-padded Year folder names are classified (known gap: todo)".
+- **OC-01, resolved 2026-12-02: zero-padded Year folders are now protected.** The current `yearScopeService.js` accepts `Year 01` and `Y01`, and the former todo is an active regression test. The original record follows.
+- **OC-01 original record: zero-padded Year folders were not protected.** `server/src/services/yearScopeService.js` lines 12 to 15 match `year 1` to `year 4` (and variants) only. `classifyYearFolder("Year 01")` returns `null`, and `isProtectedNode({kind:"file", name:"OS.pdf", path:"Year 01/DSA/OS.pdf", ancestors:[{name:"Year 01"},{name:"DSA"}]})` returns `false`. The gate uses this at `server/src/services/materialAccessService.js` line 4 and `server/src/services/materialGateService.js` line 48. Test: `server/test/year-scope-property.test.js`, "zero-padded Year folder names are classified (known gap: todo)".
 - **OC-02, checkout signature has non-canonical spellings.** `server/src/services/paymentService.js` lines 195 to 198 decode the base64url signature and compare bytes with `timingSafeEqual`, so the final character's unused padding bits are accepted. The property test found alternates `Z`, `a`, `b` for one token. The token binds a reference and resource and grants no access alone. Test: `server/test/payment-property.test.js`, "the signature has one canonical spelling (known gap: todo)".
 
 ## Test-count record
 
 - Baseline on `main` (`67c2e43`): 429 tests, 429 pass.
-- This branch: 445 tests, 441 pass, 4 todo (OC-01, OC-02, BR-06 soundness and regression), 0 fail. The four new property files are now listed in `server/package.json` `test`.
+- 2026-12-02 run on `chore/remove-unused-client-exports`: 432 tests, 429 pass, 3 todo (OC-02 and the two BR-06 items), 0 fail. OC-01 is now an active test. Added this run: `server/test/feedback-password-change.test.js` (6 tests), listed in `server/package.json` `test`.

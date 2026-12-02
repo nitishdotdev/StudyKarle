@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const db = require("../config/db");
 const userModel = require("../models/userModel");
 const otpService = require("./otpService");
 const passwordResetAuthorizationModel = require("../models/passwordResetAuthorizationModel");
@@ -70,21 +71,33 @@ module.exports = {
       throw ApiError.unauthorized("Invalid verification code");
     }
 
-    await otpService.verifyPasswordResetOtp(normalized, otp);
+    const result = await db.transaction(async (trx) => {
+      // Serialize authorization issuance and redemption for this account.
+      const lockedUser = await userModel.findById(user.id, trx);
+      if (!lockedUser?.password_hash || lockedUser.email !== normalized) {
+        throw ApiError.unauthorized("Invalid verification code");
+      }
+      try {
+        await otpService.verifyPasswordResetOtp(normalized, otp, trx);
+      } catch (err) {
+        // An incorrect code must still commit its attempt count.
+        if (err instanceof ApiError && err.statusCode === 401) return { error: err };
+        throw err;
+      }
 
-    const token = randomToken(32);
-    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
-    await passwordResetAuthorizationModel.consumeAllForUser(user.id);
-    await passwordResetAuthorizationModel.create({
-      userId: user.id,
-      tokenHash: hashResetToken(token),
-      expiresAt: expiresAt,
+      const token = randomToken(32);
+      const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+      await passwordResetAuthorizationModel.consumeAllForUser(user.id, trx);
+      await passwordResetAuthorizationModel.create({
+        userId: user.id,
+        tokenHash: hashResetToken(token),
+        expiresAt: expiresAt,
+      }, trx);
+
+      return { resetToken: token, expiresAt: expiresAt.toISOString() };
     });
-
-    return {
-      resetToken: token,
-      expiresAt: expiresAt.toISOString(),
-    };
+    if (result.error) throw result.error;
+    return result;
   },
 
   async resetPassword(resetToken, newPassword) {
@@ -99,31 +112,39 @@ module.exports = {
       throw ApiError.unauthorized("Reset authorization is invalid or expired");
     }
 
-    const user = await userModel.findById(record.user_id);
-    if (!user) {
-      throw ApiError.unauthorized("Reset authorization is invalid or expired");
-    }
-    if (!user.password_hash) {
-      throw ApiError.badRequest(
-        "This account uses Google sign-in and cannot set a password this way."
-      );
-    }
-
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    if (user.must_change_password) {
-      await userModel.completeTemporaryPasswordChange(user.id, newHash);
-    } else {
-      await userModel.updatePassword(user.id, newHash);
-    }
-    await passwordResetAuthorizationModel.consume(record.id);
-    await passwordResetAuthorizationModel.consumeAllForUser(user.id);
-    await otpService.invalidatePasswordResetOtps(user.email);
-    await userModel.incrementTokenVersion(user.id);
+    const email = await db.transaction(async (trx) => {
+      // Lock the account first so different tokens cannot claim rows for the
+      // same user while another reset is invalidating those rows.
+      const user = await userModel.findById(record.user_id, trx);
+      if (!user) {
+        throw ApiError.unauthorized("Reset authorization is invalid or expired");
+      }
+      if (!user.password_hash) {
+        throw ApiError.badRequest(
+          "This account uses Google sign-in and cannot set a password this way."
+        );
+      }
+      if (!(await passwordResetAuthorizationModel.consume(record.id, trx))) {
+        throw ApiError.unauthorized("Reset authorization is invalid or expired");
+      }
+
+      const updated = user.must_change_password
+        ? await userModel.completeTemporaryPasswordChange(user.id, newHash, undefined, trx)
+        : await userModel.updatePassword(user.id, newHash, true, trx);
+      if (!updated) {
+        throw ApiError.internal("Password update failed");
+      }
+
+      await passwordResetAuthorizationModel.consumeAllForUser(user.id, trx);
+      await otpService.invalidatePasswordResetOtps(user.email, trx);
+      return user.email;
+    });
 
     try {
       const { sendEmail } = require("./emailService");
       await sendEmail({
-        to: user.email,
+        to: email,
         subject: "Your StudyKarle password was changed",
         html: "<p>Your StudyKarle password was changed successfully. If you did not do this, contact support immediately.</p>",
         text: "Your StudyKarle password was changed successfully. If you did not do this, contact support immediately.",

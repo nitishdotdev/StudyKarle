@@ -383,13 +383,6 @@ export default function ForgotPasswordPage() {
                   StudyKarle
                 </span>
               </Link>
-              <h2 className="font-headline-xl text-headline-xl leading-tight text-text-primary">
-                Reset your password
-              </h2>
-              <p className="mt-4 max-w-sm text-body-md leading-relaxed text-text-secondary">
-                We will email a one-time code, then let you choose a new
-                password.
-              </p>
               <div className="mt-8 flex flex-col items-center">
                 <img
                   src={LoginImage}

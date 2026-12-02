@@ -1,18 +1,3 @@
-export const SUBJECT_COLORS = {
-  primary: {
-    bg: "bg-primary/10",
-    text: "text-primary",
-  },
-  secondary: {
-    bg: "bg-secondary/10",
-    text: "text-secondary",
-  },
-  tertiary: {
-    bg: "bg-tertiary/10",
-    text: "text-tertiary",
-  },
-};
-
 // Role-specific navigation. Each surface (desktop sidebar, mobile bottom bar)
 // reads from here so labels and routes are defined in exactly one place.
 // `end` marks routes that should only highlight on an exact match.

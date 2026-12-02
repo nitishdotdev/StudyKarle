@@ -60,26 +60,6 @@ export function fetchSubjectUnits(subjectId) {
     });
 }
 
-export function createAdminSubject(payload) {
-  return axiosClient.post("/admin/subjects", payload).then(function (res) {
-    return res.data.data;
-  });
-}
-
-export function updateAdminSubject(id, payload) {
-  return axiosClient
-    .patch("/admin/subjects/" + id, payload)
-    .then(function (res) {
-      return res.data.data;
-    });
-}
-
-export function deleteAdminSubject(id) {
-  return axiosClient.delete("/admin/subjects/" + id).then(function (res) {
-    return res.data.data;
-  });
-}
-
 export function fetchAdminUsers(params) {
   return axiosClient
     .get("/admin/users", { params: params })
@@ -105,14 +85,6 @@ export function deleteAdminUser(id) {
 export function fetchAdminActivity(limit) {
   return axiosClient
     .get("/admin/activity", { params: { limit: limit || 30 } })
-    .then(function (res) {
-      return res.data.data;
-    });
-}
-
-export function fetchAdminPdfActivity(limit) {
-  return axiosClient
-    .get("/admin/pdf-activity", { params: { limit: limit || 20 } })
     .then(function (res) {
       return res.data.data;
     });

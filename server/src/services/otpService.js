@@ -225,19 +225,22 @@ module.exports = {
     });
   },
 
-  async verifyPasswordResetOtp(email, otp) {
+  async verifyPasswordResetOtp(email, otp, trx) {
     const record = await otpVerificationModel.findLatestByEmailAndPurpose(
       email,
-      PURPOSE_PASSWORD_RESET
+      PURPOSE_PASSWORD_RESET,
+      trx
     );
     await assertNotLocked(record);
 
     if (!otpMatches(record, otp)) {
-      await otpVerificationModel.incrementAttempts(record.id);
+      await otpVerificationModel.incrementAttempts(record.id, trx);
       throw ApiError.unauthorized("Invalid verification code");
     }
 
-    await otpVerificationModel.consume(record.id);
+    if (!(await otpVerificationModel.consume(record.id, trx))) {
+      throw ApiError.unauthorized("Invalid verification code");
+    }
     return { email: record.email };
   },
 
@@ -294,10 +297,11 @@ module.exports = {
     await otpVerificationModel.removeByEmailAndPurpose(email, PURPOSE_SIGNUP);
   },
 
-  async invalidatePasswordResetOtps(email) {
+  async invalidatePasswordResetOtps(email, trx) {
     await otpVerificationModel.consumeByEmailAndPurpose(
       email,
-      PURPOSE_PASSWORD_RESET
+      PURPOSE_PASSWORD_RESET,
+      trx
     );
   },
 };

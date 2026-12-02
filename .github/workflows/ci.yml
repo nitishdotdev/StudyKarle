@@ -58,6 +58,7 @@ jobs:
         run: |
           npm run migrate
           node --test test/search-postgres.test.js
+          node --test test/search-candidate-order-postgres.test.js
           node --test test/semester-access-postgres.test.js
           node --test test/payment-provisioning-postgres.test.js
           node --test test/community-retention-postgres.test.js
@@ -66,6 +67,7 @@ jobs:
           node --test test/resource-seo-postgres.test.js
           node --test test/checkout-refresh-postgres.test.js
           node --test test/password-change-revocation-postgres.test.js
+          node --test test/password-reset-concurrency-postgres.test.js
 
       - name: Rehearse database upgrade and recovery
         working-directory: server

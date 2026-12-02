@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { accessGuide } from "../src/content/access-guide.mjs";
+import { guide, guidePath } from "../src/content/aktu-study-guide.mjs";
 
 const root = new URL("../dist/", import.meta.url);
 const landingSource = await readFile(
@@ -8,6 +10,7 @@ const landingSource = await readFile(
 const pages = [
   { path: "/", file: "index.html" },
   { path: "/explore", file: "explore/index.html" },
+  { path: guidePath, file: guidePath.slice(1) + "/index.html" },
   { path: "/features", file: "features/index.html" },
   { path: "/how-it-works", file: "how-it-works/index.html" },
   { path: "/about", file: "about/index.html" },
@@ -153,6 +156,8 @@ const expectedSeo = {};
 for (const page of pages) {
   if (page.path === "/explore") {
     expectedSeo[page.path] = guestConfig;
+  } else if (page.path === guidePath) {
+    expectedSeo[page.path] = guide;
   } else if (page.path === "/") {
     expectedSeo[page.path] = publicConfig;
   } else {
@@ -206,7 +211,28 @@ for (const page of pages) {
 
   // The homepage H1 is split across JSX lines and is checked above, so only
   // the single-line headings of the other pages are compared here.
-  if (page.path !== "/") {
+  if (page.path === guidePath) {
+    if (!html.includes(guide.heading) || !html.includes("<details>") || !html.includes("<table ")) {
+      throw new Error("AKTU study guide must contain the practice section in the server response");
+    }
+    for (const { path } of [...guide.semesters, ...guide.exercises, ...guide.subjectGroups.flatMap((group) => group.links)]) {
+      if (!html.includes(`href="${path}"`)) throw new Error("Missing crawlable guide link: " + path);
+    }
+    if (!html.includes(guide.miniProject.heading) || !guide.miniProject.steps.every((step) => html.includes(step))) {
+      throw new Error("Missing mini-project instructions in the initial guide HTML");
+    }
+    for (const { answer, subject } of guide.exercises) {
+      const escapedAnswer = answer.replaceAll(">", "&gt;");
+      if (!html.includes(escapedAnswer) || !html.includes(subject)) {
+        throw new Error("Missing worked answer in initial HTML: " + subject);
+      }
+    }
+  } else if (page.path === "/how-it-works") {
+    if (!html.includes(accessGuide.heading) || !accessGuide.steps.every(({ title, description }) =>
+      html.includes(title) && html.includes(description))) {
+      throw new Error("The public access steps must be present in the server response");
+    }
+  } else if (page.path !== "/") {
     const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     const sourceFile = page.path === "/explore" ? dashboardSource : await readFile(new URL("../src/pages/" + pageSources[page.path], import.meta.url), "utf8");
     if (!sourceFile.includes(h1)) {

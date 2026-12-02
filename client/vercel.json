@@ -16,6 +16,15 @@
       ]
     },
     {
+      "source": "/:path(explore/search|community-upload|feedback|change-password)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
       "source": "/login",
       "headers": [
         {
@@ -197,7 +206,17 @@
       "destination": "https://studykarle-backend.onrender.com/seo/folder/:id/:slug"
     },
     {
-      "source": "/explore/(.*)",
+      "source": "/explore/search",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/explore/f/:id/:slug",
+      "missing": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
       "destination": "/index.html"
     },
     {
@@ -211,7 +230,13 @@
       "destination": "https://studykarle-backend.onrender.com/seo/resource/:id/:slug"
     },
     {
-      "source": "/resource/(.*)",
+      "source": "/resource/:id/:slug",
+      "missing": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
       "destination": "/index.html"
     },
     {
@@ -229,6 +254,10 @@
     {
       "source": "/change-password",
       "destination": "/index.html"
+    },
+    {
+      "source": "/aktu-study-guide",
+      "destination": "/aktu-study-guide/index.html"
     },
     {
       "source": "/features",

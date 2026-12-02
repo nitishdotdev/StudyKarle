@@ -258,3 +258,11 @@ offline PDF/library/search/download (no service worker).
 - Hosted end-to-end tests still need a staging backend, database and Drive folder. The current `client/vercel.json` no longer proxies Preview API calls to production; non-production `/api` traffic goes to `studykarle-staging-backend.onrender.com`, which does not exist yet (KNOWN_ISSUES I-009). Hosted Preview API calls fail until staging is provisioned.
 - Head `d6146d1` had CI run 46411681077 and PR #47 run 46411670960 succeed, and local `cd server && npm test` gave 411 pass, 0 fail. **Correction:** PR #47 was later merged at `dcf3433`. The NO-GO verdict and the draft status above are historical only. Release order, rollback and gates in `docs/pr47-release-runbook.md` are kept for reference.
 - Session note: the ai-memory MCP tools (`memory_handoff_list`, `memory_briefing`, `memory_query`, `memory_handoff_begin`) were not available in this session. This file and KNOWN_ISSUES.md were read and updated directly (Layer A).
+
+## AKTU organic discovery
+
+- The production baseline on 2026-12-02 returned 329 sitemap URLs. The two Semester 3/4 and three priority subject folder URLs kept their canonicals. This branch adds editorial resource descriptions, subject codes, a public practice guide and plain-language access steps.
+- The Google and Bing research limitations, deployment and account configuration, measurement definitions and AI prompt set are in [Organic discovery](../seo/organic-discovery.md). IndexNow and GA4 are optional build configuration. GA4 requires opt-in and a production stream with Enhanced Measurement disabled. A proof submission is a lead milestone.
+- The remote ai-memory methods were unavailable in this session. The repository handoff records the findings directly.
+
+- Follow-up on PR #64 adds crawlable subject and paper links for maths, first-year engineering subjects, M4, COA, DS and DSTL. It makes reviewed, populated first-year folders indexable on their own and includes an original mini-project brief. The Google and Bing properties were readable through their connected accounts, with sparse query data.

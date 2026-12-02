@@ -255,3 +255,31 @@ test("guest and student history is below folders and clear is account scoped", a
     await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor();
   }
 });
+
+test("AKTU study guide gives mobile readers a worked answer and links to the canonically listed subject", async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  await page.goto(origin + "/");
+  await page.getByRole("link", { name: "AKTU Study Guide", exact: true }).click();
+  await page.getByRole("heading", { name: "AKTU B.Tech Study Guide", exact: true }).waitFor();
+  assert.equal(await page.title(), "AKTU B.Tech Study Guide | Notes, PYQs and Study Materials");
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),
+    "https://www.studykarle.me/aktu-study-guide");
+
+  await page.getByLabel("Logical operation").waitFor();
+  await page.getByRole("link", { name: "Engineering Mathematics II notes and PYQs" }).waitFor();
+  await page.getByRole("heading", { name: "Engineering mini project: C study-material tracker" }).waitFor();
+  const pipeline = page.getByRole("article").filter({ hasText: "Computer Organization and Architecture" });
+  const answer = pipeline.getByText(/Nine cycles/);
+  assert.equal(await answer.isVisible(), false);
+  await pipeline.getByText("Worked answer", { exact: true }).click();
+  await answer.waitFor();
+  assert.equal(await pipeline.getByRole("link", { name: "Browse COA notes and questions" }).getAttribute("href"),
+    "/explore/f/1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi/coa");
+  const operation = page.getByLabel("Logical operation");
+  await operation.selectOption({ label: "Conjunction (P ∧ Q)" });
+  const table = page.getByRole("table");
+  assert.equal(await table.getByRole("columnheader", { name: "P ∧ Q" }).count(), 1);
+  assert.deepEqual(await table.getByRole("cell").allTextContents(),
+    ["T", "T", "T", "T", "F", "F", "F", "T", "F", "F", "F", "F"]);
+  assert.equal(await page.getByRole("button", { name: "Allow analytics" }).count(), 0);
+});

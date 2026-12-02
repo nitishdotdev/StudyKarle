@@ -1,5 +1,6 @@
+import { accessGuide } from "../src/content/access-guide.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { guide, guidePath, logicOperations, truthRows } from "../src/content/aktu-study-guide.mjs";
 
 const root = new URL("../dist/", import.meta.url);
 const base = await readFile(new URL("index.html", root), "utf8");
@@ -7,6 +8,7 @@ const site = "https://www.studykarle.me";
 const image = `${site}/social-preview.png`;
 
 const pages = {
+  [guidePath]: guide,
   "/": {
     title: "StudyKarle | Engineering Notes, PYQs and Study Materials",
     description:
@@ -18,8 +20,8 @@ const pages = {
   "/explore": {
     // Must match GUEST_SEO_ROOT and the "Browse Resources" heading in pages/DashboardPage.jsx,
     // which the React app writes after it loads. validate-seo.mjs enforces this.
-    title: "Browse Academic Resources | StudyKarle",
-    description: "Browse engineering notes, previous-year papers, assignments and study materials across all four academic years.",
+    title: "Browse Engineering Notes and PYQs by Year | StudyKarle",
+    description: "Browse engineering notes, previous-year question papers, assignments and lab materials by year and subject on StudyKarle.",
     heading: "Browse Resources",
     intro: "Explore semester-wise academic folders and resource information on StudyKarle.",
   },
@@ -35,9 +37,7 @@ const pages = {
     title: "How StudyKarle Works | Find Study Materials Faster",
     description:
       "Learn how to browse academic resources across four years, request access to a protected file and start studying after approval.",
-    heading: "A simple flow that keeps the focus on studying.",
-    intro:
-      "Create an account, browse organized academic resources, and open the notes or papers you need for preparation.",
+    ...accessGuide,
   },
   "/about": {
     title: "About StudyKarle | Student-Focused Academic Resources",
@@ -79,6 +79,50 @@ function escapeHtml(value) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function renderGuide() {
+  const link = ({ path, label }) => `<a class="text-primary underline" href="${escapeHtml(path)}">${escapeHtml(label)}</a>`;
+  const exercises = guide.exercises.map(({ subject, prompt, answer, path, label }) => `
+    <article class="space-y-3 rounded-xl border border-border-subtle bg-white p-5">
+      <h3 class="font-semibold">${escapeHtml(subject)}</h3>
+      <p>${escapeHtml(prompt)}</p>
+      <details><summary class="cursor-pointer font-semibold">Worked answer</summary><p>${escapeHtml(answer)}</p></details>
+      ${link({ path, label })}
+    </article>`).join("");
+  const [implication] = logicOperations;
+  const cellClass = 'class="border border-border-subtle p-2"';
+  const truthTableBody = truthRows(implication).map((row) =>
+    `<tr>${row.map((value) => `<td ${cellClass}>${value}</td>`).join("")}</tr>`).join("");
+  return `
+    <section aria-labelledby="materials" class="mt-10 space-y-3">
+      <h2 id="materials" class="font-headline-md text-headline-md">Find notes and question papers</h2>
+      <p>${escapeHtml(guide.syllabusText)} ${link({ path: guide.syllabusUrl, label: "AKTU syllabus" })}</p>
+      <ul class="list-disc pl-5">${guide.semesters.map((semester) => `<li>${link(semester)}</li>`).join("")}</ul>
+      ${guide.subjectGroups.map(({ heading, links }) => `
+        <section class="space-y-2">
+          <h3 class="font-semibold">${escapeHtml(heading)}</h3>
+          <ul class="list-disc space-y-2 pl-5">${links.map((item) => `<li>${link(item)}</li>`).join("")}</ul>
+        </section>`).join("")}
+      <p>${escapeHtml(guide.access)} ${link({ path: "/how-it-works", label: "How access works" })}</p>
+    </section>
+    <section aria-labelledby="practice" class="mt-10 space-y-4">
+      <h2 id="practice" class="font-headline-md text-headline-md">Semester 3 practice questions</h2>
+      ${exercises}
+    </section>
+    <section aria-labelledby="truth-table-title" class="mt-10 space-y-3">
+      <h2 id="truth-table-title" class="font-headline-md text-headline-md">Two-variable truth table</h2>
+      <table class="w-full max-w-xs border-collapse text-center">
+        <caption class="mb-2 text-left">True (T) and false (F) values for ${implication.symbol}</caption>
+        <thead><tr><th scope="col" ${cellClass}>P</th><th scope="col" ${cellClass}>Q</th><th scope="col" ${cellClass}>${implication.symbol}</th></tr></thead>
+        <tbody>${truthTableBody}</tbody>
+      </table>
+    </section>
+    <section aria-labelledby="mini-project" class="mt-10 space-y-3">
+      <h2 id="mini-project" class="font-headline-md text-headline-md">${escapeHtml(guide.miniProject.heading)}</h2>
+      <p>${escapeHtml(guide.miniProject.intro)}</p>
+      <ol class="list-decimal space-y-2 pl-5">${guide.miniProject.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+    </section>`;
 }
 
 function removeSchemaScript(html) {
@@ -141,19 +185,25 @@ function renderPage(path, page) {
     <meta name="twitter:image" content="${image}" />
     <meta name="twitter:image:alt" content="StudyKarle academic resources" />
     <script id="studykarle-schema" type="application/ld+json">${schema}</script>`;
+  const browseLink = '<p><a class="text-primary underline" href="/explore">Browse the StudyKarle resource library</a></p>';
+  const accessSteps = path === "/how-it-works"
+    ? '<ol class="list-decimal space-y-5 pl-6">' + accessGuide.steps.map(({ title, description }) =>
+      `<li><h2 class="font-semibold">${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></li>`).join("") + '</ol>'
+    : "";
   const body = `
     <div id="root">
-      <main>
-        <nav aria-label="Primary">
+      <main class="mx-auto max-w-4xl space-y-4 px-4 py-8 sm:px-8">
+        <nav aria-label="Primary" class="flex flex-wrap gap-4 text-primary">
           <a href="/">StudyKarle</a>
+          <a href="${guidePath}">AKTU Study Guide</a>
           <a href="/features">Features</a>
           <a href="/how-it-works">How It Works</a>
           <a href="/about">About</a>
           <a href="/contact">Contact</a>
         </nav>
-        <h1>${escapeHtml(page.heading)}</h1>
+        <h1 class="font-headline-lg text-headline-lg">${escapeHtml(page.heading)}</h1>
         <p>${escapeHtml(page.intro)}</p>
-        <p><a href="/explore">Browse the StudyKarle resource library</a></p>
+        ${path === guidePath ? renderGuide() : accessSteps + browseLink}
       </main>
     </div>`;
   return removeSchemaScript(base)

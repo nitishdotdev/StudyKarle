@@ -1,4 +1,5 @@
 import React from "react";
+import { AnalyticsPreference } from "../components/seo/OrganicAnalytics";
 
 const sections = [
   {
@@ -11,11 +12,11 @@ const sections = [
   },
   {
     title: "Data Sharing",
-    body: "We do not sell your personal information. Data is only shared with trusted service providers (such as hosting and file storage) strictly to operate the platform, and never for advertising purposes.",
+    body: "We do not sell your personal information. We use service providers for hosting and file storage. If you allow optional analytics, Google receives usage events to help us improve StudyKarle. We use this data for measurement.",
   },
   {
     title: "Cookies & Sessions",
-    body: "StudyKarle uses a secure, HTTP-only session cookie to keep you signed in. We do not use third-party tracking cookies.",
+    body: "StudyKarle uses a secure, HTTP-only session cookie to keep you signed in. If you allow optional Google Analytics, Google may use analytics cookies to measure activity on public pages and guest checkout milestones. You can change your choice here at any time.",
   },
   {
     title: "Data Security",
@@ -69,6 +70,7 @@ export default function PrivacyPage() {
               </p>
             </article>
           ))}
+          <AnalyticsPreference />
         </div>
       </section>
     </main>

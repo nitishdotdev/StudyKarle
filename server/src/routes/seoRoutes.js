@@ -18,6 +18,7 @@ const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
 const STATIC_PUBLIC_PATHS = [
   "/",
   "/explore",
+  "/aktu-study-guide",
   "/features",
   "/how-it-works",
   "/about",
@@ -164,9 +165,12 @@ function renderResource(kind) {
       children.map((node) => '<li class="card">' + internalLink(resourceSeo.resourcePath(node), node.name) + "</li>").join("") + "</ul>" : "";
     const fileDetails = kind === "file" ? '<dl><dt>Format</dt><dd>' + escapeHtml(data.node.mimeType || "File") +
       '</dd></dl><a class="cta" href="/access/guest?resource=' + encodeURIComponent(id) + '">Open File</a>' : "";
+    const studyGuideLink = meta.answer
+      ? "<p>" + escapeHtml(meta.answer) + "</p><p>" + internalLink("/aktu-study-guide", "AKTU study guide and worked questions") + "</p>"
+      : "";
     const bodyHtml = '<nav aria-label="Academic location">' + crumbs.join(" / ") + "</nav>" +
-      "<h1>" + escapeHtml(data.node.name) + "</h1>" +
-      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + listing + fileDetails;
+      "<h1>" + escapeHtml(meta.heading || data.node.name) + "</h1>" +
+      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + studyGuideLink + listing + fileDetails;
     const schema = {
       "@context": "https://schema.org",
       "@graph": [{

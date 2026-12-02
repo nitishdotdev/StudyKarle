@@ -8,6 +8,7 @@
 
 - [Home](https://www.studykarle.me/)
 - [Browse academic resources](https://www.studykarle.me/explore)
+- [AKTU B.Tech study guide and worked practice questions](https://www.studykarle.me/aktu-study-guide)
 - [Features](https://www.studykarle.me/features)
 - [How StudyKarle works](https://www.studykarle.me/how-it-works)
 - [About StudyKarle](https://www.studykarle.me/about)

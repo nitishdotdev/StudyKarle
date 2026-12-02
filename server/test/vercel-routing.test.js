@@ -99,3 +99,23 @@ test("Vercel preview hostnames are marked noindex", () => {
   const header = rule.headers.find((h) => h.key === "X-Robots-Tag");
   assert.match(header.value, /noindex/);
 });
+
+test("public catalog rewrites match the catalog routes and search is excluded from indexing", () => {
+  const publicCatalog = config.rewrites.filter(({ source }) =>
+    source.startsWith("/explore/") || source.startsWith("/resource/"));
+  assert.deepEqual(publicCatalog.map(({ source }) => source), [
+    "/explore/f/:id/:slug",
+    "/explore/search",
+    "/explore/f/:id/:slug",
+    "/resource/:id/:slug",
+    "/resource/:id/:slug",
+  ]);
+  for (const source of ["/explore/f/:id/:slug", "/resource/:id/:slug"]) {
+    const rewrites = publicCatalog.filter((rule) => rule.source === source);
+    assert.equal(backendHostOf(rewrites[0].destination), PROD_BACKEND_HOST);
+    assert.equal(rewrites[1].destination, "/index.html");
+    assert.deepEqual(rewrites[1].missing, rewrites[0].has);
+  }
+  const header = config.headers.find(({ source }) => source.startsWith("/:path(explore/search|"));
+  assert.deepEqual(header.headers, [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]);
+});

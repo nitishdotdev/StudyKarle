@@ -62,17 +62,6 @@ export function createDriveShare(nodeId, payload) {
     });
 }
 
-export function updateDriveShare(nodeId, shareId, payload) {
-  return axiosClient
-    .patch(
-      "/drive/files/" + encodeURIComponent(nodeId) + "/share/" + shareId,
-      payload
-    )
-    .then(function (res) {
-      return res.data.data;
-    });
-}
-
 export function revokeDriveShare(nodeId, shareId) {
   return axiosClient
     .delete("/drive/files/" + encodeURIComponent(nodeId) + "/share/" + shareId)
@@ -91,10 +80,6 @@ export function fetchDriveShare(token) {
     .then(function (res) {
       return res.data.data;
     });
-}
-
-export function downloadSharedDriveFile(token) {
-  return downloadFromApi("/drive/shares/" + encodeURIComponent(token) + "/download");
 }
 
 export function checkDriveFileSaved(nodeId) {

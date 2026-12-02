@@ -250,7 +250,47 @@ without that approval.
 
 ---
 
-*Add new issues above this line with the next sequential ID (I-014, ...).*
+### I-014 — Zero-padded Year folders bypassed the access gate [FIX IN PR #53, awaiting owner approval]
+
+**Symptom**: a material under a folder named `Year 01`, `Y01` or similar was not treated as academic-year content, so the Year 1-4 entitlement gate did not apply.
+
+**Root cause**: `classifyYearFolder` in `server/src/services/yearScopeService.js` did not accept leading zeros.
+
+**Status**: fix and regression tests in PR #53. Regression tests fail on the old code and pass with the fix. Requires owner review. Check against real Drive folder names before deploying, because folders already named this way become gated.
+
+### I-015 — Checkout signature accepts non-canonical base64url [OPEN — payment, owner decision]
+
+**Evidence**: `server/src/services/paymentService.js` (about lines 195-198) accepts alternate base64url spellings of the same token. Recorded as a known-gap test in PR #52. Per owner direction, payment code was not changed here. The token grants no access by itself.
+
+### I-016 — Password-reset token can be consumed twice under concurrency [OPEN — auth, owner decision]
+
+**Evidence**: `server/src/services/passwordResetService.js` (about lines 118-119) calls `consume(record.id)` without checking the row count. Two concurrent `/reset-password` calls with the same token could both pass `findValidByHash` and both set a password. Found by code reading. Not reproduced against a live database.
+
+**Next step**: make the consume conditional and check that exactly one row changed, inside a transaction. Needs owner approval because it touches auth.
+
+### I-017 — Search fuzzy-match window and long names [OPEN — deferred]
+
+**Evidence**: `server/src/services/searchRanking.js` clips at 48 characters, so a long name pair can be labelled fuzzy above budget. Recorded as BR-06 and a known-gap test in PR #52. A window fix was tried and reverted, because it downgraded some one-edit typos in long names. Needs a length-cap decision. Deferred.
+
+### I-018 — Client `react-router` advisory (open redirect via backslash) [OPEN — breaking upgrade deferred]
+
+**Evidence**: `npm audit` on the client reports `react-router` and `react-router-dom` 6.x as affected. The fix is a breaking upgrade to 7.x. Reachability is low, because `client/src/utils/sessionReturn.js` rejects backslashes. Deferred by owner direction.
+
+### I-019 — Server `npm audit` moderate advisories (transitive) [OPEN — not reachability-assessed]
+
+**Evidence**: seven moderate advisories on production dependencies, all transitive: `gaxios`, `gcp-metadata`, `googleapis-common`, `glob`, `minimatch`, `rimraf`, `uuid`. Reachability in the Drive path has not been assessed. See `docs/baseline-audit.md`.
+
+### I-020 — Unknown public routes return HTTP 200 [OPEN — routing change needs auth review]
+
+**Evidence**: `/does-not-exist` returns 200 through the SPA rewrite. Prefix rewrites such as `/explore/*` and `/drive/*` return 200 for missing pages. PR #54 documents the proposed fix (a `client/public/404.html` plus explicit routes instead of prefix rewrites) and does not apply it, because `client/vercel.json` changes need an auth review under I-011.
+
+### I-021 — Migrations run twice on production start [OPEN — owner action on Render]
+
+**Evidence**: Render runs `npm run migrate && npm start`, and `server/package.json` `prestart` runs migrations again when `NODE_ENV=production`. PR #55 documents the recommended change: Render start command `npm start` alone. The repo was not changed and Render was not touched.
+
+---
+
+*Add new issues above this line with the next sequential ID (I-022, ...).*
 *Move resolved issues to the RESOLVED section with evidence.*
 
 ## PR #47 hosted verification

@@ -89,7 +89,7 @@ test("sitemap includes Semester 3 and 4 through individual resources with canoni
   const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
   for (const path of Object.values(paths)) assert.equal(urls.filter((url) => url === site + path).length, 1);
   assert.ok(xml.includes("<loc>" + site + paths.fileThree + "</loc><lastmod>2026-11-28T12:30:00.000Z</lastmod>"));
-  assert.equal(urls.filter((url) => url === site + "/aktu-study-guide").length, 1);
+  assert.ok(!urls.includes(site + "/aktu-study-guide"));
   assert.ok(!xml.includes("detached"));
   assert.ok(!xml.includes("outside-semester"));
   assert.ok(!xml.includes("<lastmod>1970-"));
@@ -157,7 +157,7 @@ test("an editorial subject keeps its existing canonical URL and shares copy acro
   assert.equal(seo.path, canonical);
   assert.ok(html.includes("<h1>" + seo.heading + "</h1>"));
   assert.ok(html.includes(seo.answer));
-  assert.ok(html.includes('href="/aktu-study-guide"'));
+  assert.ok(!html.includes('href="/aktu-study-guide"'));
   assert.ok(html.includes('rel="canonical" href="' + site + canonical + '"'));
 });
 

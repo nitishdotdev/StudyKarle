@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import Breadcrumbs from "../components/common/Breadcrumbs";
 import Skeleton from "../components/common/Skeleton";
@@ -16,7 +16,6 @@ import useAuth from "../hooks/useAuth";
 import useDelayedFlag from "../hooks/useDelayedFlag";
 import { fetchDriveRoot, fetchDriveFolder } from "../api/driveApi";
 import { publicRoot, publicFolder, publicThumbnailUrl } from "../api/publicLibraryApi";
-import { guidePath } from "../content/aktu-study-guide.mjs";
 import Seo from "../components/seo/Seo";
 import { rememberResource } from "../utils/recentResources";
 import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
@@ -95,10 +94,7 @@ export default function DriveBrowsePage({ isGuest = false }) {
           {seo?.heading || (node ? node.name : isRoot ? "Library" : "Folder")}
         </h1>
         {seo?.answer && (
-          <>
-            <p className="max-w-3xl text-body-md text-text-secondary">{seo.answer}</p>
-            <Link className="mt-2 inline-block text-primary underline" to={guidePath}>AKTU study guide and worked questions</Link>
-          </>
+          <p className="max-w-3xl text-body-md text-text-secondary">{seo.answer}</p>
         )}
       </div>
 

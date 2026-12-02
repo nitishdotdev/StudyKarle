@@ -4,7 +4,7 @@ const site = "https://www.studykarle.me";
 const key = process.env.INDEXNOW_KEY;
 const [mode, ...paths] = process.argv.slice(2);
 const validKey = typeof key === "string" && /^[A-Za-z0-9-]{8,128}$/.test(key);
-const publicPage = /^\/(?:|explore|features|how-it-works|about|contact|privacy|terms|aktu-study-guide|(?:explore\/f|resource)\/[A-Za-z0-9_-]{1,200}\/[a-z0-9-]{1,100})$/;
+const publicPage = /^\/(?:|explore|features|how-it-works|about|contact|privacy|terms|(?:explore\/f|resource)\/[A-Za-z0-9_-]{1,200}\/[a-z0-9-]{1,100})$/;
 
 if (mode === "--build-key" && key) {
   if (!validKey) throw new Error("INDEXNOW_KEY must be 8 to 128 letters, digits or hyphens");

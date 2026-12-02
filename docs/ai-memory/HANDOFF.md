@@ -266,3 +266,5 @@ offline PDF/library/search/download (no service worker).
 - The remote ai-memory methods were unavailable in this session. The repository handoff records the findings directly.
 
 - Follow-up on PR #64 adds crawlable subject and paper links for maths, first-year engineering subjects, M4, COA, DS and DSTL. It makes reviewed, populated first-year folders indexable on their own and includes an original mini-project brief. The Google and Bing properties were readable through their connected accounts, with sparse query data.
+
+- The standalone AKTU Study Guide was retired. Its old URL should return 404 and stay out of the sitemap. Subject and PYQ metadata, catalog indexing rules, access instructions, and optional analytics remain in use.

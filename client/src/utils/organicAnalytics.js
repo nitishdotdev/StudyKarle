@@ -1,9 +1,7 @@
-import { guidePath } from "../content/aktu-study-guide.mjs";
-
 const site = "https://www.studykarle.me";
 const measurementId = import.meta.env.VITE_GA4_MEASUREMENT_ID;
 const consentKey = "studykarle-analytics";
-const publicPaths = new Set(["/", guidePath, "/explore", "/how-it-works"]);
+const publicPaths = new Set(["/", "/explore", "/how-it-works"]);
 const checkoutPath = "/access/guest";
 const checkoutEvents = new Set(["checkout_started", "payment_proof_submitted"]);
 let initialized = false;

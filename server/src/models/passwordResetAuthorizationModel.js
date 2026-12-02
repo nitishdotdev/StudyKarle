@@ -22,10 +22,13 @@ module.exports = {
       .first();
   },
 
+  // Atomically claims a token. Resolves to the number of rows changed, so a
+  // caller that gets 0 lost the race (or the token expired) and must not proceed.
   async consume(id) {
     return db(TABLE)
       .where({ id: id })
       .whereNull("consumed_at")
+      .where("expires_at", ">", db.fn.now())
       .update({ consumed_at: db.fn.now() });
   },
 

@@ -178,11 +178,15 @@ const passwordResetAuthorizationModel = {
       }) || null
     );
   },
+  // Mirrors the real model: claims only an unconsumed, unexpired row and
+  // returns the number of rows changed (0 means another request won).
   async consume(id) {
     const row = resetRows.find(function (r) {
-      return r.id === id;
+      return r.id === id && !r.consumed_at && new Date(r.expires_at) > new Date();
     });
-    if (row) row.consumed_at = new Date();
+    if (!row) return 0;
+    row.consumed_at = new Date();
+    return 1;
   },
   async consumeAllForUser(userId) {
     resetRows.forEach(function (r) {

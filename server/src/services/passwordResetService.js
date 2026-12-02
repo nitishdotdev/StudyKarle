@@ -109,13 +109,19 @@ module.exports = {
       );
     }
 
+    // Claim the token before any password write. Two concurrent requests can both
+    // pass findValidByHash; only the one that changes this row may continue (I-016).
+    const claimed = await passwordResetAuthorizationModel.consume(record.id);
+    if (!claimed) {
+      throw ApiError.unauthorized("Reset authorization is invalid or expired");
+    }
+
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     if (user.must_change_password) {
       await userModel.completeTemporaryPasswordChange(user.id, newHash);
     } else {
       await userModel.updatePassword(user.id, newHash);
     }
-    await passwordResetAuthorizationModel.consume(record.id);
     await passwordResetAuthorizationModel.consumeAllForUser(user.id);
     await otpService.invalidatePasswordResetOtps(user.email);
     await userModel.incrementTokenVersion(user.id);

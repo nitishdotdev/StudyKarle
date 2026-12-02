@@ -6,6 +6,14 @@
 
 ---
 
+## Phase 1 baseline and audit (2026-12-01)
+
+- Branch `docs/phase1-baseline-audit` from `main` `67c2e43`. Docs only: `docs/baseline-audit.md`.
+- Measured: client build passes (JS about 975 KiB raw, CSS about 49 KiB raw); server `npm test` 429/429 in about 15 s; `npm audit --omit=dev` shows 7 moderate (server) and 2 moderate (client).
+- Not measured: Core Web Vitals, API latency, DB query counts, Drive call counts, Render cold start. These need a live or staging environment (see KNOWN_ISSUES I-009).
+- Candidates for later phases: `react-dropzone` appears unused; migrations run twice if the Render start command is `npm run migrate && npm start` (Render setting unverified, owner decision).
+- Not done: PR #47 untouched; no auth, payment, schema, or deploy changes.
+
 ## Dashboard unification and navigation (2026-12-01)
 
 - One dashboard component (`pages/DashboardPage.jsx`) serves students (drive API at `/dashboard`) and guests (public API at `/explore`, `/explore/f/:nodeId/:slug`). Same grids, cards and load states; only data source and link targets differ.

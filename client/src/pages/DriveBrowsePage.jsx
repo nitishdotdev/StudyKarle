@@ -12,6 +12,7 @@ import Button from "../components/common/Button";
 import FolderGrid from "../components/drive/FolderGrid";
 import MaterialGrid from "../components/drive/MaterialGrid";
 import useFetch from "../hooks/useFetch";
+import useAuth from "../hooks/useAuth";
 import useDelayedFlag from "../hooks/useDelayedFlag";
 import { fetchDriveRoot, fetchDriveFolder } from "../api/driveApi";
 import { publicRoot, publicFolder, publicThumbnailUrl } from "../api/publicLibraryApi";
@@ -22,6 +23,11 @@ import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
 export default function DriveBrowsePage({ isGuest = false }) {
   const { nodeId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const recordRecent = (file) => {
+    if (isGuest) rememberResource(file);
+    else if (user?.role === "student" && user.id != null) rememberResource(file, user.id);
+  };
   const isRoot = !nodeId;
 
   const { data, loading, error, errorStatus, errorDetails, reload, refreshing } = useFetch(function () {
@@ -148,7 +154,7 @@ export default function DriveBrowsePage({ isGuest = false }) {
                 files={files}
                 hrefFor={isGuest ? fileHref : undefined}
                 thumbnailFor={isGuest ? (file) => publicThumbnailUrl(file.nodeId) : undefined}
-                onSelect={isGuest ? rememberResource : undefined}
+                onSelect={recordRecent}
               />
             </div>
           ) : null}

@@ -46,20 +46,21 @@ function thumbnailFor(file) {
   return publicThumbnailUrl(file.nodeId);
 }
 
-function LibraryDashboard({ isGuest, year }) {
+function LibraryDashboard({ isGuest, year, userId }) {
   const loader = function () {
     if (!isGuest) return fetchDriveRoot();
     return publicRoot();
   };
   const { data, loading, error, errorStatus, errorDetails, reload, refreshing } = useFetch(loader, [isGuest]);
   const showSkeleton = useDelayedFlag(loading && !data, 200);
-  const [recent, setRecent] = useState([]);
+  const historyEnabled = isGuest || userId != null;
+  const [recent, setRecent] = useState(() => historyEnabled ? readRecentResources(userId) : []);
 
   useEffect(
     function () {
-      setRecent(isGuest ? readRecentResources() : []);
+      setRecent(historyEnabled ? readRecentResources(userId) : []);
     },
-    [isGuest]
+    [historyEnabled, userId]
   );
 
   const allFolders = data ? data.folders || [] : [];
@@ -75,7 +76,10 @@ function LibraryDashboard({ isGuest, year }) {
     refreshing: refreshing,
   });
 
-  const isRootView = isGuest && !year;
+  const isRootView = historyEnabled && (!isGuest || !year);
+  function recordRecent(file) {
+    if (historyEnabled) setRecent(rememberResource(file, userId));
+  }
   // "Browse Resources" heads the resource section for guests and students alike;
   // folder context is shown through the breadcrumb trail.
   const heading = "Browse Resources";
@@ -125,31 +129,6 @@ function LibraryDashboard({ isGuest, year }) {
                 Refreshing library
               </p>
             ) : null}
-            {isRootView && recent.length > 0 ? (
-              <div>
-                <div className="flex items-center justify-between">
-                  <h3 className="font-headline-sm text-headline-sm text-text-primary">Recently Viewed</h3>
-                  <button
-                    type="button"
-                    className="text-sm text-primary"
-                    onClick={function () {
-                      clearRecentResources();
-                      setRecent([]);
-                    }}
-                  >
-                    Clear history
-                  </button>
-                </div>
-                <div className="mt-4">
-                  <MaterialGrid
-                    files={recent}
-                    hrefFor={fileHref}
-                    thumbnailFor={thumbnailFor}
-                    onSelect={rememberResource}
-                  />
-                </div>
-              </div>
-            ) : null}
             {folders.length > 0 ? (
               <div>
                 <h3 className="font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h3>
@@ -163,8 +142,33 @@ function LibraryDashboard({ isGuest, year }) {
                   files={files}
                   hrefFor={isGuest ? fileHref : undefined}
                   thumbnailFor={isGuest ? thumbnailFor : undefined}
-                  onSelect={isGuest ? rememberResource : undefined}
+                  onSelect={historyEnabled ? recordRecent : undefined}
                 />
+              </div>
+            ) : null}
+            {isRootView && recent.length > 0 ? (
+              <div>
+                <div className="flex items-center justify-between">
+                  <h3 className="font-headline-sm text-headline-sm text-text-primary">Recently Viewed</h3>
+                  <button
+                    type="button"
+                    className="text-sm text-primary"
+                    onClick={function () {
+                      clearRecentResources(userId);
+                      setRecent([]);
+                    }}
+                  >
+                    Clear history
+                  </button>
+                </div>
+                <div className="mt-4">
+                  <MaterialGrid
+                    files={recent}
+                    hrefFor={isGuest ? fileHref : undefined}
+                    thumbnailFor={isGuest ? thumbnailFor : undefined}
+                    onSelect={recordRecent}
+                  />
+                </div>
               </div>
             ) : null}
           </div>
@@ -177,7 +181,7 @@ function LibraryDashboard({ isGuest, year }) {
 }
 
 export default function DashboardPage() {
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin, user } = useAuth();
   const { nodeId } = useParams();
   const [params] = useSearchParams();
 
@@ -189,5 +193,6 @@ export default function DashboardPage() {
     return <Navigate to={"/drive/folder/" + encodeURIComponent(nodeId)} replace />;
   }
   if (nodeId) return <DriveBrowsePage isGuest />;
-  return <LibraryDashboard isGuest={!isAuthenticated} year={params.get("year")} />;
+  const userId = isAuthenticated ? user?.id : undefined;
+  return <LibraryDashboard key={isAuthenticated ? "student:" + userId : "guest"} isGuest={!isAuthenticated} userId={userId} year={params.get("year")} />;
 }

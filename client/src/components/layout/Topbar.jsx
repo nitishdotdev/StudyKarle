@@ -23,15 +23,7 @@ export default function Topbar() {
         className="lg:hidden flex items-center gap-2.5 shrink-0"
         aria-label="StudyKarle home"
       >
-        <div className="w-9 h-9 bg-primary-container rounded-lg flex items-center justify-center text-white shrink-0">
-          <span
-            className="material-symbols-outlined text-[20px]"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-            aria-hidden="true"
-          >
-            school
-          </span>
-        </div>
+        <img src="/studykarle-logo.svg" alt="" width="36" height="36" className="h-9 w-9 shrink-0 object-contain" />
         <span className="font-headline-md text-headline-md font-bold text-primary leading-none">
           StudyKarle
         </span>

@@ -7,6 +7,7 @@ export default function PublicHeader() {
   return (
     <header className="flex justify-between items-center px-4 sm:px-6 lg:px-8 py-4 w-full sticky top-0 z-50 bg-white shadow-sm">
       <Link to="/" className="flex items-center gap-2">
+        <img src="/studykarle-logo.svg" alt="" width="32" height="32" className="h-8 w-8 shrink-0 object-contain" />
         <span className="font-headline-md text-headline-md font-bold text-primary">
           StudyKarle
         </span>

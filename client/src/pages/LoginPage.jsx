@@ -63,9 +63,7 @@ export default function LoginPage() {
 
             <div className="relative z-10">
               <Link to="/" className="mb-10 inline-flex items-center gap-2.5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                  <Icon name="school" className="text-[22px]" />
-                </span>
+                <img src="/studykarle-logo.svg" alt="" width="40" height="40" className="h-10 w-10 shrink-0 object-contain" />
                 <span className="text-headline-md font-semibold tracking-tight text-primary">
                   StudyKarle
                 </span>
@@ -97,9 +95,7 @@ export default function LoginPage() {
             <div className="mx-auto w-full max-w-md">
               <a href="/">
                 <div className="mb-8 flex items-center justify-center gap-2.5 md:hidden">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                    <Icon name="school" className="text-[22px]" />
-                  </span>
+                  <img src="/studykarle-logo.svg" alt="" width="40" height="40" className="h-10 w-10 shrink-0 object-contain" />
                   <span className="text-headline-md font-semibold tracking-tight text-primary">
                     StudyKarle
                   </span>

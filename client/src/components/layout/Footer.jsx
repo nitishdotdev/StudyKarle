@@ -72,9 +72,7 @@ export default function Footer() {
               className="inline-flex items-center gap-3"
               aria-label="StudyKarle home"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-sm">
-                <Icon name="menu_book" className="text-[20px]" />
-              </span>
+              <img src="/studykarle-logo.svg" alt="" width="44" height="44" className="h-11 w-11 shrink-0 object-contain" />
               <div>
                 <span className="block text-headline-md font-semibold tracking-tight text-text-primary">
                   StudyKarle

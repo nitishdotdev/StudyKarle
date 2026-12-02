@@ -59,6 +59,7 @@ function renderHtmlShell(opts) {
     '<html lang="en">\n' +
     "<head>\n" +
     '  <meta charset="UTF-8" />\n' +
+    '  <link rel="icon" type="image/svg+xml" href="/studykarle-logo.svg" />\n' +
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n' +
     "  <title>" + escapeHtml(opts.title) + "</title>\n" +
     '  <meta name="description" content="' + escapeHtml(opts.description) + '" />\n' +

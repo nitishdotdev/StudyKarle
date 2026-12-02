@@ -26,14 +26,7 @@ export default function Sidebar() {
   return (
     <aside className="fixed left-0 top-0 h-full w-64 hidden lg:flex flex-col bg-white border-r border-border-subtle p-stack-md gap-stack-sm z-40">
       <div className="flex items-center gap-3 px-2 py-4 mb-4">
-        <div className="w-10 h-10 bg-primary-container rounded-lg flex items-center justify-center text-white shrink-0">
-          <span
-            className="material-symbols-outlined"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-          >
-            school
-          </span>
-        </div>
+        <img src="/studykarle-logo.svg" alt="" width="40" height="40" className="h-10 w-10 shrink-0 object-contain" />
         <div>
           <Link to={homePath}>
             <span className="font-headline-md text-headline-md font-bold text-primary leading-none">

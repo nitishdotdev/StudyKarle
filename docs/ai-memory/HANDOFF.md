@@ -6,6 +6,11 @@
 
 ---
 
+## Branding refresh (2026-12-02)
+
+- PR #57 adds the owner-approved S-shaped StudyKarle mark in `client/public/studykarle-logo.svg` to public, app and authentication layouts, favicon and organization metadata.
+- Synced with main at `ee74dd295`; retains the SEO and performance release and existing social preview. CI must pass on the synchronized head before merge.
+
 ## Current state (2026-12-01, supersedes older entries where they conflict)
 
 Verify with `git log` and the GitHub PR list before acting on anything below.

@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/prerender-seo.mjs && npm run test:seo",
+    "build": "vite build && node scripts/prerender-seo.mjs && node scripts/indexnow.mjs --build-key && npm run test:seo",
     "test:seo": "node scripts/validate-seo.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "indexnow": "node scripts/indexnow.mjs"
   },
   "dependencies": {
     "@vercel/speed-insights": "^2.1.0",

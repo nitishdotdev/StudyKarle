@@ -17,6 +17,7 @@ const nodes = [
   ["sem4", "year-two", "Sem IV"],
   ["sem5", "year-two", "Semester 5"],
   ["subject3", "sem3", "Data Structures"],
+  ["aktu-coa", "sem3", "COA"],
   ["unit3", "subject3", "Unit 1"],
   ["file3", "unit3", "Notes <script>.pdf", "file"],
   ["subject4", "sem4", "Data Structures"],
@@ -26,7 +27,7 @@ const nodes = [
   ["detached-sem", "not-the-library", "Semester 3"],
   ["detached-file", "detached-sem", "Detached.pdf", "file"],
 ];
-const id = (name) => "seo-fixture-" + name;
+const id = (name) => name === "aktu-coa" ? "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi" : "seo-fixture-" + name;
 const paths = {
   semesterThree: "/explore/f/" + id("sem3") + "/semester-3",
   semesterFour: "/explore/f/" + id("sem4") + "/sem-iv",
@@ -71,6 +72,7 @@ test("sitemap includes Semester 3 and 4 through individual resources with canoni
   const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
   for (const path of Object.values(paths)) assert.equal(urls.filter((url) => url === site + path).length, 1);
   assert.ok(xml.includes("<loc>" + site + paths.fileThree + "</loc><lastmod>2026-11-28T12:30:00.000Z</lastmod>"));
+  assert.equal(urls.filter((url) => url === site + "/aktu-study-guide").length, 1);
   assert.ok(!xml.includes("detached"));
   assert.ok(!xml.includes("outside-semester"));
   assert.ok(!xml.includes("<lastmod>1970-"));
@@ -121,4 +123,23 @@ test("out-of-scope details are noindex and detached or deleted entries return 40
   assert.equal(deleted.headers.get("x-robots-tag"), "noindex, nofollow");
   const sitemap = await fetch(origin + "/seo/sitemap.xml");
   assert.ok(!(await sitemap.text()).includes(paths.fileFour));
+});
+
+test("an editorial subject keeps its existing canonical URL and shares copy across HTML and API", async () => {
+  const folderId = id("aktu-coa");
+  const canonical = "/explore/f/" + folderId + "/coa";
+  const [page, api] = await Promise.all([
+    fetch(origin + "/seo/folder/" + folderId + "/coa"),
+    fetch(origin + "/api/public/library/nodes/" + folderId),
+  ]);
+  assert.equal(page.status, 200);
+  assert.equal(api.status, 200);
+  const { data: { seo } } = await api.json();
+  const html = await page.text();
+  assert.equal(seo.heading, "AKTU Computer Organization and Architecture (BCS302) Notes");
+  assert.equal(seo.path, canonical);
+  assert.ok(html.includes("<h1>" + seo.heading + "</h1>"));
+  assert.ok(html.includes(seo.answer));
+  assert.ok(html.includes('href="/aktu-study-guide"'));
+  assert.ok(html.includes('rel="canonical" href="' + site + canonical + '"'));
 });

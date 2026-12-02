@@ -1,3 +1,4 @@
+import { guidePath } from "../content/aktu-study-guide.mjs";
 import React, { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
@@ -91,6 +92,7 @@ function LibraryDashboard({ isGuest, year, userId }) {
       <section>
         <h1 className="mb-5 font-headline-lg text-headline-lg text-text-primary">{heading}</h1>
 
+        {isGuest && !year && <Link className="mb-4 inline-block text-primary underline" to={guidePath}>AKTU Study Guide</Link>}
         <SlowLoadNotice active={loading && !data} onRetry={reload} />
         {error && data ? (
           <RefreshErrorBanner message="Couldn't refresh your library." onRetry={reload} />

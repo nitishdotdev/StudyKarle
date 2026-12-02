@@ -1,9 +1,11 @@
 import React, { useEffect } from "react";
+import { guide, guidePath } from "../../content/aktu-study-guide.mjs";
 
 const SITE_URL = "https://www.studykarle.me";
 const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
 
 export const PUBLIC_SEO = {
+  [guidePath]: guide,
   "/": {
     title: "StudyKarle | Engineering Notes, PYQs and Study Materials",
     description:
@@ -133,11 +135,6 @@ export default function Seo({
           name: "StudyKarle",
           url: SITE_URL + "/",
           logo: SITE_URL + "/studykarle-logo.svg",
-          sameAs: [
-            "https://www.instagram.com/nitishdotdev",
-            "https://www.linkedin.com/in/nitishdotdev",
-            "https://github.com/nitishdotdev",
-          ],
         },
         {
           "@type": "WebSite",

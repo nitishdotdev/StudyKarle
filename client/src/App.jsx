@@ -1,12 +1,14 @@
 import useAuth from "./hooks/useAuth";
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
+import OrganicAnalytics from "./components/seo/OrganicAnalytics";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import AdminRoute from "./components/auth/AdminRoute";
 
 import PublicLayout from "./components/layout/PublicLayout";
+import { guidePath } from "./content/aktu-study-guide.mjs";
 import AuthLayout from "./components/layout/AuthLayout";
 import PageLoader from "./components/common/PageLoader";
 
@@ -17,6 +19,7 @@ import PageLoader from "./components/common/PageLoader";
 const LandingPage = lazy(function () {
   return import("./pages/LandingPage");
 });
+const AktuStudyGuidePage = lazy(() => import("./pages/AktuStudyGuidePage"));
 const LoginPage = lazy(function () {
   return import("./pages/LoginPage");
 });
@@ -129,6 +132,7 @@ export default function App() {
         <Route path="/" element={<SuspenseRoute><LandingPage /></SuspenseRoute>} />
         <Route path="/courses" element={<Navigate to="/explore" replace />} />
         <Route path="/courses/:slug" element={<Navigate to="/explore" replace />} />
+        <Route path={guidePath} element={<SuspenseRoute><AktuStudyGuidePage /></SuspenseRoute>} />
         <Route path="/features" element={<SuspenseRoute><FeaturesPage /></SuspenseRoute>} />
         <Route path="/how-it-works" element={<SuspenseRoute><HowItWorksPage /></SuspenseRoute>} />
         <Route path="/about" element={<SuspenseRoute><AboutPage /></SuspenseRoute>} />
@@ -294,6 +298,7 @@ export default function App() {
       />
       <Route path="*" element={<SuspenseRoute><NotFoundPage /></SuspenseRoute>} />
       </Routes>
+      <OrganicAnalytics />
       <SpeedInsights />
     </>
   );

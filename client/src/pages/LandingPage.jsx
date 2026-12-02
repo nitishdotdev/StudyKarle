@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { guidePath } from "../content/aktu-study-guide.mjs";
 import HeroImage from "../assets/illustrations/hero.png";
 
 const features = [
@@ -180,10 +181,10 @@ export default function LandingPage() {
                   </Link>
 
                   <Link
-                    to="/about"
+                    to={guidePath}
                     className="inline-flex items-center justify-center gap-2 rounded-full border border-border-subtle bg-white px-7 py-4 font-label-md text-label-md text-text-primary shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
                   >
-                    Read More
+                    AKTU Study Guide
                     <Icon name="search" className="text-[20px]" />
                   </Link>
                 </div>

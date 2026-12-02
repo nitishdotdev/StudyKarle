@@ -8,11 +8,12 @@ import { useLocation } from "react-router-dom";
 
 export default function PublicLayout() {
   const location = useLocation();
-  const isSensitiveShareRoute = location.pathname.startsWith("/drive/share/");
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  const isSensitiveShareRoute = path.startsWith("/drive/share/");
 
   return (
     <>
-      <Seo path={location.pathname} noindex={isSensitiveShareRoute} />
+      <Seo path={path} noindex={isSensitiveShareRoute} />
       <OfflineBanner />
       <PublicHeader />
       <Outlet />

@@ -2,6 +2,7 @@ const db = require("../config/db");
 const env = require("../config/env");
 const nodeModel = require("../models/driveNodeModel");
 const library = require("./publicLibraryService");
+const aktuCatalogContent = require("./aktuCatalogContent");
 const ApiError = require("../utils/ApiError");
 const SITE_URL = "https://www.studykarle.me";
 
@@ -38,8 +39,14 @@ function pageMetadata(data) {
   const semester = location.find(isSemesterThreeOrFour);
   const context = [nearest, semester].filter((name, index, all) => name && all.indexOf(name) === index);
   const locationPhrase = context.length ? " in " + context.map((name) => name.slice(0, 35)).join(", ") : "";
-  const title = node.name.slice(0, 70) + locationPhrase + " | StudyKarle";
-  const description = (folder ? "Browse academic resources in " : "Find academic details for ") +
+  const inPublicSemester = location.some(isSemesterThreeOrFour) || (folder && isSemesterThreeOrFour(node.name));
+  const editorial = folder && inPublicSemester && Object.hasOwn(aktuCatalogContent, node.nodeId)
+    ? aktuCatalogContent[node.nodeId]
+    : null;
+  const content = editorial?.slug === node.slug ? editorial : null;
+  const title = (content?.heading || node.name.slice(0, 70) + locationPhrase) + " | StudyKarle";
+  const description = content ? content.answer.split(". ")[0] + "." :
+    (folder ? "Browse academic resources in " : "Find academic details for ") +
     node.name.slice(0, 90) + locationPhrase + " on StudyKarle.";
   const breadcrumbItems = [
     { name: "Browse Resources", path: "/explore" },
@@ -69,7 +76,8 @@ function pageMetadata(data) {
   }
   return {
     path, title, description, breadcrumbItems, extraGraph,
-    noindex: !(location.some(isSemesterThreeOrFour) || (folder && isSemesterThreeOrFour(node.name))),
+    noindex: !inPublicSemester,
+    ...(content && { heading: content.heading, answer: content.answer }),
   };
 }
 

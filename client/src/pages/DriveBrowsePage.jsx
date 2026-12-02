@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import Breadcrumbs from "../components/common/Breadcrumbs";
 import Skeleton from "../components/common/Skeleton";
@@ -16,6 +16,7 @@ import useAuth from "../hooks/useAuth";
 import useDelayedFlag from "../hooks/useDelayedFlag";
 import { fetchDriveRoot, fetchDriveFolder } from "../api/driveApi";
 import { publicRoot, publicFolder, publicThumbnailUrl } from "../api/publicLibraryApi";
+import { guidePath } from "../content/aktu-study-guide.mjs";
 import Seo from "../components/seo/Seo";
 import { rememberResource } from "../utils/recentResources";
 import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
@@ -37,6 +38,7 @@ export default function DriveBrowsePage({ isGuest = false }) {
   const showSkeleton = useDelayedFlag(loading && !data, 200);
 
   const node = data && data.node;
+  const seo = isGuest ? data?.seo : null;
   const parent = data && data.parent;
   const ancestors = (data && data.ancestors) || [];
   const folders = (data && data.folders) || [];
@@ -69,7 +71,7 @@ export default function DriveBrowsePage({ isGuest = false }) {
 
   return (
     <AppShell>
-      {isGuest && data && data.seo ? <Seo {...data.seo} /> : null}
+      {seo && <Seo {...seo} />}
       <div className="flex items-center gap-3 mb-4">
         {!isRoot ? (
           <button
@@ -90,9 +92,14 @@ export default function DriveBrowsePage({ isGuest = false }) {
 
       <div className="mb-stack-lg">
         <h1 className="font-headline-lg text-headline-lg text-text-primary mb-1 break-words">
-          {node ? node.name : isRoot ? "Library" : "Folder"}
+          {seo?.heading || (node ? node.name : isRoot ? "Library" : "Folder")}
         </h1>
-        <p className="text-body-md text-text-secondary">Browse the files available in this folder.</p>
+        {seo?.answer && (
+          <>
+            <p className="max-w-3xl text-body-md text-text-secondary">{seo.answer}</p>
+            <Link className="mt-2 inline-block text-primary underline" to={guidePath}>AKTU study guide and worked questions</Link>
+          </>
+        )}
       </div>
 
       <SlowLoadNotice active={loading && !data} onRetry={reload} />

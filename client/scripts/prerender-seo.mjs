@@ -20,8 +20,8 @@ const pages = {
   "/explore": {
     // Must match GUEST_SEO_ROOT and the "Browse Resources" heading in pages/DashboardPage.jsx,
     // which the React app writes after it loads. validate-seo.mjs enforces this.
-    title: "Browse Academic Resources | StudyKarle",
-    description: "Browse engineering notes, previous-year papers, assignments and study materials across all four academic years.",
+    title: "Browse Engineering Notes and PYQs by Year | StudyKarle",
+    description: "Browse engineering notes, previous-year question papers, assignments and lab materials by year and subject on StudyKarle.",
     heading: "Browse Resources",
     intro: "Explore semester-wise academic folders and resource information on StudyKarle.",
   },
@@ -95,6 +95,17 @@ function renderGuide() {
   const truthTableBody = truthRows(implication).map((row) =>
     `<tr>${row.map((value) => `<td ${cellClass}>${value}</td>`).join("")}</tr>`).join("");
   return `
+    <section aria-labelledby="materials" class="mt-10 space-y-3">
+      <h2 id="materials" class="font-headline-md text-headline-md">Find notes and question papers</h2>
+      <p>${escapeHtml(guide.syllabusText)} ${link({ path: guide.syllabusUrl, label: "AKTU syllabus" })}</p>
+      <ul class="list-disc pl-5">${guide.semesters.map((semester) => `<li>${link(semester)}</li>`).join("")}</ul>
+      ${guide.subjectGroups.map(({ heading, links }) => `
+        <section class="space-y-2">
+          <h3 class="font-semibold">${escapeHtml(heading)}</h3>
+          <ul class="list-disc space-y-2 pl-5">${links.map((item) => `<li>${link(item)}</li>`).join("")}</ul>
+        </section>`).join("")}
+      <p>${escapeHtml(guide.access)} ${link({ path: "/how-it-works", label: "How access works" })}</p>
+    </section>
     <section aria-labelledby="practice" class="mt-10 space-y-4">
       <h2 id="practice" class="font-headline-md text-headline-md">Semester 3 practice questions</h2>
       ${exercises}
@@ -107,11 +118,10 @@ function renderGuide() {
         <tbody>${truthTableBody}</tbody>
       </table>
     </section>
-    <section aria-labelledby="materials" class="mt-10 space-y-3">
-      <h2 id="materials" class="font-headline-md text-headline-md">Find notes and question papers</h2>
-      <p>${escapeHtml(guide.syllabusText)} ${link({ path: guide.syllabusUrl, label: "AKTU syllabus" })}</p>
-      <ul class="list-disc pl-5">${guide.semesters.map((semester) => `<li>${link(semester)}</li>`).join("")}</ul>
-      <p>${escapeHtml(guide.access)} ${link({ path: "/how-it-works", label: "How access works" })}</p>
+    <section aria-labelledby="mini-project" class="mt-10 space-y-3">
+      <h2 id="mini-project" class="font-headline-md text-headline-md">${escapeHtml(guide.miniProject.heading)}</h2>
+      <p>${escapeHtml(guide.miniProject.intro)}</p>
+      <ol class="list-decimal space-y-2 pl-5">${guide.miniProject.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
     </section>`;
 }
 

@@ -215,8 +215,11 @@ for (const page of pages) {
     if (!html.includes(guide.heading) || !html.includes("<details>") || !html.includes("<table ")) {
       throw new Error("AKTU study guide must contain the practice section in the server response");
     }
-    for (const { path } of [...guide.semesters, ...guide.exercises]) {
+    for (const { path } of [...guide.semesters, ...guide.exercises, ...guide.subjectGroups.flatMap((group) => group.links)]) {
       if (!html.includes(`href="${path}"`)) throw new Error("Missing crawlable guide link: " + path);
+    }
+    if (!html.includes(guide.miniProject.heading) || !guide.miniProject.steps.every((step) => html.includes(step))) {
+      throw new Error("Missing mini-project instructions in the initial guide HTML");
     }
     for (const { answer, subject } of guide.exercises) {
       const escapedAnswer = answer.replaceAll(">", "&gt;");

@@ -46,6 +46,27 @@ export default function AktuStudyGuidePage() {
         <p className="text-body-md text-text-secondary">{guide.intro}</p>
       </header>
 
+      <section className="space-y-3" aria-labelledby="materials">
+        <h2 id="materials" className="font-headline-md text-headline-md">Find notes and question papers</h2>
+        <p>{guide.syllabusText} <a className="text-primary underline" href={guide.syllabusUrl}>AKTU syllabus</a></p>
+        <ul className="list-disc space-y-2 pl-5">
+          {guide.semesters.map(({ path, label }) => (
+            <li key={path}><Link className="text-primary underline" to={path}>{label}</Link></li>
+          ))}
+        </ul>
+        {guide.subjectGroups.map(({ heading, links }) => (
+          <section key={heading} className="space-y-2">
+            <h3 className="font-semibold">{heading}</h3>
+            <ul className="list-disc space-y-2 pl-5">
+              {links.map(({ path, label }) => (
+                <li key={path}><Link className="text-primary underline" to={path}>{label}</Link></li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <p>{guide.access} <Link className="text-primary underline" to="/how-it-works">How access works</Link></p>
+      </section>
+
       <section className="space-y-4" aria-labelledby="practice">
         <h2 id="practice" className="font-headline-md text-headline-md">Semester 3 practice questions</h2>
         {guide.exercises.map(({ subject, prompt, answer, path, label }) => (
@@ -63,15 +84,12 @@ export default function AktuStudyGuidePage() {
 
       <TruthTable />
 
-      <section className="space-y-3" aria-labelledby="materials">
-        <h2 id="materials" className="font-headline-md text-headline-md">Find notes and question papers</h2>
-        <p>{guide.syllabusText} <a className="text-primary underline" href={guide.syllabusUrl}>AKTU syllabus</a></p>
-        <ul className="list-disc space-y-2 pl-5">
-          {guide.semesters.map(({ path, label }) => (
-            <li key={path}><Link className="text-primary underline" to={path}>{label}</Link></li>
-          ))}
-        </ul>
-        <p>{guide.access} <Link className="text-primary underline" to="/how-it-works">How access works</Link></p>
+      <section className="space-y-3" aria-labelledby="mini-project">
+        <h2 id="mini-project" className="font-headline-md text-headline-md">{guide.miniProject.heading}</h2>
+        <p>{guide.miniProject.intro}</p>
+        <ol className="list-decimal space-y-2 pl-5">
+          {guide.miniProject.steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
       </section>
       <AnalyticsPreference />
     </main>

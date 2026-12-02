@@ -261,11 +261,13 @@ test("AKTU study guide gives mobile readers a worked answer and links to the can
   await page.goto(origin + "/");
   await page.getByRole("link", { name: "AKTU Study Guide", exact: true }).click();
   await page.getByRole("heading", { name: "AKTU B.Tech Study Guide", exact: true }).waitFor();
-  assert.equal(await page.title(), "AKTU B.Tech Study Guide | Semester 3 Practice and Notes");
+  assert.equal(await page.title(), "AKTU B.Tech Study Guide | Notes, PYQs and Study Materials");
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),
     "https://www.studykarle.me/aktu-study-guide");
 
   await page.getByLabel("Logical operation").waitFor();
+  await page.getByRole("link", { name: "Engineering Mathematics II notes and PYQs" }).waitFor();
+  await page.getByRole("heading", { name: "Engineering mini project: C study-material tracker" }).waitFor();
   const pipeline = page.getByRole("article").filter({ hasText: "Computer Organization and Architecture" });
   const answer = pipeline.getByText(/Nine cycles/);
   assert.equal(await answer.isVisible(), false);

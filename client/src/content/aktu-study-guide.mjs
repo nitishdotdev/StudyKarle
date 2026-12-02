@@ -1,17 +1,62 @@
 export const guidePath = "/aktu-study-guide";
 
 export const guide = {
-  title: "AKTU B.Tech Study Guide | Semester 3 Practice and Notes",
-  description: "Find StudyKarle’s AKTU B.Tech Semester 3 and 4 resources, subject notes and question papers. Try three worked Semester 3 practice questions and a truth table.",
+  title: "AKTU B.Tech Study Guide | Notes, PYQs and Study Materials",
+  description: "Browse AKTU engineering notes, previous-year question papers and study materials for maths, physics, chemistry, electronics, mechanics, PPS, COA and Data Structures.",
   heading: "AKTU B.Tech Study Guide",
-  intro: "Find notes and question papers for your AKTU B.Tech courses. Start with three worked Semester 3 practice questions, then browse the materials available for your subject.",
+  intro: "Find AKTU engineering notes, previous-year question papers (PYQs) and study materials by subject. Use the worked questions and mini-project brief for extra practice.",
   syllabusUrl: "https://aktu.ac.in/syllabus%202023-2024.html",
-  syllabusText: "Check your college’s current syllabus and match the subject code on your exam paper. The AKTU syllabus page lists the second-year scheme, and coverage can vary by branch and batch.",
+  syllabusText: "Check your college’s current syllabus and match the subject code on your exam paper. The linked syllabus is for second year. First-year groups and subject codes can vary by branch and batch.",
   access: "You can browse folders and try these examples without an account. If you open a protected file, StudyKarle shows the access requirements before you proceed.",
   semesters: [
+    { label: "Semester 1 engineering notes", path: "/explore/f/1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU/sem-1-physics-group" },
+    { label: "Semester 2 engineering study material", path: "/explore/f/1JQ6t2kwySe4a0qv8evcWhdvrvG5s_97T/sem-2-chemistry-group" },
     { label: "Browse Semester 3 resources", path: "/explore/f/1FIE4q0FyuWEYCpy0VKliahvgMyCYDrim/sem-3" },
     { label: "Browse the available Semester 4 resources", path: "/explore/f/1LMH0QWBeb7FdxvCPQzapNJ_zxAeKRMV1/sem-4" },
   ],
+  subjectGroups: [
+    {
+      heading: "Engineering mathematics",
+      links: [
+        { label: "Engineering Mathematics I notes", path: "/explore/f/18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU/maths-1" },
+        { label: "Engineering Mathematics II notes and PYQs", path: "/explore/f/1cbg9KOHXg6SWstncShOXhcqrNEeT9v-H/math-2" },
+        { label: "Mathematics IV (M4) notes and formulae", path: "/explore/f/13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX/m4" },
+      ],
+    },
+    {
+      heading: "Engineering science and computing",
+      links: [
+        { label: "Engineering Physics notes and question papers", path: "/explore/f/1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP/physics" },
+        { label: "Engineering Chemistry notes and question papers", path: "/explore/f/15jQZmEl0nisTkLSN2ZC88NglfkBldO1L/chemistry" },
+        { label: "Electronics Engineering notes and question banks", path: "/explore/f/1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe/electronics" },
+        { label: "Mechanics and Mechanical Engineering notes", path: "/explore/f/1E5yM68xuur9E2ZfuoQd9YIFy-Djc-VQ1/mechanics" },
+        { label: "Programming for Problem Solving (PPS) notes and lab material", path: "/explore/f/1DpzoABTobW-4CHbdckLyeAAJJp5Ly0zt/pps" },
+        { label: "Data Structures (DS) notes", path: "/explore/f/1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7/ds" },
+        { label: "Computer Organization and Architecture (COA) notes", path: "/explore/f/1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi/coa" },
+        { label: "Discrete Structures and Theory of Logic (DSTL) notes", path: "/explore/f/1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9/dstl" },
+      ],
+    },
+    {
+      heading: "Previous-year question papers and practice",
+      links: [
+        { label: "First-year question papers and question banks", path: "/explore/f/1lOMa15ej4QYVY5Zfp-lyUqmFu7R4IWlx/question-papers" },
+        { label: "Mathematics IV (M4) previous-year questions", path: "/explore/f/1tvYlRZXPYo107kEgCyGV088N-wO51phg/quesn" },
+        { label: "Data Structures (DS) previous-year papers", path: "/explore/f/11nTiupTAjO10IvyO4oJL039VWDjGzK2h/quesn" },
+        { label: "Computer Organization and Architecture (COA) PYQs", path: "/explore/f/1VbGYlHd-4qZqSuejA4ypnwonQz1TXtRW/quesn" },
+        { label: "Discrete Structures and Theory of Logic (DSTL) PYQs", path: "/explore/f/1TUD6BcJyd7a6fJCTgL_UVNSiUBEP97OU/quesn" },
+      ],
+    },
+  ],
+  miniProject: {
+    heading: "Engineering mini project: C study-material tracker",
+    intro: "Build a small command-line program in C that tracks which notes and past papers you have revised. It gives you a practical exercise in PPS, arrays, structs and file handling.",
+    steps: [
+      "Define a record with a subject code, a title, a resource type and a completion status. Start with an array of up to 20 records.",
+      "Add menu actions to create a record, list incomplete items by subject code and mark a record complete. Reject an empty subject or title and show a message when the list is full.",
+      "Save the records to a text file and load them when the program restarts. Start with an empty list when the file is missing.",
+      "Demonstrate adding one maths note and one previous-year paper, completing one item, and restarting the program. Submit the C source, sample input/output and a short explanation of your file format.",
+    ],
+  },
   exercises: [
     {
       subject: "Data Structures (BCS301)",

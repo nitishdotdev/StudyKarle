@@ -12,6 +12,14 @@ const db = require("../src/config/db");
 const app = require("../src/app");
 const site = "https://www.studykarle.me";
 const nodes = [
+  ["year-one", "seo-root-fixture", "Year 1"],
+  ["physics-group", "year-one", "Sem 1(Physics Group)"],
+  ["first-year-notes", "physics-group", "Notes"],
+  ["math-one", "first-year-notes", "Maths -1"],
+  ["math-one-unit", "math-one", "Unit 1"],
+  ["empty-physics", "first-year-notes", "Physics"],
+  ["moved-electronics", "physics-group", "Electronics"],
+  ["electronics-unit", "moved-electronics", "Unit 1"],
   ["year-two", "seo-root-fixture", "Year 2"],
   ["sem3", "year-two", "Semester 3"],
   ["sem4", "year-two", "Sem IV"],
@@ -27,7 +35,16 @@ const nodes = [
   ["detached-sem", "not-the-library", "Semester 3"],
   ["detached-file", "detached-sem", "Detached.pdf", "file"],
 ];
-const id = (name) => name === "aktu-coa" ? "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi" : "seo-fixture-" + name;
+const catalogIds = {
+  "aktu-coa": "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi",
+  "year-one": "1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7",
+  "physics-group": "1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU",
+  "first-year-notes": "1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR",
+  "math-one": "18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU",
+  "empty-physics": "1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP",
+  "moved-electronics": "1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe",
+};
+const id = (name) => catalogIds[name] || "seo-fixture-" + name;
 const paths = {
   semesterThree: "/explore/f/" + id("sem3") + "/semester-3",
   semesterFour: "/explore/f/" + id("sem4") + "/sem-iv",
@@ -142,4 +159,24 @@ test("an editorial subject keeps its existing canonical URL and shares copy acro
   assert.ok(html.includes(seo.answer));
   assert.ok(html.includes('href="/aktu-study-guide"'));
   assert.ok(html.includes('rel="canonical" href="' + site + canonical + '"'));
+});
+
+test("reviewed first-year folders enter the sitemap only at their expected location and with material", async () => {
+  const folders = [
+    ["physics-group", "sem-1-physics-group", true],
+    ["math-one", "maths-1", true],
+    ["math-one-unit", "unit-1", false],
+    ["empty-physics", "physics", false],
+    ["moved-electronics", "electronics", false],
+  ];
+  const sitemap = await fetch(origin + "/seo/sitemap.xml").then((response) => response.text());
+  for (const [key, slug, indexed] of folders) {
+    const suffix = "/" + id(key) + "/" + slug;
+    const page = await fetch(origin + "/seo/folder" + suffix);
+    assert.equal(page.status, 200, key);
+    const html = await page.text();
+    assert.equal(html.includes('name="robots" content="index, follow'), indexed, key);
+    assert.equal(sitemap.includes("<loc>" + site + "/explore/f" + suffix + "</loc>"), indexed, key);
+    if (key === "math-one") assert.ok(html.includes("<h1>AKTU Engineering Mathematics I Notes</h1>"));
+  }
 });

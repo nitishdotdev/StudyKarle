@@ -63,3 +63,9 @@ Use exact prompts and record date, platform, location, prompt, brands, citations
 ## When to expand
 
 Start with the catalog and study guide. Course codes, available files, and first-hand practice content give each page a job. Add a separate free calculator, comparison page or subject-unit guide when it solves a distinct task and StudyKarle has the materials to support it. Claims about competitors should come from their public pages, prices and access conditions. Record replies from students who opt in to feedback and compare them with actual paid access before building new features. Share the guide in relevant college communities as a resource and ask students to flag missing or mislabeled materials. Use genuine mentions and student reviews to build third-party evidence.
+
+## Expanded engineering catalog
+
+The live library confirms the first-year Physics Group and Chemistry Group, including Mathematics I and II, Engineering Physics, Engineering Chemistry, Electronics, Mechanics and PPS. First-year metadata and sitemap coverage include only reviewed, populated folders at their expected catalog locations. Other first-year descendants keep their previous indexing policy. Keep the guide links tied to the existing catalog URLs. Maths II, M4, COA, Data Structures and DSTL have verified previous-year material, while question banks and sessional tests retain their own descriptions. The guide also publishes an original C study-material tracker mini-project brief with implementation and demonstration steps.
+
+The connected StudyKarle Search Console and Bing Webmaster properties were readable on 2 December 2026. The 3–30 November query response returned two Google query rows and zero Bing rows. The expanded scope follows confirmed catalog coverage and the requested subjects. This data does not establish keyword volume or demand for the added subjects.

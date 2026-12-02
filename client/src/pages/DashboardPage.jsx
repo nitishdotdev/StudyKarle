@@ -30,8 +30,8 @@ import { readRecentResources, rememberResource, clearRecentResources } from "../
 
 const GUEST_SEO_ROOT = {
   path: "/explore",
-  title: "Browse Academic Resources | StudyKarle",
-  description: "Browse engineering notes, previous-year papers, assignments and study materials across all four academic years.",
+  title: "Browse Engineering Notes and PYQs by Year | StudyKarle",
+  description: "Browse engineering notes, previous-year question papers, assignments and lab materials by year and subject on StudyKarle.",
 };
 
 function folderHref(folder) {

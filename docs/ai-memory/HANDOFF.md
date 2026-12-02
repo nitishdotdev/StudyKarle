@@ -264,3 +264,5 @@ offline PDF/library/search/download (no service worker).
 - The production baseline on 2026-12-02 returned 329 sitemap URLs. The two Semester 3/4 and three priority subject folder URLs kept their canonicals. This branch adds editorial resource descriptions, subject codes, a public practice guide and plain-language access steps.
 - The Google and Bing research limitations, deployment and account configuration, measurement definitions and AI prompt set are in [Organic discovery](../seo/organic-discovery.md). IndexNow and GA4 are optional build configuration. GA4 requires opt-in and a production stream with Enhanced Measurement disabled. A proof submission is a lead milestone.
 - The remote ai-memory methods were unavailable in this session. The repository handoff records the findings directly.
+
+- Follow-up on PR #64 adds crawlable subject and paper links for maths, first-year engineering subjects, M4, COA, DS and DSTL. It makes reviewed, populated first-year folders indexable on their own and includes an original mini-project brief. The Google and Bing properties were readable through their connected accounts, with sparse query data.

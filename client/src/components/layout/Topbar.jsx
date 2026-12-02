@@ -72,7 +72,7 @@ export default function Topbar() {
       ) : (
         <a
           href="/login"
-          className="shrink-0 rounded-lg bg-primary px-4 py-2 font-label-md text-label-md text-white hover:bg-primary-container transition-all"
+          className="shrink-0 rounded-lg bg-primary px-4 py-2 font-label-md text-label-md text-white hover:bg-primary-container transition-all lg:hidden"
         >
           Login
         </a>

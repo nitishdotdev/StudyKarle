@@ -14,6 +14,14 @@
 - Security pass: route guards checked for every router. No confirmed vulnerability. Suspected I-022 (temporary-password bypass on `/community-submissions` and `/feedback`) was not reproduced: `authenticate` enforces the rule on every guarded route (see I-022).
 - Not done: browser verification, because this session has no browser runtime.
 
+## Targeted fixes and release prep (2026-12-02)
+
+- Password reset (I-016): reproduced on PostgreSQL (token consumed twice), then fixed with a conditional consume checked before any password write. Regression `server/test/password-reset-concurrency-postgres.test.js` added to the PostgreSQL CI job.
+- Search (bounded candidates): reproduced an exact and a prefix match excluded behind 250 earlier-alphabetical matches within the 200-candidate cap. Fixed by ordering exact, then prefix, then the rest in SQL; candidate bounds unchanged. Regression `server/test/search-candidate-order-postgres.test.js`. Measured on 5,001 synthetic rows: median about +0.5 to +1.7 ms, p90 unchanged. Still open: `meta.total` is capped at 200 (true count 2,501 in the test).
+- UI: removed duplicate taglines and decorative copy on login, signup and forgot-password; guest topbar Login hidden at `lg` and wider (sidebar keeps Login and Sign Up); admin payments subnav is a segmented control. Payment page unchanged.
+- Verified on 2026-12-02: server `npm test` 432 run, 429 pass, 0 fail, 3 todo; PostgreSQL group (11 files) all pass; client build exit 0; browser suite 8/8 pass.
+- Not pushed. Push was denied by the auto-mode classifier after explicit approval; no PR or CI run. A patch file is the handoff artifact.
+
 ## Continue Studying removal (2026-12-02)
 
 - Owner requested full removal of the Continue Studying dashboard section. Dedicated UI, API, recommendation and recent-open query code and obsolete tests removed. Recently Viewed, PDF reading position, admin activity and existing payment/access behavior are retained. CI verification pending.

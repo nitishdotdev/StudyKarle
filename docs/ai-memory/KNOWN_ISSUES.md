@@ -262,11 +262,11 @@ without that approval.
 
 **Evidence**: `server/src/services/paymentService.js` (about lines 195-198) accepts alternate base64url spellings of the same token. Recorded as a known-gap test in PR #52. Per owner direction, payment code was not changed here. The token grants no access by itself.
 
-### I-016 — Password-reset token can be consumed twice under concurrency [OPEN — auth, owner decision]
+### I-016 — Password-reset token can be consumed twice under concurrency [RESOLVED (2026-12-02, unpushed)]
 
-**Evidence**: `server/src/services/passwordResetService.js` (about lines 118-119) calls `consume(record.id)` without checking the row count. Two concurrent `/reset-password` calls with the same token could both pass `findValidByHash` and both set a password. Found by code reading. Not reproduced against a live database.
+**Evidence before**: `server/test/password-reset-concurrency-postgres.test.js` reproduced it on PostgreSQL: round 0 reported the token consumed 2 times with both calls fulfilled.
 
-**Next step**: make the consume conditional and check that exactly one row changed, inside a transaction. Needs owner approval because it touches auth.
+**Fix**: `passwordResetAuthorizationModel.consume` is now a conditional update (`whereNull("consumed_at")` and unexpired), and `passwordResetService.resetPassword` throws `unauthorized` when it changes 0 rows, before any password write. Regression: 15 concurrent rounds, exactly one winner, `token_version` bumped once. The sequential reuse test also passes. Owner approval for the auth change is still needed at PR review.
 
 ### I-017 — Search fuzzy-match window and long names [OPEN — deferred]
 

@@ -125,7 +125,17 @@ module.exports = {
     if (params && params.kind) {
       builder.andWhere("kind", params.kind);
     }
-    builder.orderBy("name", "asc").orderBy("drive_id", "asc");
+    // Exact and prefix name matches sort first, so the bounded candidate window
+    // (see searchService.collectCandidates) keeps them even when many other matches
+    // sort earlier alphabetically. Ties fall back to name and drive_id for stable paging.
+    const term = String(query || "").replace(/[%_]/g, " ").trim().toLowerCase();
+    builder
+      .orderByRaw(
+        "CASE WHEN lower(name) = ? THEN 0 WHEN lower(name) LIKE ? THEN 1 ELSE 2 END",
+        [term, term + "%"]
+      )
+      .orderBy("name", "asc")
+      .orderBy("drive_id", "asc");
     if (params && params.limit) {
       builder.limit(params.limit).offset(params.offset || 0);
     }

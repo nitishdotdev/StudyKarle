@@ -1,13 +1,27 @@
 import React, { useEffect, useRef, useState } from "react";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import * as pdfjs from "pdfjs-dist/build/pdf.mjs";
 import {
   canFetchPdfThumbnail,
   isPdfResource,
   pdfThumbnailUrl,
 } from "../../utils/pdfThumbnail";
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// pdf.js is large. Load it on the first thumbnail render rather than at module
+// import, so pages that only list files (such as the dashboard) do not fetch it.
+// A failed load is cleared so a later render can retry.
+let pdfjsPromise = null;
+function loadPdfjs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import("pdfjs-dist/build/pdf.mjs").then(function (pdfjs) {
+      pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+      return pdfjs;
+    });
+    pdfjsPromise.catch(function () {
+      pdfjsPromise = null;
+    });
+  }
+  return pdfjsPromise;
+}
 
 function Placeholder({ label }) {
   return (
@@ -55,6 +69,7 @@ export default function PdfThumbnail({ item }) {
 
       async function renderFirstPage() {
         try {
+          const pdfjs = await loadPdfjs();
           loadingTask = pdfjs.getDocument({
             url: url,
             withCredentials: true,

@@ -250,13 +250,13 @@ without that approval.
 
 ---
 
-### I-014 — Zero-padded Year folders bypassed the access gate [FIX IN PR #53, awaiting owner approval]
+### I-014 — Zero-padded Year folders bypassed the access gate [RESOLVED — current source and active regression test]
 
 **Symptom**: a material under a folder named `Year 01`, `Y01` or similar was not treated as academic-year content, so the Year 1-4 entitlement gate did not apply.
 
 **Root cause**: `classifyYearFolder` in `server/src/services/yearScopeService.js` did not accept leading zeros.
 
-**Status**: fix and regression tests in PR #53. Regression tests fail on the old code and pass with the fix. Requires owner review. Check against real Drive folder names before deploying, because folders already named this way become gated.
+**Status**: RESOLVED in current source (verified 2026-12-02). `classifyYearFolder` accepts leading zeros, and `Year 01` through `Year 04` and `Y01` through `Y04` classify to their years. The former todo in `server/test/year-scope-property.test.js` now passes for all four years and is an active regression test. The owner reports PR #53 is merged. GitHub access was unavailable in that session, so the merge was not checked independently. Folders already named this way are now gated, so check real Drive folder names if anything depends on them.
 
 ### I-015 — Checkout signature accepts non-canonical base64url [OPEN — payment, owner decision]
 
@@ -290,11 +290,15 @@ without that approval.
 
 ---
 
-### I-022 — Community upload and feedback skip the temporary-password check [OPEN — auth, owner decision]
+### I-022 — Community upload and feedback skip the temporary-password check [NOT REPRODUCED — not a bypass (2026-12-02)]
 
-**Evidence**: `POST /community-submissions` (`server/src/routes/communityRoutes.js`) and `POST /feedback` (`server/src/routes/feedbackRoutes.js`) apply `authenticate` and `authorize("student")` but not `requirePasswordChange`. The other student-facing routers (`/drive`, `/payments`, `/notes`, `/saved`, `/search`, `/users`) apply it. Found by code reading on 2026-12-02; not reproduced against a running server.
+**Original suspicion**: `POST /community-submissions` and `POST /feedback` do not list `requirePasswordChange` inline, unlike the other student routers.
 
-**Next step**: Owner decides whether these two routes should require a password change first. This is an auth-boundary change, so it is not made without approval.
+**Finding**: `middleware/authenticate.js` enforces the temporary-password rule for every route it guards. A `must_change_password` session gets 403 `PASSWORD_CHANGE_REQUIRED` unless the request is `GET /api/auth/me` or `PATCH /api/users/me/password`. An expired temporary password gets 401. Both routes run `authenticate` first, so neither is a bypass.
+
+**Evidence**: `server/test/feedback-password-change.test.js` sends real HTTP requests with temporary-password, expired-password, settled-password, admin and anonymous sessions. The temporary-password case gets 403 and nothing is stored. Disabling the `authenticate` check makes the new test and the existing community test fail (mutation run, then restored). `server/test/community-submissions.test.js` already covered the community route.
+
+**Status**: No code change. Adding `requirePasswordChange` inline would be redundant defense in depth, so it was not added.
 
 ---
 

@@ -4,7 +4,6 @@ import AppShell from "../components/layout/AppShell";
 import DriveBrowsePage from "./DriveBrowsePage";
 import FolderGrid from "../components/drive/FolderGrid";
 import MaterialGrid from "../components/drive/MaterialGrid";
-import ContinueStudyingSection from "../components/drive/ContinueStudyingSection";
 import Seo from "../components/seo/Seo";
 import Skeleton from "../components/common/Skeleton";
 import ErrorState from "../components/common/ErrorState";
@@ -175,7 +174,6 @@ function LibraryDashboard({ isGuest, year, userId }) {
         )}
       </section>
 
-      {isGuest ? null : <ContinueStudyingSection />}
     </AppShell>
   );
 }

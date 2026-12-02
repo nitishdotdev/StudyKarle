@@ -3,7 +3,6 @@ const authService = require('../services/authService');
 const savedNoteModel = require('../models/savedNoteModel');
 const savedFileModel = require('../models/savedFileModel');
 const viewHistoryModel = require('../models/viewHistoryModel');
-const continueStudyingService = require('../services/continueStudyingService');
 const asyncHandler = require('../middleware/asyncHandler');
 const ApiResponse = require('../utils/ApiResponse');
 const tokenService = require("../services/tokenService");
@@ -38,10 +37,5 @@ module.exports = {
       tokenService.setAuthCookie(res, tokenService.signToken(req.user.id, version));
     }
     return ApiResponse.ok(res, { updated: true, sessionRotated: version !== null });
-  }),
-
-  continueStudying: asyncHandler(async function (req, res) {
-    const items = await continueStudyingService.listForStudent(req.user);
-    return ApiResponse.ok(res, { items: items });
   })
 };

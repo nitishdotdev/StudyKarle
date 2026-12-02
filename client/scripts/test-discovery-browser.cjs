@@ -44,9 +44,9 @@ async function fixture(t, { student = false, mobile = false } = {}) {
     if (path === "/public/library") {
       return respond({ node: { name: "Academic library" }, folders, files: [], ancestors: [] });
     }
-    if (path.startsWith("/public/library/nodes/")) {
+    if (path.startsWith("/drive/nodes/") || path.startsWith("/public/library/nodes/")) {
       const folder = folders.find((item) => item.nodeId === path.split("/").at(-1));
-      return respond({ node: folder, folders: [], files: [file], ancestors: [] });
+      return respond({ node: folder, folders: [], files: [file, { ...file, nodeId: "fixture-second", name: "A second.pdf", slug: "a-second-pdf" }], ancestors: [] });
     }
     if (path.endsWith("/thumbnail")) {
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
@@ -195,4 +195,21 @@ test("guest dashboard has no horizontal overflow at every required width", async
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, width + "px overflows by " + overflow + "px");
   }
+});
+
+
+test("guest nested folder uses the student listing order and back navigation without exposing previews", async (t) => {
+  const guest = await fixture(t);
+  const student = await fixture(t, { student: true });
+  await guest.page.goto(origin + "/explore/f/fixture-year-1/year-1-materials?year=2");
+  await student.page.goto(origin + "/drive/folder/fixture-year-1");
+  for (const { page } of [guest, student]) {
+    await page.getByRole("heading", { name: "Year 1 Materials", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "A second.pdf", exact: true }).waitFor();
+    assert.deepEqual(await page.getByRole("main").getByRole("heading", { level: 4 }).allTextContents(), ["Fixture Notes.pdf", "A second.pdf"]);
+  }
+  const guestCard = guest.page.getByRole("link", { name: /Fixture Notes\.pdf/ });
+  assert.equal(await guestCard.getAttribute("href"), "/access/guest?resource=fixture-notes");
+  await guest.page.getByRole("button", { name: "Back to parent folder" }).click();
+  await guest.page.waitForURL((url) => url.pathname === "/explore");
 });

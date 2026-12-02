@@ -114,3 +114,35 @@ test("protected academic files cannot be shared publicly while unprotected refer
   assert.equal(metadata.status, 200);
   assert.equal((await request("/api/drive/shares/" + referenceShare.token + "/download")).status, 403, "public share links never download");
 });
+
+
+test("guest and student listings preserve identical Drive positions and reflect mirror changes", async () => {
+  const ordered = [
+    { drive_id: prefix + "-ordered-folder-z", name: "Z folder", kind: "folder", position: 0 },
+    { drive_id: prefix + "-ordered-folder-a", name: "A folder", kind: "folder", position: 1 },
+    { drive_id: prefix + "-ordered-file-z", name: "Z notes.pdf", kind: "file", position: 2 },
+    { drive_id: prefix + "-ordered-file-a", name: "A notes.pdf", kind: "file", position: 3 },
+  ];
+  await db("drive_nodes").insert(ordered.map((row) => ({ ...row, parent_drive_id: year3Folder,
+    mime_type: row.kind === "folder" ? "application/vnd.google-apps.folder" : "application/pdf", depth: 2,
+    path: "Year 3/" + row.name })));
+  const project = (data) => [data.folders, data.files].map((items) => items.map(({ nodeId, name, kind, mimeType, sizeBytes }) => ({ nodeId, name, kind, mimeType, sizeBytes })));
+  async function compare() {
+    const guest = await request("/api/public/library/nodes/" + year3Folder);
+    const signedIn = await request("/api/drive/nodes/" + year3Folder, { session: cookie(student) });
+    assert.equal(guest.status, 200);
+    assert.equal(guest.headers.get("cache-control"), "no-store");
+    assert.equal(signedIn.status, 200);
+    const { data } = await guest.json();
+    assert.deepEqual(project(data), project((await signedIn.json()).data));
+    return data;
+  }
+  const before = await compare();
+  assert.deepEqual(before.folders.map((item) => item.name), ["Z folder", "A folder"]);
+  assert.deepEqual(before.files.filter((item) => item.nodeId.includes("-ordered-file-")).map((item) => item.name), ["Z notes.pdf", "A notes.pdf"]);
+  await db("drive_nodes").where({ drive_id: ordered[2].drive_id }).update({ name: "Renamed notes.pdf", position: 4 });
+  await db("drive_nodes").where({ drive_id: ordered[3].drive_id }).del();
+  const after = await compare();
+  assert.ok(after.files.some((item) => item.name === "Renamed notes.pdf"));
+  assert.ok(!after.files.some((item) => item.nodeId === ordered[3].drive_id));
+});

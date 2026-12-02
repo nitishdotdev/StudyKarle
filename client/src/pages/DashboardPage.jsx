@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
+import DriveBrowsePage from "./DriveBrowsePage";
 import FolderGrid from "../components/drive/FolderGrid";
 import MaterialGrid from "../components/drive/MaterialGrid";
 import ContinueStudyingSection from "../components/drive/ContinueStudyingSection";
@@ -16,7 +17,7 @@ import useAuth from "../hooks/useAuth";
 import useFetch from "../hooks/useFetch";
 import useDelayedFlag from "../hooks/useDelayedFlag";
 import { fetchDriveRoot } from "../api/driveApi";
-import { publicRoot, publicFolder, publicThumbnailUrl } from "../api/publicLibraryApi";
+import { publicRoot, publicThumbnailUrl } from "../api/publicLibraryApi";
 import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
 import { readRecentResources, rememberResource, clearRecentResources } from "../utils/recentResources";
 
@@ -24,8 +25,8 @@ import { readRecentResources, rememberResource, clearRecentResources } from "../
 // mirror; guests read the public catalog. Both use the same layout, cards and
 // load states. Only the data source and link targets change by role.
 //
-// Routes: /dashboard (students, protected), /explore and /explore/f/:id/:slug
-// (guests and public URLs). Backend access rules still apply to every file.
+// Root routes: /dashboard (students) and /explore (guests).
+// Nested folders for both roles use DriveBrowsePage; access rules still apply.
 
 const GUEST_SEO_ROOT = {
   path: "/explore",
@@ -34,7 +35,7 @@ const GUEST_SEO_ROOT = {
 };
 
 function folderHref(folder) {
-  return "/explore/f/" + folder.nodeId + "/" + folder.slug;
+  return "/explore/f/" + encodeURIComponent(folder.nodeId) + "/" + folder.slug;
 }
 
 function fileHref(file) {
@@ -49,12 +50,12 @@ function thumbnailFor(file) {
   return publicThumbnailUrl(file.nodeId);
 }
 
-function LibraryDashboard({ isGuest, nodeId, year }) {
+function LibraryDashboard({ isGuest, year }) {
   const loader = function () {
     if (!isGuest) return fetchDriveRoot();
-    return nodeId ? publicFolder(nodeId) : publicRoot();
+    return publicRoot();
   };
-  const { data, loading, error, errorStatus, errorDetails, reload, refreshing } = useFetch(loader, [isGuest, nodeId]);
+  const { data, loading, error, errorStatus, errorDetails, reload, refreshing } = useFetch(loader, [isGuest]);
   const showSkeleton = useDelayedFlag(loading && !data, 200);
   const [recent, setRecent] = useState([]);
 
@@ -62,7 +63,7 @@ function LibraryDashboard({ isGuest, nodeId, year }) {
     function () {
       setRecent(isGuest ? readRecentResources() : []);
     },
-    [isGuest, nodeId]
+    [isGuest]
   );
 
   const allFolders = data ? data.folders || [] : [];
@@ -78,7 +79,7 @@ function LibraryDashboard({ isGuest, nodeId, year }) {
     refreshing: refreshing,
   });
 
-  const isRootView = isGuest && !nodeId && !year;
+  const isRootView = isGuest && !year;
   // "Browse Resources" heads the resource section for guests and students alike;
   // folder context is shown through the breadcrumb trail.
   const heading = "Browse Resources";
@@ -86,22 +87,9 @@ function LibraryDashboard({ isGuest, nodeId, year }) {
 
   return (
     <AppShell>
-      {isGuest && data && data.seo ? <Seo {...data.seo} /> : null}
-      {isGuest && !nodeId ? <Seo path={GUEST_SEO_ROOT.path} title={GUEST_SEO_ROOT.title} description={GUEST_SEO_ROOT.description} /> : null}
+      {isGuest ? <Seo path={GUEST_SEO_ROOT.path} title={GUEST_SEO_ROOT.title} description={GUEST_SEO_ROOT.description} /> : null}
 
       <section>
-        {isGuest && data && data.ancestors && data.ancestors.length ? (
-          <nav className="mb-4 text-sm text-text-secondary" aria-label="Breadcrumb">
-            {data.ancestors.map(function (a) {
-              return (
-                <Link key={a.nodeId} to={folderHref(a)} className="mr-2 underline">
-                  {a.name}
-                </Link>
-              );
-            })}
-          </nav>
-        ) : null}
-
         <h1 className="mb-5 font-headline-lg text-headline-lg text-text-primary">{heading}</h1>
 
         <SlowLoadNotice active={loading && !data} onRetry={reload} />
@@ -206,5 +194,6 @@ export default function DashboardPage() {
   if (isAuthenticated && nodeId) {
     return <Navigate to={"/drive/folder/" + encodeURIComponent(nodeId)} replace />;
   }
-  return <LibraryDashboard isGuest={!isAuthenticated} nodeId={nodeId} year={params.get("year")} />;
+  if (nodeId) return <DriveBrowsePage isGuest />;
+  return <LibraryDashboard isGuest={!isAuthenticated} year={params.get("year")} />;
 }

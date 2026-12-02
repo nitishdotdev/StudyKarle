@@ -6,6 +6,12 @@
 
 ---
 
+## Guest folder listing parity (2026-12-02)
+
+- Both nested folder routes render `DriveBrowsePage` with role-specific endpoints and links. Both endpoints already read the same ordered `drive_nodes` mirror; guest folder views no longer apply the root-only year filter.
+- Guest catalog JSON is non-cacheable, and guest cards use the existing content-free placeholder as a local SVG instead of requesting it for every file, preserving rate-limit capacity. Paid PDF access is unchanged.
+- Added browser and PostgreSQL parity regressions; CI verification pending at handoff.
+
 ## Branding refresh (2026-12-02)
 
 - PR #57 adds the owner-approved S-shaped StudyKarle mark in `client/public/studykarle-logo.svg` to public, app and authentication layouts, favicon and organization metadata.

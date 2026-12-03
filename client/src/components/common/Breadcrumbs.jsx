@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 export default function Breadcrumbs({ items, homePath = "/dashboard" }) {
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-2 text-body-sm text-text-muted mb-4">
+    <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-2 text-body-sm text-text-secondary mb-4">
       <Link to={homePath} className="hover:text-primary transition-colors">
         Home
       </Link>

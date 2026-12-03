@@ -14,7 +14,7 @@ module.exports = Object.freeze({
   },
   "1LMH0QWBeb7FdxvCPQzapNJ_zxAeKRMV1": {
     slug: "sem-4",
-    heading: "AKTU B.Tech Semester 4 Study Resources",
+    heading: "AKTU B.Tech Semester 4 Notes and Study Materials",
     answer: "StudyKarle’s Semester 4 collection includes Python Programming, Sensors and Instrumentation, and Technical Communication. Open a subject folder to see its available notes and practice materials, and match the subject and course code to your syllabus.",
   },
   "18FebVpWpdxpbog3IV_gJfNAuJQtfM-CL": {
@@ -49,18 +49,18 @@ module.exports = Object.freeze({
   },
   "1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7": {
     slug: "ds",
-    heading: "AKTU Data Structures (BCS301) Notes and Questions",
-    answer: "StudyKarle’s Semester 3 Data Structures folder includes notes, previous-year questions, assignments and lab material. For exam practice, trace a search or sort by hand, then write down its time complexity and the assumptions that make it valid.",
+    heading: "AKTU Data Structures (DS, BCS301) Notes and PYQs",
+    answer: "StudyKarle’s AKTU Semester 3 Data Structures (DS) collection includes notes, previous-year questions (PYQs), assignments and lab material. For exam practice, trace a search or sort by hand, then write down its time complexity and the assumptions that make it valid.",
   },
   "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi": {
     slug: "coa",
-    heading: "AKTU Computer Organization and Architecture (BCS302) Notes",
-    answer: "StudyKarle’s Semester 3 COA folder includes notes, previous-year questions, assignments and lab material. When revising instruction pipelines, draw the steps on a cycle-by-cycle timeline and show where a dependency or stall would change the total.",
+    heading: "AKTU Computer Organization and Architecture (COA, BCS302) Notes and PYQs",
+    answer: "StudyKarle’s AKTU Semester 3 Computer Organization and Architecture (COA) collection includes notes, previous-year questions (PYQs), assignments and lab material. When revising instruction pipelines, draw the steps on a cycle-by-cycle timeline and show where a dependency or stall would change the total.",
   },
   "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9": {
     slug: "dstl",
-    heading: "AKTU Discrete Structures and Theory of Logic (BCS303) Notes",
-    answer: "StudyKarle’s Semester 3 DSTL folder includes notes, assignments and previous-year papers. When revising logic and graph problems, write a truth table to check an equivalence and give a counterexample when a claimed statement is false.",
+    heading: "AKTU Discrete Structures and Theory of Logic (DSTL, BCS303) Notes and PYQs",
+    answer: "StudyKarle’s AKTU Semester 3 Discrete Structures and Theory of Logic (DSTL) collection includes notes, assignments and previous-year question papers (PYQs). When revising logic and graph problems, write a truth table to check an equivalence and give a counterexample when a claimed statement is false.",
   },
   "1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU": {
     slug: "sem-1-physics-group",

@@ -108,6 +108,8 @@ test("the public dashboard links to Year 2 and client navigation applies the cat
   }
   await page.getByRole("link", { name: /^Year 2/ }).click();
   await page.getByRole("heading", { level: 1, name: heading }).waitFor();
+  const breadcrumbLink = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Library" });
+  assert.equal(await breadcrumbLink.evaluate((link) => getComputedStyle(link).color), "rgb(71, 85, 105)");
   assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
   assert.equal(await page.title(), seo.title);
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), canonical);

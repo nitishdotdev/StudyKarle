@@ -133,6 +133,36 @@ test("an authenticated dashboard is noindex and has no canonical", async (t) => 
   assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
 });
 
+test("catalog fallback remains visible until the application stylesheet is ready", async (t) => {
+  const context = await browser.newContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  let releaseStyles;
+  const stylesDelayed = new Promise((resolve) => { releaseStyles = resolve; });
+  t.after(releaseStyles);
+  await page.route("**/stylesheet-wait-check", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<!doctype html><h1 id="catalog-fallback">Server catalog</h1><script type="module" src="/resource-app.js"></script>',
+  }));
+  await page.route("**/assets/*.css", async (route) => {
+    await stylesDelayed;
+    await route.fulfill({ contentType: "text/css", body: "h1 { font-size: 1.5rem; }" });
+  });
+  await page.route("**/assets/*.js", (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: 'document.querySelector("#catalog-fallback").textContent = "Application catalog";',
+  }));
+
+  const entry = page.waitForResponse((response) => new URL(response.url()).pathname.match(/^\/assets\/.*\.js$/));
+  await page.goto(origin + "/stylesheet-wait-check", { waitUntil: "commit" });
+  const preload = await entry;
+  await preload.finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.locator("#catalog-fallback").textContent(), "Server catalog");
+  releaseStyles();
+  await page.getByRole("heading", { name: "Application catalog" }).waitFor();
+});
+
 const GUEST_DESKTOP = ["Dashboard", "Search", "Get Access", "Help & Support"];
 const GUEST_MOBILE = ["Dashboard", "Search", "Get Access", "Settings"];
 const STUDENT_DESKTOP = ["Dashboard", "Search", "Saved Notes", "Community Upload", "Feedback", "Help & Support", "Settings"];

@@ -21,11 +21,11 @@ module.exports = {
   root: asyncHandler(async function (req, res) { res.set("Cache-Control", "no-store"); return ApiResponse.ok(res, await library.root()); }),
   folder: asyncHandler(async function (req, res) {
     res.set("Cache-Control", "no-store");
-    const data = await library.folder(req.params.nodeId);
+    const data = await lookup("folder", req.params.nodeId);
     return ApiResponse.ok(res, { ...data, seo: pageMetadata(data) });
   }),
   file: asyncHandler(async function (req, res) {
-    const data = await library.file(req.params.nodeId);
+    const data = await lookup("file", req.params.nodeId);
     return ApiResponse.ok(res, { ...data, seo: pageMetadata(data) });
   }),
   search: asyncHandler(async function (req, res) { return ApiResponse.ok(res, { items: await library.search(req.query.q) }); }),

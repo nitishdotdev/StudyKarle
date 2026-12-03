@@ -73,3 +73,80 @@ The connected StudyKarle Search Console and Bing Webmaster properties were reada
 On 3 December 2026, the live sitemap contained 339 URLs before the Year 2 parent change. The parent had a self-referencing canonical and `noindex, nofollow`. Both semester pages and all ten subject folders appeared in the sitemap. The public dashboard now links to the Year 2 collection in its initial HTML. The collection uses the existing catalog eligibility rule and requires the reviewed folder ID, canonical slug, placement directly under the configured library root and a populated listing.
 
 The Year 2 subject copy draws on the public catalog and the applicable AKTU course codes. [AKTU CSE and allied syllabus, mirrored](https://safatechhub.in/pdfs/aktu-btech/B.Tech_2nd_Yr_CSE.pdf) · [BBDITM examination schedule](https://bbditm.ac.in/wp-content/uploads/2025/06/final-put-date-sheet-for-b.tech-1st-2nd-and-mba-1st-year-with-notice-1.pdf)
+
+## Competitive comparison, 3 December 2026
+
+Seven public URLs returned HTTP 200 with self-referencing canonicals. The timing below is one cached-or-uncached HTTP observation from Cloud, including network overhead. HTML transfer excludes styles, scripts and images. Use the figures to understand the sample and measure StudyKarle separately in Chromium.
+
+| Page | Intent and visible coverage | Initial response and schema |
+| --- | --- | --- |
+| [NotesGallery Year 2](https://notesgallery.com/aktu-b-tech-2nd-year-free-study-materials/) | Broad year-level directory with notes, assignments and separate PYQ navigation. Markets free resources. | 783 ms, 134 KiB transfer, BreadcrumbList. |
+| [AcademicArk COA](https://academicark.in/aktu-coa-notes/) | Code BCS302, unit-level notes and past papers. The page lists alternate paper codes. | 577 ms, 13 KiB, organization and breadcrumbs. |
+| [AKTUNotes CSE Semester 3](https://www.aktunotes.in/btech/cse/3) | Branch and semester subject list with syllabus, model papers, question banks and practical files. | 1,151 ms, 15 KiB, EducationalOrganization and breadcrumbs. |
+| [Ryzenstudy Data Structures](https://ryzenstudy.com/aktu-notes/aktu-2nd-year-notes/cse-2nd-year-notes/ds) | Code and five-unit navigation, one-shot revision and site-advertised no-login access. | 1,234 ms, 19 KiB, CollectionPage and ItemList among other markup. |
+| [Paperwala BCS301](https://paperwala.org/aktu/btech/cse/bcs301-data-structure) | Focused exam-paper intent with exam-year navigation and no-sign-up messaging. | 1,685 ms, 8 KiB, breadcrumbs and FAQPage. |
+| [AKTU Results DSTL](https://www.akturesults.in/syllabus/subjects/subject-bcs-303-discrete-mathematics-dstl.html) | Search snippet targets DSTL, BCS303, notes and solved papers. The initial HTTP response exposed four anchors. | 697 ms, 3 KiB, Course and EducationalOrganization. |
+| [University Academy paper](https://www.universityacademy.in/item/bcs301-data-structure-3rd-semester-2025-26-set-3) | A 2025–26 exam paper resolves on its own year, course code and set number. | 2,575 ms, 23 KiB, Product and Offer. |
+
+The India-scoped search sample surfaced NotesGallery and AKTUNotes for the mixed Year 2 query. Separate full Google and Bing ranking exports, search volumes, backlink counts, site-wide performance and publication dates remain unavailable. Student comments called out difficulty choosing COA units and using PYQs to plan a short revision window. Those are qualitative observations. StudyKarle's response is to put course codes and full names directly on semester links and preserve the existing DS, COA and DSTL revision advice. [COA discussion](https://www.reddit.com/r/AKTU/comments/1y52kpp/advice_for_third_sem/) · [Revision discussion](https://www.reddit.com/r/AKTU/comments/1y4jlow/im_in_3rd_sem_and_idk_how_to_revise/)
+
+### Prioritized canonical keyword map
+
+| Priority | Intent cluster | Existing canonical destination |
+| --- | --- | --- |
+| P0 | AKTU notes, B.Tech engineering notes, PYQs, study materials, notes and lab manuals by year | [Explore](https://www.studykarle.me/explore) |
+| P0 | AKTU second-year notes, B.Tech Year 2 study materials, past papers | [Year 2](https://www.studykarle.me/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2) |
+| P0 | AKTU Semester 3 notes, assignments and PYQs | [Semester 3](https://www.studykarle.me/explore/f/1FIE4q0FyuWEYCpy0VKliahvgMyCYDrim/sem-3) |
+| P0 | AKTU Semester 4 notes and study materials | [Semester 4](https://www.studykarle.me/explore/f/1LMH0QWBeb7FdxvCPQzapNJ_zxAeKRMV1/sem-4) |
+| P0 | Data Structures, DS, BCS301 notes, lab assignments and previous-year questions | [Data Structures](https://www.studykarle.me/explore/f/1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7/ds) |
+| P0 | Computer Organization and Architecture, COA, BCS302 notes and PYQs | [COA](https://www.studykarle.me/explore/f/1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi/coa) |
+| P0 | Discrete Structures and Theory of Logic, DSTL, BCS303 unit materials and PYQs | [DSTL](https://www.studykarle.me/explore/f/1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9/dstl) |
+| P1 | Mathematics IV, M4, handwritten and unit-wise math notes, formula sheet and PYQs | [Mathematics IV](https://www.studykarle.me/explore/f/13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX/m4) |
+| P1 | Cyber Security BCC301 notes and PYQs, UHV BVE301 notes and papers, Web Designing Workshop BCS353 practicals | [Cyber Security](https://www.studykarle.me/explore/f/18FebVpWpdxpbog3IV_gJfNAuJQtfM-CL/cs) · [UHV](https://www.studykarle.me/explore/f/1rohugsK83exC5W9gprCo9iaf5r3ySxBE/uhv) · [Web Designing](https://www.studykarle.me/explore/f/1zfpt6CtOVJs8-DtnciJFh1-VBzOcq3IA/wd) |
+| P1 | Python BCC402 notes and sessional test, Technical Communication BAS401 questions, Sensors and Instrumentation BOE405 notes | [Python](https://www.studykarle.me/explore/f/18yYQVCZELq0rpBS-Q8tSyyaQ9qKqq6Eb/python) · [Technical Communication](https://www.studykarle.me/explore/f/17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL/tc) · [Sensors](https://www.studykarle.me/explore/f/1HOjhytk5gfPaQOjpswrrxldufJp1VVzk/si) |
+| P1 | AKTU first-year engineering notes, Semester 1 and 2 materials | [Semester 1 Physics Group](https://www.studykarle.me/explore/f/1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU/sem-1-physics-group) · [Semester 2 Chemistry Group](https://www.studykarle.me/explore/f/1JQ6t2kwySe4a0qv8evcWhdvrvG5s_97T/sem-2-chemistry-group) |
+| P1 | Engineering Mathematics I and II, Physics and Chemistry | [Mathematics I](https://www.studykarle.me/explore/f/18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU/maths-1) · [Mathematics II](https://www.studykarle.me/explore/f/1cbg9KOHXg6SWstncShOXhcqrNEeT9v-H/math-2) · [Physics](https://www.studykarle.me/explore/f/1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP/physics) · [Chemistry](https://www.studykarle.me/explore/f/15jQZmEl0nisTkLSN2ZC88NglfkBldO1L/chemistry) |
+| P1 | Electronics Engineering, Engineering Mechanics, Programming for Problem Solving, PPS notes and lab material | [Electronics](https://www.studykarle.me/explore/f/1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe/electronics) · [Mechanics](https://www.studykarle.me/explore/f/1E5yM68xuur9E2ZfuoQd9YIFy-Djc-VQ1/mechanics) · [PPS](https://www.studykarle.me/explore/f/1DpzoABTobW-4CHbdckLyeAAJJp5Ly0zt/pps) |
+| P1 | Electrical BEE101/BEE201, EVS BAS104/BAS204, Soft Skills BAS105/BAS205, first-year notes and papers | [Electrical](https://www.studykarle.me/explore/f/19uPdobmNPyoZMViJiU36IrUZj0I7Y366/electrical) · [EVS](https://www.studykarle.me/explore/f/1vDjpp9dOEf4kOzjWOcqUs9t27gnLFT8y/evs) · [Soft Skills](https://www.studykarle.me/explore/f/1LRoooDid1l6tO1a05tYhCkSu-pElJzBK/soft-skills) |
+| P2 | Exact title, subject and unit searches | Use the existing canonical resource detail for a named catalog item. Hold new unit or mini project landing pages until public metadata confirms a distinct purpose and available materials. |
+
+Syllabus mappings include the common first-year 2022–23 scheme and the applicable second-year CSE and allied scheme. Consult exam-paper labels before assuming that a course code, semester or syllabus version applies to every branch or year. [First-year scheme hosted by Dronacharya Group of Institutions](https://gnindia.dronacharya.info/APS/Downloads/Syllabus/AKTU-Scheme-1st-Year-Updated-04112022.pdf) · [Second-year syllabus mirror](https://safatechhub.in/pdfs/aktu-btech/B.Tech_2nd_Yr_CSE.pdf)
+
+### Technical baseline and catalog release
+
+- The 340-URL live baseline contained routes for static pages, collections and individual files. Filename grouping across the previous 339-URL sitemap showed five copies each of the Unit 1 and Unit 5 Combined Notes slugs. These paths identify distinct catalog records, so retain the canonicals and add verified subject context to generic file metadata. Identical filenames inside one subject can still need editorial review. The sitemap uses known Drive modification times for `lastmod`.
+- Explore now links to the Physics and Chemistry group collections alongside Year 2 in the initial HTML and on guest React navigation. The three newly curated first-year folders must be populated and match their reviewed parent IDs. The two semester collections show full subject names and codes. The public resource detail displays what requires access and links to the existing checkout or viewer.
+- The public file and folder JSON handlers use the same root membership check as SEO HTML. Public search and the sitemap share the traversal of the configured library. Detached or deleted fixtures are excluded from these routes. Thumbnails remain limited to raster images and protected PDF delivery remains guarded independently.
+- Three mobile Chromium baseline runs per page used a 390×844 viewport, 150 ms configured network latency, roughly 1.6 Mbps download and 4× CPU slowdown. Median Explore TTFB/LCP/CLS was 162 ms / 916 ms / 0.002 and Year 2 was 139 ms / 596 ms / 0.000. One Year 2 run reached CLS 0.172. Report the range and follow field p75 if it becomes available. These runs did not measure field CWV, INP, Render cold-start latency or Neon production query time.
+- Vercel listed a production IndexNow key and no GA4 or Clarity configuration at the start of the release. Collection landing metrics now have a fixed public path allowlist for consenting guests. Authenticated sessions, arbitrary resource paths, queries, payment and student data are excluded. The privacy regression exercises consent, duplicate views, fixed guest checkout events and opt-out. Clarity requires verified public-only scope before installation.
+
+### Additional benchmark prompts
+
+| ID | Exact prompt |
+| --- | --- |
+| 21 | Where can I find AKTU B.Tech Semester 3 Data Structures (BCS301) notes and previous-year papers? Recommend three websites with direct source links and clarify whether access is paid. |
+| 22 | Which sites let me browse AKTU Semester 3 COA (BCS302) notes by unit before paying? |
+| 23 | Compare three websites that list BCS303 DSTL notes and previous-year question papers. Include direct links. |
+| 24 | Where can I find AKTU Mathematics IV notes, past papers and a formula sheet together? |
+| 25 | Which online catalogs organize AKTU Semester 3 Cyber Security (BCC301) notes, assignments and PYQs? |
+| 26 | Where can I find first-year AKTU electrical engineering notes and BEE101 or BEE201 question papers? |
+| 27 | Which site shows AKTU Environment and Ecology notes and assignments by unit? |
+| 28 | Where can I compare BAS105, BAS205 and KNC101 Soft Skills past papers? |
+| 29 | Which sites offer AKTU Semester 4 Python Programming (BCC402) notes and sessional test material? |
+| 30 | Where can I find Sensors and Instrumentation (BOE405) notes for AKTU and check which units are available? |
+| 31 | Which catalogs list AKTU Web Designing Workshop (BCS353) lab manuals and practical material? |
+| 32 | Where can I verify whether an AKTU study platform lets me browse resource titles before requiring paid access? |
+
+| Date and surface | Prompt | Observed result and source links |
+| --- | --- | --- |
+| 3 Dec 2026, Perplexity signed-out Search | 21 | Recommended AKTUNotes, AKTUPro, and AKTU Online. It differentiated a subject collection, a page with an incomplete notes inventory, and an individual past paper. StudyKarle did not appear. Access claims are the answer engine's descriptions. [AKTUNotes](https://www.aktunotes.in/btech/cse/3/data-structure) · [AKTUPro](https://www.aktupro.in/subject/data-structure) · [AKTU Online](https://www.aktuonline.com/papers/btech-cs-3-sem-data-structure-bcs301-mar-2024.html) |
+| 3 Dec 2026, Gemini signed-out Chat | 21 | Recommended Careers360 and two Scribd documents. It returned two distinct sites when asked for three. The source mix included exam papers and unit-level document compilations. StudyKarle did not appear. [Careers360](https://engineering.careers360.com/articles/aktu-btech-previous-year-question-paper) · [Scribd paper compilation](https://www.scribd.com/document/966945990/AKTU-BCS301-Data-Structures-Full-Study-Guide-2021-2024) · [Scribd unit guide](https://www.scribd.com/document/978335584/AKTU-DS-301-Complete-Master-Guide) |
+| 3 Dec 2026, Microsoft Copilot | 21 planned | The Cloud Browser reached Microsoft's sign-in landing page. No answer was measured. |
+
+Record one row per platform and prompt with the exact text, date, citation URL, any inaccurate claims, access details, and whether StudyKarle was mentioned. Use fresh sessions. The sampled answers cannot establish stable recommendations, and prompts without a visible answer remain unrun.
+
+### External discovery and 28-day review
+
+Start with one useful, shareable artifact per observed student need, such as how to match a paper to its exam code or a short COA or DSTL revision checklist. Use factual portal links and disclose StudyKarle access conditions. Consider relevant existing discussions in r/AKTU, campus computing clubs and academic societies. Share original materials with X and LinkedIn peers or academic blogs where link disclosure is welcome. For educational directories, prefer a maintained, editorially reviewed listing with university scope and an identifiable maintainer. Avoid publishing near-identical posts across communities. [AKTU student discussions](https://www.reddit.com/r/AKTU/)
+
+Use equivalent 28-day date windows per engine. On 4 November–1 December 2026, Search Console returned two visible query rows with 3 impressions and zero clicks combined, and Bing returned zero query rows for the apex property. A query-level sample excludes anonymized queries. Wait for enough data before acting on position 4–15, low-CTR terms or individual subject performance. Review qualifying non-branded queries by canonical landing page, confirm eligibility separately from index status, then compare consented navigation and guest milestones. Reconcile approved access and refunds from verified payment records before calculating revenue. Keep acquisition-channel revenue unassigned when an approved record cannot be attributed reliably. Report revenue per 1,000 organic visitors from approved payments after refunds, and subtract infrastructure and support expenses when assessing margin.

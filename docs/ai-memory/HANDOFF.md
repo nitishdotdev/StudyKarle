@@ -275,3 +275,10 @@ offline PDF/library/search/download (no service worker).
 - The Year 2 parent is now eligible in source only when the reviewed folder is populated at the library root. The six subject metadata updates use live catalog listings and verified AKTU course codes. The existing SSR listings, API metadata, and paid access flow supply the content and navigation.
 - The Search Console reporting connector showed the canonical sitemap processed with 339 discovered entries and zero errors or warnings before this release. Vercel has a production IndexNow key. The live portals require a signed-in browser for changes and individual URL inspection.
 - Vercel Preview routing continues to exclude the production backend. Render lists a standalone staging service, so older references to staging being absent should be treated as historical. Vercel does not route Preview API or catalog requests there.
+
+## Competitive catalog refinement (2026-12-03)
+
+- Continued PR #68 from `6ee634f` on `feat/catalog-search-intent-refinement`. Explore links to the two curated first-year semester groups, and three reviewed subject folders gain scoped eligibility. Semester links use full names and course codes. Repeated file names carry the reviewed subject context, and resource details explain protected access.
+- Public search and the sitemap share the configured-library traversal. Public detail JSON uses the same library membership check as SEO HTML and thumbnails. Isolated database regressions cover detached and deleted records, different subjects with the same filename and sitemap eligibility.
+- Analytics accepts consented guest visits on the fixed set of public landing routes. The production Vercel project listed an IndexNow key without GA4 or Clarity configuration. The test verifies that acquisition events and guest payment-proof milestones omit private inputs.
+- The organic discovery document records competing pages, current keyword targets, mobile lab baselines and verified Gemini and Perplexity samples. Remote ai-memory tools were unavailable and this handoff uses repository documentation.

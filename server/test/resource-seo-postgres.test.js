@@ -32,6 +32,8 @@ const nodes = [
   ["empty-physics", "first-year-notes", "Physics"],
   ["moved-electronics", "physics-group", "Electronics"],
   ["electronics-unit", "moved-electronics", "Unit 1"],
+  ["soft-skills", "first-year-notes", "Soft Skills"],
+  ["soft-skills-notes", "soft-skills", "Notes.pdf", "file"],
   ["year-two", "seo-root-fixture", "Year 2"],
   ["other-year-two", "seo-root-fixture", "Year 2"],
   ["year-three", "seo-root-fixture", "Year 3"],
@@ -59,6 +61,7 @@ const catalogIds = {
   "math-one": "18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU",
   "empty-physics": "1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP",
   "moved-electronics": "1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe",
+  "soft-skills": "1LRoooDid1l6tO1a05tYhCkSu-pElJzBK",
 };
 const id = (name) => catalogIds[name] || (yearTwoSubjects.some(([subject]) => subject === name) ? name : "seo-fixture-" + name);
 const paths = {
@@ -156,13 +159,41 @@ test("out-of-scope details are noindex and detached or deleted entries return 40
   assert.match(await nonIndexed.text(), /name="robots" content="noindex, nofollow"/);
   const detached = await fetch(origin + "/seo/resource/" + id("detached-file") + "/detached-pdf");
   assert.equal(detached.status, 404);
+  assert.equal((await fetch(origin + "/api/public/library/nodes/" + id("detached-sem"))).status, 404);
+  assert.equal((await fetch(origin + "/api/public/library/files/" + id("detached-file"))).status, 404);
+  const detachedSearch = await fetch(origin + "/api/public/library/search?q=Detached").then((response) => response.json());
+  assert.deepEqual(detachedSearch.data.items, []);
+  const publicSearch = await fetch(origin + "/api/public/library/search?q=Data%20Structures").then((response) => response.json());
+  assert.ok(publicSearch.data.items.some((item) => item.nodeId === id("subject3")));
 
   await db("drive_nodes").where({ drive_id: id("file4") }).del();
   const deleted = await fetch(origin + "/seo" + paths.fileFour);
   assert.equal(deleted.status, 404);
+  assert.equal((await fetch(origin + "/api/public/library/files/" + id("file4"))).status, 404);
   assert.equal(deleted.headers.get("x-robots-tag"), "noindex, nofollow");
   const sitemap = await fetch(origin + "/seo/sitemap.xml");
   assert.ok(!(await sitemap.text()).includes(paths.fileFour));
+});
+
+test("semester links identify reviewed subjects and generic file titles carry subject context", async () => {
+  const semester = await fetch(origin + "/seo/folder/" + id("sem3") + "/semester-3").then((response) => response.text());
+  const first = yearTwoSubjects[0][0];
+  const second = yearTwoSubjects[1][0];
+  assert.ok(semester.includes('href="/explore/f/' + first + '/coa">Computer Organization and Architecture (COA, BCS302)</a>'));
+  const { data: { seo: semesterSeo } } = await fetch(origin + "/api/public/library/nodes/" + id("sem3")).then((response) => response.json());
+  assert.equal(semesterSeo.folderLabels[second], "Cyber Security (BCC301)");
+  const titles = [];
+  for (const subject of [first, second]) {
+    const fileId = id(subject + "-notes");
+    const page = await fetch(origin + "/seo/resource/" + fileId + "/notes-pdf").then((response) => response.text());
+    const { data: { seo } } = await fetch(origin + "/api/public/library/files/" + fileId).then((response) => response.json());
+    assert.equal(seo.heading, "Notes.pdf for " + semesterSeo.folderLabels[subject]);
+    assert.ok(page.includes("<h1>" + seo.heading + "</h1>"));
+    assert.ok(page.includes(seo.accessNotice));
+    assert.ok(page.includes('rel="canonical" href="' + site + seo.path + '"'));
+    titles.push(seo.title);
+  }
+  assert.notEqual(titles[0], titles[1]);
 });
 
 test("the Year 2 collection and every subject share metadata and crawlable listings across HTML and API", async () => {
@@ -193,7 +224,7 @@ test("the Year 2 collection and every subject share metadata and crawlable listi
     assert.equal((html.match(/<h1>/g) || []).length, 1);
     assert.ok(html.includes("<h1>" + escape(seo.heading) + "</h1>"));
     assert.ok(html.includes(escape(seo.answer)));
-    assert.match(seo.answer, /protected files require approved StudyKarle access/);
+    assert.match(seo.answer, /Protected files require approved StudyKarle access/);
     if (["ds", "coa", "dstl"].includes(slug)) {
       assert.ok(seo.title.includes(slug.toUpperCase()), slug);
       assert.ok(seo.title.includes("PYQs"), slug);
@@ -254,6 +285,7 @@ test("reviewed first-year folders enter the sitemap only at their expected locat
   const folders = [
     ["physics-group", "sem-1-physics-group", true],
     ["math-one", "maths-1", true],
+    ["soft-skills", "soft-skills", true],
     ["math-one-unit", "unit-1", false],
     ["empty-physics", "physics", false],
     ["moved-electronics", "electronics", false],

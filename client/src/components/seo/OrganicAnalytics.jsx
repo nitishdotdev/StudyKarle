@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
+import useAuth from "../../hooks/useAuth";
 import {
   getAnalyticsChoice,
   organicAnalyticsAvailable,
@@ -10,12 +11,13 @@ import {
 export function AnalyticsPreference() {
   const [choice, setChoice] = useState(getAnalyticsChoice);
   const { pathname } = useLocation();
+  const { loading, isAuthenticated } = useAuth();
   if (!organicAnalyticsAvailable()) return null;
 
   function select(value) {
     if (!setAnalyticsChoice(value)) return;
     setChoice(value);
-    syncOrganicAnalytics(pathname);
+    syncOrganicAnalytics(pathname, !loading && !isAuthenticated);
   }
 
   return (
@@ -31,12 +33,13 @@ export function AnalyticsPreference() {
 
 export default function OrganicAnalytics() {
   const { pathname } = useLocation();
+  const { loading, isAuthenticated } = useAuth();
   useEffect(() => {
     if (!organicAnalyticsAvailable()) return undefined;
-    const sync = () => syncOrganicAnalytics(pathname);
+    const sync = () => syncOrganicAnalytics(pathname, !loading && !isAuthenticated);
     sync();
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [pathname]);
+  }, [pathname, loading, isAuthenticated]);
   return null;
 }

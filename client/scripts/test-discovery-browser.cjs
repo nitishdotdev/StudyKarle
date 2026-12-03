@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { before, after, test } = require("node:test");
 const { chromium } = require("playwright");
 
-const origin = "http://127.0.0.1:4173";
+const origin = process.env.STUDYKARLE_TEST_ORIGIN || "http://127.0.0.1:4173";
 const file = {
   nodeId: "fixture-notes",
   name: "Fixture Notes.pdf",
@@ -95,11 +95,17 @@ test("the public dashboard links to Year 2 and client navigation applies the cat
   t.after(() => fallback.close());
   const staticPage = await fallback.newPage();
   await staticPage.goto(origin + "/explore/index.html");
-  assert.equal(await staticPage.getByRole("link", { name: "Browse AKTU B.Tech Year 2 by semester" }).getAttribute("href"), path);
+  const { academicCollections } = await import("../src/content/academic-collections.mjs");
+  for (const { label, path: collectionPath } of academicCollections) {
+    assert.equal(await staticPage.getByRole("link", { name: label, exact: true }).getAttribute("href"), collectionPath);
+  }
 
   const seo = { path, title: heading + " | StudyKarle", description, heading, answer: description, pageType: "CollectionPage", extraGraph: [breadcrumb], noindex: false };
   const { page } = await fixture(t, { yearTwo: { node, seo, ancestors: [], folders: semesters, files: [] } });
   await page.goto(origin + "/explore");
+  for (const { label, path: collectionPath } of academicCollections) {
+    assert.equal(await page.getByRole("link", { name: label, exact: true }).getAttribute("href"), collectionPath);
+  }
   await page.getByRole("link", { name: /^Year 2/ }).click();
   await page.getByRole("heading", { level: 1, name: heading }).waitFor();
   assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
@@ -289,7 +295,7 @@ test("guest and student history is below folders and clear is account scoped", a
     const main = page.getByRole("main");
     await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor();
     assert.equal(await main.getByRole("heading", { name: "Continue Studying", exact: true }).count(), 0);
-    const headings = await main.getByRole("heading", { level: 3 }).allTextContents();
+    const headings = await main.getByRole("heading", { level: 2 }).allTextContents();
     assert.ok(headings.indexOf("Folders") >= 0);
     assert.ok(headings.indexOf("Folders") < headings.indexOf("Recently Viewed"));
     assert.equal(await main.getByText("Other history.pdf", { exact: true }).count(), 0);

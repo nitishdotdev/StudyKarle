@@ -187,11 +187,20 @@ if (!entry) throw new Error("Missing Vite entry for resource pages");
 const styles = Array.from(base.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="(\/assets\/[^"]+)"/g), (match) => match[1]);
 if (!styles.length) throw new Error("Missing Vite styles for resource pages");
 await writeFile(new URL("resource-app.js", root), `
-for (const href of ${JSON.stringify(styles)}) {
+const preload = document.createElement("link");
+preload.rel = "modulepreload";
+preload.href = ${JSON.stringify(entry)};
+document.head.appendChild(preload);
+
+const stylesReady = ${JSON.stringify(styles)}.map((href) => new Promise((resolve) => {
   const stylesheet = document.createElement("link");
   stylesheet.rel = "stylesheet";
   stylesheet.href = href;
+  stylesheet.onload = resolve;
+  stylesheet.onerror = resolve;
   document.head.appendChild(stylesheet);
-}
-import(${JSON.stringify(entry)});
+}));
+
+// Keep the readable server HTML on screen until the app can render with CSS.
+Promise.all(stylesReady).then(() => import(${JSON.stringify(entry)}));
 `);

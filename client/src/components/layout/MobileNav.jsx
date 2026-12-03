@@ -44,7 +44,7 @@ export default function MobileNav() {
             className={function (props) {
               return (
                 'flex min-w-0 flex-col items-center gap-1 px-1 py-1.5 rounded-lg text-center ' +
-                (props.isActive ? 'text-primary' : 'text-text-muted')
+                (props.isActive ? 'text-primary' : 'text-text-secondary')
               );
             }}
           >

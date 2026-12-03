@@ -85,17 +85,25 @@ function renderHtmlShell(opts) {
     safeJsonLd(opts.schema) +
     "</script>\n" +
     "  <style>" +
-    "body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#111827;background:#f8fafc;line-height:1.5}" +
-    "header,main,footer{max-width:960px;margin:0 auto;padding:24px 16px}" +
-    "header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;background:#fff}" +
-    "a{color:#2563eb;text-decoration:none}a:hover{text-decoration:underline}" +
-    ".card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px}" +
-    ".cta{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600}" +
-    "ul.items{list-style:none;padding:0;display:grid;gap:10px}" +
+    "body{margin:0}" +
+    ".catalog-fallback{min-height:100vh;font-family:Inter,system-ui,sans-serif;color:#111827;background:#f8fafc;font-size:16px;line-height:24px}" +
+    ".catalog-fallback header,.catalog-fallback main,.catalog-fallback footer{box-sizing:border-box;max-width:960px;margin:0 auto;padding:24px 16px}" +
+    ".catalog-fallback header{min-height:64px;padding:8px 16px;display:flex;gap:12px;justify-content:space-between;align-items:center;background:#fff}" +
+    ".catalog-fallback header nav{text-align:right;font-size:14px;line-height:20px}" +
+    ".catalog-fallback main>nav{min-height:44px;align-content:center;margin-bottom:16px;font-size:14px;overflow-wrap:anywhere}" +
+    ".catalog-fallback h1{margin:0 0 4px;font-size:28px;font-weight:600;line-height:36px;letter-spacing:-.01em;overflow-wrap:anywhere}" +
+    ".catalog-fallback p{margin:0;font-size:16px;line-height:24px}" +
+    ".catalog-fallback h2{margin:32px 0 16px;font-size:20px;font-weight:600;line-height:28px}" +
+    ".catalog-fallback a{color:#2563eb;text-decoration:none}.catalog-fallback a:hover{text-decoration:underline}" +
+    ".catalog-fallback .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px}" +
+    ".catalog-fallback .cta{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600}" +
+    ".catalog-fallback ul.items{list-style:none;margin:0;padding:0;display:grid;gap:10px}" +
     "</style>\n" +
     '<script type="module" src="/resource-app.js"></script>\n' +
     "</head>\n" +
-    '<body><div id="root">\n' +
+    '<body><div id="root" data-catalog-path="' + escapeHtml(opts.path) +
+    '" data-catalog-heading="' + escapeHtml(opts.heading) +
+    '" data-catalog-answer="' + escapeHtml(opts.answer) + '"><div class="catalog-fallback">\n' +
     '  <header><a href="' + SITE_URL + '/"><strong>StudyKarle</strong></a>' +
     '<nav aria-label="Primary"><a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/how-it-works">How It Works</a> &middot; ' +
@@ -105,7 +113,7 @@ function renderHtmlShell(opts) {
     "\n  </main>\n" +
     '  <footer><p>&copy; StudyKarle &middot; <a href="' + SITE_URL + '/explore">Browse Resources</a> &middot; ' +
     '<a href="' + SITE_URL + '/privacy">Privacy</a> &middot; <a href="' + SITE_URL + '/terms">Terms</a></p></footer>\n' +
-    "</div></body>\n" +
+    "</div></div></body>\n" +
     "</html>\n"
   );
 }

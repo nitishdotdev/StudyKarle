@@ -8,6 +8,9 @@
 
 - [Home](https://www.studykarle.me/)
 - [Browse academic resources](https://www.studykarle.me/explore)
+- [AKTU B.Tech Year 2 notes and PYQs](https://www.studykarle.me/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2)
+- [AKTU B.Tech Semester 3](https://www.studykarle.me/explore/f/1FIE4q0FyuWEYCpy0VKliahvgMyCYDrim/sem-3)
+- [AKTU B.Tech Semester 4](https://www.studykarle.me/explore/f/1LMH0QWBeb7FdxvCPQzapNJ_zxAeKRMV1/sem-4)
 - [Features](https://www.studykarle.me/features)
 - [How StudyKarle works](https://www.studykarle.me/how-it-works)
 - [About StudyKarle](https://www.studykarle.me/about)

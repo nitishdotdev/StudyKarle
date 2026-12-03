@@ -5,20 +5,33 @@ const key = process.env.INDEXNOW_KEY;
 const [mode, ...paths] = process.argv.slice(2);
 const validKey = typeof key === "string" && /^[A-Za-z0-9-]{8,128}$/.test(key);
 const publicPage = /^\/(?:|explore|features|how-it-works|about|contact|privacy|terms|(?:explore\/f|resource)\/[A-Za-z0-9_-]{1,200}\/[a-z0-9-]{1,100})$/;
+const retiredGuide = "/aktu-study-guide";
 
 if (mode === "--build-key" && key) {
   if (!validKey) throw new Error("INDEXNOW_KEY must be 8 to 128 letters, digits or hyphens");
   await writeFile(new URL(`../dist/${key}.txt`, import.meta.url), key);
 } else if (mode === "--dry-run" || mode === "--submit") {
-  if (!paths.length || paths.some((path) => !publicPage.test(path))) {
+  const notifyRetiredGuide = paths.includes("--retired-guide");
+  const publicPaths = paths.filter((path) => path !== "--retired-guide");
+  if ((!publicPaths.length && !notifyRetiredGuide) || publicPaths.some((path) => !publicPage.test(path))) {
     throw new Error("Pass changed canonical public paths without query strings or fragments");
   }
-  const urlList = [...new Set(paths)].map((path) => site + path);
+  const urlList = [...new Set(publicPaths)].map((path) => site + path);
+  if (notifyRetiredGuide) urlList.push(site + retiredGuide);
   if (urlList.length > 10_000) throw new Error("IndexNow accepts at most 10,000 URLs per request");
 
   if (mode === "--dry-run") {
     console.log(urlList.join("\n"));
   } else {
+    if (notifyRetiredGuide) {
+      const retired = await fetch(site + retiredGuide, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (retired.status !== 404 && retired.status !== 410) {
+        throw new Error("The retired guide must return HTTP 404 or 410 directly on the production host");
+      }
+    }
     if (!validKey) throw new Error("Set INDEXNOW_KEY to the key published on the production host");
     const keyLocation = `${site}/${key}.txt`;
     const verification = await fetch(keyLocation, { redirect: "error", signal: AbortSignal.timeout(15_000) });

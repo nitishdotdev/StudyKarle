@@ -70,12 +70,17 @@ function renderHtmlShell(opts) {
     '  <meta property="og:description" content="' + escapeHtml(opts.description) + '" />\n' +
     '  <meta property="og:url" content="' + escapeHtml(canonical) + '" />\n' +
     '  <meta property="og:image" content="' + escapeHtml(SOCIAL_IMAGE) + '" />\n' +
+    '  <meta property="og:image:secure_url" content="' + escapeHtml(SOCIAL_IMAGE) + '" />\n' +
+    '  <meta property="og:image:type" content="image/png" />\n' +
+    '  <meta property="og:image:width" content="1200" />\n' +
+    '  <meta property="og:image:height" content="630" />\n' +
     '  <meta property="og:site_name" content="StudyKarle" />\n' +
     '  <meta property="og:locale" content="en_IN" />\n' +
     '  <meta name="twitter:card" content="summary_large_image" />\n' +
     '  <meta name="twitter:title" content="' + escapeHtml(opts.title) + '" />\n' +
     '  <meta name="twitter:description" content="' + escapeHtml(opts.description) + '" />\n' +
     '  <meta name="twitter:image" content="' + escapeHtml(SOCIAL_IMAGE) + '" />\n' +
+    '  <meta name="twitter:image:alt" content="StudyKarle academic resources" />\n' +
     '  <script id="studykarle-schema" type="application/ld+json">' +
     safeJsonLd(opts.schema) +
     "</script>\n" +
@@ -171,7 +176,7 @@ function renderResource(kind) {
     const schema = {
       "@context": "https://schema.org",
       "@graph": [{
-        "@type": "WebPage",
+        "@type": meta.pageType,
         "@id": canonical + "#webpage",
         url: canonical,
         name: meta.title,
@@ -180,7 +185,7 @@ function renderResource(kind) {
       }, ...meta.extraGraph],
     };
     return res.type("html").set("Cache-Control", PUBLIC_CACHE)
-      .send(renderHtmlShell({ ...meta, noindex: meta.noindex || !env.seo.indexable, canonical, schema, bodyHtml }));
+      .send(renderHtmlShell({ ...meta, canonical, schema, bodyHtml }));
   });
 }
 

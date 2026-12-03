@@ -86,7 +86,9 @@ function LibraryDashboard({ isGuest, year, userId }) {
 
   return (
     <AppShell>
-      {isGuest ? <Seo path={GUEST_SEO_ROOT.path} title={GUEST_SEO_ROOT.title} description={GUEST_SEO_ROOT.description} /> : null}
+      {isGuest
+        ? <Seo {...GUEST_SEO_ROOT} />
+        : <Seo path="/dashboard" title="Dashboard | StudyKarle" noindex omitCanonical />}
 
       <section>
         <h1 className="mb-5 font-headline-lg text-headline-lg text-text-primary">{heading}</h1>

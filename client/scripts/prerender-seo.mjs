@@ -140,6 +140,9 @@ function renderPage(path, page) {
     <meta name="twitter:image:alt" content="StudyKarle academic resources" />
     <script id="studykarle-schema" type="application/ld+json">${schema}</script>`;
   const browseLink = '<p><a class="text-primary underline" href="/explore">Browse the StudyKarle resource library</a></p>';
+  const discoveryLink = path === "/explore"
+    ? '<p><a class="text-primary underline" href="/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2">Browse AKTU B.Tech Year 2 by semester</a></p>'
+    : browseLink;
   const accessSteps = path === "/how-it-works"
     ? '<ol class="list-decimal space-y-5 pl-6">' + accessGuide.steps.map(({ title, description }) =>
       `<li><h2 class="font-semibold">${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></li>`).join("") + '</ol>'
@@ -156,7 +159,7 @@ function renderPage(path, page) {
         </nav>
         <h1 class="font-headline-lg text-headline-lg">${escapeHtml(page.heading)}</h1>
         <p>${escapeHtml(page.intro)}</p>
-        ${accessSteps + browseLink}
+        ${accessSteps + discoveryLink}
       </main>
     </div>`;
   return removeSchemaScript(base)

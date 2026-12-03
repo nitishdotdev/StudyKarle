@@ -18,6 +18,10 @@ function editorialFolder(node, parentId) {
   return content;
 }
 
+function isCuratedFolder(editorial, atLibraryRoot, childCount) {
+  return Boolean(childCount && (editorial?.parentId || (editorial?.atLibraryRoot && atLibraryRoot)));
+}
+
 function resourcePath(node) {
   const prefix = node.kind === "folder" ? "/explore/f/" : "/resource/";
   return prefix + encodeURIComponent(node.nodeId) + "/" + node.slug;
@@ -47,8 +51,9 @@ function pageMetadata(data) {
   const context = [nearest, semester].filter((name, index, all) => name && all.indexOf(name) === index);
   const locationPhrase = context.length ? " in " + context.map((name) => name.slice(0, 35)).join(", ") : "";
   const inPublicSemester = location.some(isSemesterThreeOrFour) || (folder && isSemesterThreeOrFour(node.name));
-  const editorial = editorialFolder(node, data.ancestors.at(-1)?.nodeId);
-  const curated = Boolean(editorial?.parentId && (data.files?.length || data.folders?.length));
+  const entry = editorialFolder(node, data.ancestors.at(-1)?.nodeId);
+  const editorial = entry?.atLibraryRoot && !data.atLibraryRoot ? null : entry;
+  const curated = isCuratedFolder(editorial, data.atLibraryRoot, data.files?.length || data.folders?.length);
   const content = inPublicSemester || curated ? editorial : null;
   const title = (content?.heading || node.name.slice(0, 70) + locationPhrase) + " | StudyKarle";
   const description = content ? content.answer.replace(/\. .*/, ".") :
@@ -82,7 +87,8 @@ function pageMetadata(data) {
   }
   return {
     path, title, description, breadcrumbItems, extraGraph,
-    noindex: !(inPublicSemester || curated),
+    pageType: content && (inPublicSemester || content.atLibraryRoot) ? "CollectionPage" : "WebPage",
+    noindex: !env.seo.indexable || !(inPublicSemester || curated),
     ...(content && { heading: content.heading, answer: content.answer }),
   };
 }
@@ -119,7 +125,7 @@ async function sitemapResources() {
       const inPublicSemester = inSemester || (folder && isSemesterThreeOrFour(row.name));
       if (folder) queue.push({ id: row.drive_id, inSemester: inPublicSemester });
       const node = { nodeId: row.drive_id, kind: row.kind, slug: library.slug(row.name) };
-      const curated = editorialFolder(node, id)?.parentId && children.get(row.drive_id)?.length;
+      const curated = isCuratedFolder(editorialFolder(node, id), id === root, children.get(row.drive_id)?.length);
       if (!inPublicSemester && !curated) continue;
       const rawDate = row.modified_time && new Date(row.modified_time);
       entries.push({

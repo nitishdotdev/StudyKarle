@@ -19,10 +19,12 @@ const folders = Array.from({ length: 4 }, (_, index) => ({
 }));
 let browser;
 
-before(async () => { browser = await chromium.launch(); });
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.STUDYKARLE_CHROMIUM_PATH });
+});
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
@@ -42,7 +44,10 @@ async function fixture(t, { student = false, mobile = false } = {}) {
       return route.fulfill({ status: 401, json: { success: false, message: "Authentication required" } });
     }
     if (path === "/public/library") {
-      return respond({ node: { name: "Academic library" }, folders, files: [], ancestors: [] });
+      return respond({ node: { name: "Academic library" }, folders: yearTwo ? [yearTwo.node] : folders, files: [], ancestors: [] });
+    }
+    if (path === "/public/library/nodes/" + yearTwo?.node.nodeId) {
+      return respond(yearTwo);
     }
     if (path.startsWith("/drive/nodes/") || path.startsWith("/public/library/nodes/")) {
       const folder = folders.find((item) => item.nodeId === path.split("/").at(-1));
@@ -74,6 +79,53 @@ async function fixture(t, { student = false, mobile = false } = {}) {
   page.setDefaultTimeout(10000);
   return { page, writes };
 }
+
+test("the public dashboard links to Year 2 and client navigation applies the catalog metadata", async (t) => {
+  const site = "https://www.studykarle.me";
+  const node = { ...folders[1], nodeId: "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc", name: "Year 2", slug: "year-2" };
+  const path = "/explore/f/" + node.nodeId + "/" + node.slug;
+  const canonical = site + path;
+  const heading = "AKTU B.Tech 2nd Year Notes, PYQs & Study Materials";
+  const description = "Browse notes and question papers for AKTU B.Tech Semesters 3 and 4.";
+  const breadcrumb = { "@type": "BreadcrumbList", "@id": canonical + "#breadcrumbs" };
+  const semesters = [3, 4].map((number) => ({
+    ...node, nodeId: "fixture-sem-" + number, name: "Semester " + number, slug: "sem-" + number,
+  }));
+  const fallback = await browser.newContext({ javaScriptEnabled: false });
+  t.after(() => fallback.close());
+  const staticPage = await fallback.newPage();
+  await staticPage.goto(origin + "/explore/index.html");
+  assert.equal(await staticPage.getByRole("link", { name: "Browse AKTU B.Tech Year 2 by semester" }).getAttribute("href"), path);
+
+  const seo = { path, title: heading + " | StudyKarle", description, heading, answer: description, pageType: "CollectionPage", extraGraph: [breadcrumb], noindex: false };
+  const { page } = await fixture(t, { yearTwo: { node, seo, ancestors: [], folders: semesters, files: [] } });
+  await page.goto(origin + "/explore");
+  await page.getByRole("link", { name: /^Year 2/ }).click();
+  await page.getByRole("heading", { level: 1, name: heading }).waitFor();
+  assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
+  assert.equal(await page.title(), seo.title);
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), canonical);
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "index, follow, max-image-preview:large");
+  assert.equal(await page.locator('meta[name="description"]').getAttribute("content"), description);
+  assert.equal(await page.locator('meta[property="og:title"]').getAttribute("content"), seo.title);
+  assert.equal(await page.locator('meta[name="twitter:description"]').getAttribute("content"), description);
+  const schema = JSON.parse(await page.locator("#studykarle-schema").textContent());
+  const collection = schema["@graph"].find((entry) => entry["@type"] === "CollectionPage");
+  assert.equal(collection.url, canonical);
+  assert.deepEqual(collection.breadcrumb, { "@id": breadcrumb["@id"] });
+  for (const semester of semesters) {
+    assert.equal(await page.getByRole("link", { name: new RegExp(semester.name) }).getAttribute("href"),
+      "/explore/f/" + semester.nodeId + "/" + semester.slug);
+  }
+});
+
+test("an authenticated dashboard is noindex and has no canonical", async (t) => {
+  const { page } = await fixture(t, { student: true });
+  await page.goto(origin + "/dashboard");
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
+  assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+});
 
 const GUEST_DESKTOP = ["Dashboard", "Search", "Get Access", "Help & Support"];
 const GUEST_MOBILE = ["Dashboard", "Search", "Get Access", "Settings"];

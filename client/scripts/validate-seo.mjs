@@ -47,6 +47,7 @@ for (const page of pages) {
   const h1 = matchOne(html, /<h1\b[^>]*>[\s\S]*?<\/h1>/gi, "complete H1", page.file);
   const heading = h1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   if (!heading) throw new Error(`${page.file}: H1 must not be empty`);
+  if (html.includes("/aktu-study-guide")) throw new Error(`${page.file}: retired guide link found`);
   if (page.path === "/") {
     matchOne(landingSource, /<h1\b/gi, "React homepage H1", "LandingPage.jsx");
     const visibleH1 = matchOne(landingSource, /<h1\b[^>]*>[\s\S]*?<\/h1>/gi, "complete React homepage H1", "LandingPage.jsx");
@@ -89,6 +90,14 @@ for (const page of pages) {
   titles.add(titleValue);
   descriptions.add(descriptionValue);
 }
+
+const yearTwoPath = "/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2";
+const explore = await readFile(new URL("explore/index.html", root), "utf8");
+const llms = await readFile(new URL("llms.txt", root), "utf8");
+if (!explore.includes(`href="${yearTwoPath}"`) || !llms.includes(site + yearTwoPath)) {
+  throw new Error("The Year 2 catalog must be discoverable from built Explore HTML and llms.txt");
+}
+if (llms.includes("/aktu-study-guide")) throw new Error("llms.txt links to the retired guide");
 
 for (const value of ["800+", "50+", "4+", "100+"]) {
   if (!landingSource.includes(`value: "${value}"`)) {

@@ -11,6 +11,18 @@ process.env.GOOGLE_DRIVE_FOLDER_ID = "seo-root-fixture";
 const db = require("../src/config/db");
 const app = require("../src/app");
 const site = "https://www.studykarle.me";
+const yearTwoSubjects = [
+  ["1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi", "sem3", "COA", "BCS302"],
+  ["18FebVpWpdxpbog3IV_gJfNAuJQtfM-CL", "sem3", "CS", "BCC301"],
+  ["1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7", "sem3", "DS", "BCS301"],
+  ["1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9", "sem3", "DSTL", "BCS303"],
+  ["13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX", "sem3", "M4", "Mathematics IV"],
+  ["1rohugsK83exC5W9gprCo9iaf5r3ySxBE", "sem3", "UHV", "BVE301"],
+  ["1zfpt6CtOVJs8-DtnciJFh1-VBzOcq3IA", "sem3", "WD", "BCS353"],
+  ["18yYQVCZELq0rpBS-Q8tSyyaQ9qKqq6Eb", "sem4", "Python", "BCC402"],
+  ["1HOjhytk5gfPaQOjpswrrxldufJp1VVzk", "sem4", "SI", "BOE405"],
+  ["17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL", "sem4", "TC", "BAS401"],
+];
 const nodes = [
   ["year-one", "seo-root-fixture", "Year 1"],
   ["physics-group", "year-one", "Sem 1(Physics Group)"],
@@ -21,11 +33,15 @@ const nodes = [
   ["moved-electronics", "physics-group", "Electronics"],
   ["electronics-unit", "moved-electronics", "Unit 1"],
   ["year-two", "seo-root-fixture", "Year 2"],
+  ["other-year-two", "seo-root-fixture", "Year 2"],
+  ["year-three", "seo-root-fixture", "Year 3"],
+  ["year-three-notes", "year-three", "Notes"],
   ["sem3", "year-two", "Semester 3"],
   ["sem4", "year-two", "Sem IV"],
   ["sem5", "year-two", "Semester 5"],
   ["subject3", "sem3", "Data Structures"],
-  ["aktu-coa", "sem3", "COA"],
+  ...yearTwoSubjects.map(([subject, semester, name]) => [subject, semester, name]),
+  ...yearTwoSubjects.map(([subject]) => [subject + "-notes", subject, "Notes.pdf", "file"]),
   ["unit3", "subject3", "Unit 1"],
   ["file3", "unit3", "Notes <script>.pdf", "file"],
   ["subject4", "sem4", "Data Structures"],
@@ -36,7 +52,7 @@ const nodes = [
   ["detached-file", "detached-sem", "Detached.pdf", "file"],
 ];
 const catalogIds = {
-  "aktu-coa": "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi",
+  "year-two": "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc",
   "year-one": "1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7",
   "physics-group": "1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU",
   "first-year-notes": "1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR",
@@ -44,8 +60,9 @@ const catalogIds = {
   "empty-physics": "1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP",
   "moved-electronics": "1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe",
 };
-const id = (name) => catalogIds[name] || "seo-fixture-" + name;
+const id = (name) => catalogIds[name] || (yearTwoSubjects.some(([subject]) => subject === name) ? name : "seo-fixture-" + name);
 const paths = {
+  yearTwo: "/explore/f/" + id("year-two") + "/year-2",
   semesterThree: "/explore/f/" + id("sem3") + "/semester-3",
   semesterFour: "/explore/f/" + id("sem4") + "/sem-iv",
   subjectThree: "/explore/f/" + id("subject3") + "/data-structures",
@@ -90,6 +107,12 @@ test("sitemap includes Semester 3 and 4 through individual resources with canoni
   for (const path of Object.values(paths)) assert.equal(urls.filter((url) => url === site + path).length, 1);
   assert.ok(xml.includes("<loc>" + site + paths.fileThree + "</loc><lastmod>2026-11-28T12:30:00.000Z</lastmod>"));
   assert.ok(!urls.includes(site + "/aktu-study-guide"));
+  assert.ok(urls.includes(site + "/explore"));
+  assert.ok(!urls.includes(site + "/dashboard"));
+  for (const [subjectId, , name] of yearTwoSubjects) {
+    const canonical = site + "/explore/f/" + subjectId + "/" + name.toLowerCase();
+    assert.equal(urls.filter((url) => url === canonical).length, 1, name);
+  }
   assert.ok(!xml.includes("detached"));
   assert.ok(!xml.includes("outside-semester"));
   assert.ok(!xml.includes("<lastmod>1970-"));
@@ -142,23 +165,84 @@ test("out-of-scope details are noindex and detached or deleted entries return 40
   assert.ok(!(await sitemap.text()).includes(paths.fileFour));
 });
 
-test("an editorial subject keeps its existing canonical URL and shares copy across HTML and API", async () => {
-  const folderId = id("aktu-coa");
-  const canonical = "/explore/f/" + folderId + "/coa";
-  const [page, api] = await Promise.all([
-    fetch(origin + "/seo/folder/" + folderId + "/coa"),
-    fetch(origin + "/api/public/library/nodes/" + folderId),
-  ]);
-  assert.equal(page.status, 200);
-  assert.equal(api.status, 200);
-  const { data: { seo } } = await api.json();
-  const html = await page.text();
-  assert.equal(seo.heading, "AKTU Computer Organization and Architecture (BCS302) Notes");
-  assert.equal(seo.path, canonical);
-  assert.ok(html.includes("<h1>" + seo.heading + "</h1>"));
-  assert.ok(html.includes(seo.answer));
-  assert.ok(!html.includes('href="/aktu-study-guide"'));
-  assert.ok(html.includes('rel="canonical" href="' + site + canonical + '"'));
+test("the Year 2 collection and every subject share metadata and crawlable listings across HTML and API", async () => {
+  const collections = [
+    [id("year-two"), "year-2", "AKTU B.Tech 2nd Year Notes, PYQs & Study Materials", [paths.semesterThree, paths.semesterFour]],
+    ...yearTwoSubjects.map(([subject, , name, code]) => [
+      subject, name.toLowerCase(), code, ["/resource/" + id(subject + "-notes") + "/notes-pdf"],
+    ]),
+  ];
+  const titles = new Set();
+  const descriptions = new Set();
+  for (const [folderId, slug, expected, links] of collections) {
+    const [page, api] = await Promise.all([
+      fetch(origin + "/seo/folder/" + folderId + "/" + slug),
+      fetch(origin + "/api/public/library/nodes/" + folderId),
+    ]);
+    assert.equal(page.status, 200, slug);
+    assert.equal(api.status, 200, slug);
+    const { data: { seo } } = await api.json();
+    const html = await page.text();
+    const canonical = site + "/explore/f/" + folderId + "/" + slug;
+    const escape = (value) => value.replaceAll("&", "&amp;");
+    assert.ok(seo.heading.includes(expected), slug);
+    assert.equal(site + seo.path, canonical);
+    assert.equal(seo.noindex, false);
+    assert.equal(page.headers.get("x-robots-tag"), null);
+    assert.match(html, /name="robots" content="index, follow, max-image-preview:large"/);
+    assert.equal((html.match(/<h1>/g) || []).length, 1);
+    assert.ok(html.includes("<h1>" + escape(seo.heading) + "</h1>"));
+    assert.ok(html.includes(escape(seo.answer)));
+    assert.ok(html.includes('rel="canonical" href="' + canonical + '"'));
+    assert.ok(html.includes("<title>" + escape(seo.title) + "</title>"));
+    for (const network of ["og", "twitter"]) {
+      assert.ok(html.includes(network + ':title" content="' + escape(seo.title) + '"'));
+      assert.ok(html.includes(network + ':description" content="' + escape(seo.description) + '"'));
+    }
+    const graph = JSON.parse(html.match(/type="application\/ld\+json">([^\n]+)<\/script>/)[1])["@graph"];
+    assert.equal(graph[0]["@type"], "CollectionPage");
+    assert.equal(graph[0]["@type"], seo.pageType);
+    assert.equal(graph[0].url, canonical);
+    assert.equal(graph[0].description, seo.description);
+    assert.equal(graph[0].breadcrumb["@id"], graph[1]["@id"]);
+    assert.deepEqual(graph.slice(1), seo.extraGraph);
+    for (const path of links) assert.ok(html.includes('href="' + path + '"'), path);
+    titles.add(seo.title);
+    descriptions.add(seo.description);
+  }
+  assert.equal(titles.size, collections.length);
+  assert.equal(descriptions.size, collections.length);
+});
+
+test("only the reviewed Year 2 parent gains eligibility, at its expected library position", async () => {
+  const canonical = "/seo/folder/" + id("year-two") + "/year-2";
+  const folders = [
+    [id("year-one"), "year-1"],
+    [id("other-year-two"), "year-2"],
+    [id("year-three"), "year-3"],
+  ];
+  for (const [folderId, slug] of folders) {
+    const suffix = "/" + folderId + "/" + slug;
+    const page = await fetch(origin + "/seo/folder" + suffix);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /name="robots" content="noindex, nofollow"/);
+    const sitemap = await fetch(origin + "/seo/sitemap.xml").then((response) => response.text());
+    assert.ok(!sitemap.includes("/explore/f" + suffix));
+  }
+  const alias = await fetch(origin + canonical.replace(/year-2$/, "old-slug"), { redirect: "manual" });
+  assert.equal(alias.status, 301);
+  assert.equal(alias.headers.get("location"), paths.yearTwo);
+
+  await db("drive_nodes").where({ drive_id: id("year-two") }).update({ parent_drive_id: id("year-three") });
+  try {
+    const moved = await fetch(origin + canonical);
+    assert.equal(moved.status, 200);
+    assert.match(await moved.text(), /name="robots" content="noindex, nofollow"/);
+    const sitemap = await fetch(origin + "/seo/sitemap.xml").then((response) => response.text());
+    assert.ok(!sitemap.includes(paths.yearTwo));
+  } finally {
+    await db("drive_nodes").where({ drive_id: id("year-two") }).update({ parent_drive_id: "seo-root-fixture" });
+  }
 });
 
 test("reviewed first-year folders enter the sitemap only at their expected location and with material", async () => {

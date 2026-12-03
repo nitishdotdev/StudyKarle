@@ -1,6 +1,12 @@
-// Editorial copy belongs to these verified catalog folders. A parentId marks a
-// reviewed folder outside the Semester 3/4 scope that may be indexed on its own.
+// Reviewed folders outside Semester 3/4 may be indexed when populated at their
+// expected parent or at the configured library root.
 module.exports = Object.freeze({
+  "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc": {
+    slug: "year-2",
+    atLibraryRoot: true,
+    heading: "AKTU B.Tech 2nd Year Notes, PYQs & Study Materials",
+    answer: "Browse AKTU B.Tech second-year engineering notes, previous-year question papers, assignments, lab materials and semester-wise resources for Semester 3 and Semester 4 on StudyKarle. Choose a semester below to see its available subjects and materials.",
+  },
   "1FIE4q0FyuWEYCpy0VKliahvgMyCYDrim": {
     slug: "sem-3",
     heading: "AKTU B.Tech Semester 3 Notes and Question Papers",
@@ -9,7 +15,37 @@ module.exports = Object.freeze({
   "1LMH0QWBeb7FdxvCPQzapNJ_zxAeKRMV1": {
     slug: "sem-4",
     heading: "AKTU B.Tech Semester 4 Study Resources",
-    answer: "StudyKarle’s Semester 4 collection currently links to folders for Python, Technical Communication and SI. Use the folders below to check what is available for your course. Match the subject and semester with your college syllabus before revising.",
+    answer: "StudyKarle’s Semester 4 collection includes Python Programming, Sensors and Instrumentation, and Technical Communication. Open a subject folder to see its available notes and practice materials, and match the subject and course code to your syllabus.",
+  },
+  "18FebVpWpdxpbog3IV_gJfNAuJQtfM-CL": {
+    slug: "cs",
+    heading: "AKTU Cyber Security (BCC301) Notes and PYQs",
+    answer: "Find AKTU Semester 3 Cyber Security notes, assignments and previous-year questions for BCC301. Open the notes and question folders to choose material for revision.",
+  },
+  "1rohugsK83exC5W9gprCo9iaf5r3ySxBE": {
+    slug: "uhv",
+    heading: "AKTU Universal Human Values and Professional Ethics (BVE301) Notes",
+    answer: "Browse AKTU Semester 3 Universal Human Values and Professional Ethics notes, previous-year questions and the listed Quantum study material for BVE301. Use the question folder to find exam practice alongside the notes.",
+  },
+  "1zfpt6CtOVJs8-DtnciJFh1-VBzOcq3IA": {
+    slug: "wd",
+    heading: "AKTU Web Designing Workshop (BCS353) Notes and Lab Materials",
+    answer: "Browse AKTU Semester 3 Web Designing Workshop material for BCS353, including a lab manual, practical experiments and handwritten web technology notes. The collection also includes practical index and front-page examples.",
+  },
+  "18yYQVCZELq0rpBS-Q8tSyyaQ9qKqq6Eb": {
+    slug: "python",
+    heading: "AKTU Python Programming (BCC402) Notes and Sessional Test",
+    answer: "Find AKTU Semester 4 Python Programming notes and a 2023–24 sessional test for BCC402. Review the notes before attempting the sessional paper.",
+  },
+  "1HOjhytk5gfPaQOjpswrrxldufJp1VVzk": {
+    slug: "si",
+    heading: "AKTU Sensors and Instrumentation (BOE405) Notes",
+    answer: "Browse AKTU Semester 4 Sensors and Instrumentation notes for BOE405, including handwritten notes and unit materials. The collection includes Unit 4 files and Unit 5 material on smart sensors and applications.",
+  },
+  "17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL": {
+    slug: "tc",
+    heading: "AKTU Technical Communication (BAS401) Notes and Questions",
+    answer: "Find AKTU Semester 4 Technical Communication notes and important practice questions for BAS401. Open the notes folder and the separate question files to plan your revision.",
   },
   "1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7": {
     slug: "ds",

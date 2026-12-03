@@ -100,6 +100,19 @@ test("Vercel preview hostnames are marked noindex", () => {
   assert.match(header.value, /noindex/);
 });
 
+test("authenticated dashboard, checkout and viewers send a noindex header", () => {
+  for (const source of ["/dashboard", "/access/guest", "/drive/:path*", "/notes/:path*"]) {
+    const rule = config.headers.find((header) => header.source === source);
+    assert.deepEqual(rule?.headers, [{ key: "X-Robots-Tag", value: "noindex, nofollow" }], source);
+  }
+});
+
+test("the retired guide has no Vercel rewrite or redirect", () => {
+  const guide = "/aktu-study-guide";
+  assert.ok(![...config.rewrites, ...config.redirects].some(({ source, destination }) =>
+    source === guide || destination === guide || (source === "/:path*" && destination === "/index.html")));
+});
+
 test("public catalog rewrites match the catalog routes and search is excluded from indexing", () => {
   const publicCatalog = config.rewrites.filter(({ source }) =>
     source.startsWith("/explore/") || source.startsWith("/resource/"));

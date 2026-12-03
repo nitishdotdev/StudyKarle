@@ -268,3 +268,10 @@ offline PDF/library/search/download (no service worker).
 - Follow-up on PR #64 adds crawlable subject and paper links for maths, first-year engineering subjects, M4, COA, DS and DSTL. It makes reviewed, populated first-year folders indexable on their own and includes an original mini-project brief. The Google and Bing properties were readable through their connected accounts, with sparse query data.
 
 - The standalone AKTU Study Guide was retired. Its old URL should return 404 and stay out of the sitemap. Subject and PYQ metadata, catalog indexing rules, access instructions, and optional analytics remain in use.
+
+## Year 2 catalog discovery (2026-12-03)
+
+- GitHub `main`, Vercel production and Render production matched the PR #66 merge at the start of this work. The live sitemap had 339 canonical entries, including both semesters and ten Year 2 subjects. The Year 2 parent still had `noindex, nofollow`. The retired guide returned 404.
+- The Year 2 parent is now eligible in source only when the reviewed folder is populated at the library root. The six subject metadata updates use live catalog listings and verified AKTU course codes. The existing SSR listings, API metadata, and paid access flow supply the content and navigation.
+- The Search Console reporting connector showed the canonical sitemap processed with 339 discovered entries and zero errors or warnings before this release. Vercel has a production IndexNow key. The live portals require a signed-in browser for changes and individual URL inspection.
+- Vercel Preview routing continues to exclude the production backend. Render lists a standalone staging service, so older references to staging being absent should be treated as historical. Vercel does not route Preview API or catalog requests there.

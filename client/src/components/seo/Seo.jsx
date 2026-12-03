@@ -75,6 +75,7 @@ export default function Seo({
   omitCanonical = false,
   title,
   description,
+  pageType = "WebPage",
   extraGraph = null,
 }) {
   const baseConfig = PUBLIC_SEO[path] || {
@@ -144,13 +145,15 @@ export default function Seo({
         },
       ];
       if (canonical) {
+        const breadcrumb = extraGraph?.find((node) => node["@type"] === "BreadcrumbList");
         graph.push({
-          "@type": "WebPage",
+          "@type": pageType,
           "@id": canonical + "#webpage",
           url: canonical,
           name: resolvedTitle,
           description: resolvedDescription,
           isPartOf: { "@id": SITE_URL + "/#website" },
+          ...(breadcrumb && { breadcrumb: { "@id": breadcrumb["@id"] } }),
         });
       }
       if (Array.isArray(extraGraph) && extraGraph.length > 0) {
@@ -182,7 +185,7 @@ export default function Seo({
           if (node !== schema) node.remove();
         });
     },
-    [canonical, resolvedTitle, resolvedDescription, noindex, extraGraphKey]
+    [canonical, resolvedTitle, resolvedDescription, noindex, pageType, extraGraphKey]
   );
 
   return null;

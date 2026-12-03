@@ -1,5 +1,6 @@
 const driveNodeModel = require("../models/driveNodeModel");
 const driveNodeService = require("./driveNodeService");
+const env = require("../config/env");
 const { classifyYearFolder } = require("./yearScopeService");
 const ApiError = require("../utils/ApiError");
 
@@ -40,7 +41,10 @@ async function root() { return decorateListing(await driveNodeService.listRoot()
 async function folder(id) {
   const data = await driveNodeService.listFolder(id);
   if (!data || !data.node || data.node.kind !== "folder") throw ApiError.notFound("Resource not found");
-  return decorateListing(data);
+  return {
+    ...await decorateListing(data),
+    atLibraryRoot: data.node.parentNodeId === env.google.driveFolderId,
+  };
 }
 async function file(id) {
   const data = await driveNodeService.getFile(id);

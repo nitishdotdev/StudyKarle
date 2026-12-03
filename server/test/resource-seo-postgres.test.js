@@ -193,6 +193,11 @@ test("the Year 2 collection and every subject share metadata and crawlable listi
     assert.equal((html.match(/<h1>/g) || []).length, 1);
     assert.ok(html.includes("<h1>" + escape(seo.heading) + "</h1>"));
     assert.ok(html.includes(escape(seo.answer)));
+    assert.match(seo.answer, /protected files require approved StudyKarle access/);
+    if (["ds", "coa", "dstl"].includes(slug)) {
+      assert.ok(seo.title.includes(slug.toUpperCase()), slug);
+      assert.ok(seo.title.includes("PYQs"), slug);
+    }
     assert.ok(html.includes('rel="canonical" href="' + canonical + '"'));
     assert.ok(html.includes("<title>" + escape(seo.title) + "</title>"));
     for (const network of ["og", "twitter"]) {

@@ -133,6 +133,32 @@ test("an authenticated dashboard is noindex and has no canonical", async (t) => 
   assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
 });
 
+test("the guest folder keeps its server heading and introduction while catalog data loads", async (t) => {
+  const node = { ...folders[1], name: "Year 2" };
+  const path = "/explore/f/" + node.nodeId + "/" + node.slug;
+  const heading = "Year 2 study resources";
+  const answer = "Browse notes and exam papers by semester.";
+  const yearTwo = { node, ancestors: [], folders: [], files: [], seo: { path, heading, answer } };
+  const { page } = await fixture(t, { yearTwo });
+  const html = await page.request.get(origin + "/explore/index.html").then((response) => response.text());
+  const seeded = html.replace('<div id="root">', `<div id="root" data-catalog-path="${path}" data-catalog-heading="${heading}" data-catalog-answer="${answer}">`);
+  await page.route(origin + path, (route) => route.fulfill({ contentType: "text/html", body: seeded }));
+  let releaseListing;
+  const listingDelayed = new Promise((resolve) => { releaseListing = resolve; });
+  t.after(releaseListing);
+  await page.route("**/api/public/library/nodes/" + node.nodeId, async (route) => {
+    await listingDelayed;
+    await route.fallback();
+  });
+
+  await page.goto(origin + path);
+  await page.getByRole("navigation", { name: "Main navigation" }).waitFor();
+  await page.getByRole("heading", { level: 1, name: heading, exact: true }).waitFor();
+  await page.getByText(answer, { exact: true }).waitFor();
+  releaseListing();
+  await page.getByText("This folder is empty", { exact: true }).waitFor();
+});
+
 test("catalog fallback remains visible until the application stylesheet is ready", async (t) => {
   const context = await browser.newContext();
   t.after(() => context.close());

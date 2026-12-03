@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import Breadcrumbs from "../components/common/Breadcrumbs";
 import Skeleton from "../components/common/Skeleton";
@@ -22,6 +22,7 @@ import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
 
 export default function DriveBrowsePage({ isGuest = false }) {
   const { nodeId } = useParams();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const recordRecent = (file) => {
@@ -38,6 +39,11 @@ export default function DriveBrowsePage({ isGuest = false }) {
 
   const node = data && data.node;
   const seo = isGuest ? data?.seo : null;
+  const initialCatalog = document.getElementById("root")?.dataset;
+  const loadingCopy = isGuest && loading && !data && initialCatalog?.catalogPath === pathname
+    ? initialCatalog : null;
+  const heading = seo?.heading || loadingCopy?.catalogHeading || (node ? node.name : isRoot ? "Library" : "Folder");
+  const answer = seo?.answer || loadingCopy?.catalogAnswer;
   const parent = data && data.parent;
   const ancestors = (data && data.ancestors) || [];
   const folders = (data && data.folders) || [];
@@ -91,10 +97,10 @@ export default function DriveBrowsePage({ isGuest = false }) {
 
       <div className="mb-stack-lg">
         <h1 className="font-headline-lg text-headline-lg text-text-primary mb-1 break-words">
-          {seo?.heading || (node ? node.name : isRoot ? "Library" : "Folder")}
+          {heading}
         </h1>
-        {seo?.answer && (
-          <p className="max-w-3xl text-body-md text-text-secondary">{seo.answer}</p>
+        {answer && (
+          <p className="max-w-3xl text-body-md text-text-secondary">{answer}</p>
         )}
       </div>
 

@@ -221,6 +221,8 @@ test("the Year 2 collection and every subject share metadata and crawlable listi
     assert.equal(seo.noindex, false);
     assert.equal(page.headers.get("x-robots-tag"), null);
     assert.match(html, /name="robots" content="index, follow, max-image-preview:large"/);
+    assert.match(html, /<div id="root" data-catalog-path="[^"]+" data-catalog-heading="[^"]+" data-catalog-answer="[^"]+"><div class="catalog-fallback">/);
+    assert.match(html, /\.catalog-fallback h1\{[^}]*font-size:28px[^}]*line-height:36px/);
     assert.equal((html.match(/<h1>/g) || []).length, 1);
     assert.ok(html.includes("<h1>" + escape(seo.heading) + "</h1>"));
     assert.ok(html.includes(escape(seo.answer)));

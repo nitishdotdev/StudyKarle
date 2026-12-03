@@ -89,7 +89,7 @@ function pageMetadata(data) {
     path, title, description, breadcrumbItems, extraGraph,
     pageType: content && (inPublicSemester || content.atLibraryRoot) ? "CollectionPage" : "WebPage",
     noindex: !env.seo.indexable || !(inPublicSemester || curated),
-    ...(content && { heading: content.heading, answer: content.answer }),
+    ...(content && { heading: content.heading, answer: content.answer + " You can browse the resource catalog before paying; protected files require approved StudyKarle access." }),
   };
 }
 

@@ -101,6 +101,11 @@ Older CI runs do not count as evidence for a later commit.
 
 ## OPEN issues
 
+### Catalog search reporting and attribution (2026-12-03)
+
+- The Search Console reporting connector exposes sitemap discovery counts and query metrics. The trial cannot force a refresh. The Bing reporting connection has the apex property and exposes no URL submission history. Use the authenticated consoles for inspection, post-release sitemap processing and current URL submission state.
+- The Vercel project showed no GA4 or Clarity environment settings. Verify an existing GA4 web stream and disable Enhanced Measurement before setting its identifier. Payment proof is a guest milestone. Approved access and refunded revenue require verified records, and acquisition-channel attribution remains unverified.
+
 ### I-004 — Remote ai-memory service not yet deployed [BLOCKED — owner action]
 
 **Symptom**: Cross-agent MCP handoffs cannot run. Layer A (`docs/ai-memory/`)

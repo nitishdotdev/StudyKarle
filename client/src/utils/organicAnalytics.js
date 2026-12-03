@@ -1,7 +1,9 @@
+import { academicCollections } from "../content/academic-collections.mjs";
+
 const site = "https://www.studykarle.me";
 const measurementId = import.meta.env.VITE_GA4_MEASUREMENT_ID;
 const consentKey = "studykarle-analytics";
-const publicPaths = new Set(["/", "/explore", "/how-it-works"]);
+const publicPaths = new Set(["/", "/explore", "/how-it-works", ...academicCollections.map(({ path }) => path)]);
 const checkoutPath = "/access/guest";
 const checkoutEvents = new Set(["checkout_started", "payment_proof_submitted"]);
 let initialized = false;
@@ -45,10 +47,10 @@ function send() {
   window.dataLayer.push(arguments);
 }
 
-export function syncOrganicAnalytics(path) {
+export function syncOrganicAnalytics(path, guest) {
   path = path.replace(/\/+$/, "") || "/";
   if (!organicAnalyticsAvailable()) return;
-  const allowed = getAnalyticsChoice() === "allow";
+  const allowed = guest && getAnalyticsChoice() === "allow";
   const publicPage = publicPaths.has(path);
   if (initialized) window["ga-disable-" + measurementId] = !(allowed && (publicPage || path === checkoutPath));
   if (!allowed || !publicPage) {

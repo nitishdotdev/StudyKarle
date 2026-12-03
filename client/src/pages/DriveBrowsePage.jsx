@@ -146,13 +146,13 @@ export default function DriveBrowsePage({ isGuest = false }) {
         <div className="space-y-8">
           {folders.length > 0 ? (
             <div>
-              <h3 className="font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h3>
-              <FolderGrid folders={folders} hrefFor={isGuest ? folderHref : undefined} />
+              <h2 className="font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h2>
+              <FolderGrid folders={folders} hrefFor={isGuest ? folderHref : undefined} labels={seo?.folderLabels} />
             </div>
           ) : null}
           {files.length > 0 ? (
             <div>
-              <h3 className="font-headline-sm text-headline-sm text-text-primary mb-4">Files</h3>
+              <h2 className="font-headline-sm text-headline-sm text-text-primary mb-4">Files</h2>
               <MaterialGrid
                 files={files}
                 hrefFor={isGuest ? fileHref : undefined}

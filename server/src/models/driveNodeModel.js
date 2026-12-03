@@ -9,7 +9,24 @@ const db = require("../config/db");
 
 const TABLE = "drive_nodes";
 
+function libraryRows(root) {
+  return db.withRecursive("public_library", (query) => {
+    query.select("drive_id", "parent_drive_id", "name", "kind", "modified_time")
+      .from(TABLE)
+      .where("parent_drive_id", root)
+      .whereNot("drive_id", root)
+      .union((child) => {
+        child.select("node.drive_id", "node.parent_drive_id", "node.name", "node.kind", "node.modified_time")
+          .from({ node: TABLE })
+          .join({ parent: "public_library" }, "node.parent_drive_id", "parent.drive_id")
+          .where("parent.kind", "folder")
+          .whereNot("node.drive_id", root);
+      });
+  }).from("public_library");
+}
+
 module.exports = {
+  libraryRows,
   async findById(nodeId) {
     return db(TABLE).where({ drive_id: nodeId }).first();
   },
@@ -122,7 +139,10 @@ module.exports = {
         this.whereILike("name", like).orWhereILike("path", like);
       });
 
-    if (params && params.kind) {
+    if (params?.libraryRoot) {
+      builder.whereIn("drive_id", libraryRows(params.libraryRoot).select("drive_id"));
+    }
+    if (params?.kind) {
       builder.andWhere("kind", params.kind);
     }
     // Exact and prefix name matches sort first, so the bounded candidate window

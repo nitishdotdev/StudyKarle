@@ -1,10 +1,11 @@
-const db = require("../config/db");
 const env = require("../config/env");
 const nodeModel = require("../models/driveNodeModel");
 const library = require("./publicLibraryService");
 const aktuCatalogContent = require("./aktuCatalogContent");
 const ApiError = require("../utils/ApiError");
 const SITE_URL = "https://www.studykarle.me";
+const FILE_ACCESS_NOTICE = "You can browse the resource catalog before paying. Protected files require approved StudyKarle access.";
+const GENERIC_FILE_SLUG = /^(?:units?-\d|assignments?-\d|combined-notes|question-bank|notes-pdf|important-questions)/;
 
 function isSemesterThreeOrFour(name) {
   const normalized = String(name || "").trim().toLowerCase().replace(/[_–—-]+/g, " ");
@@ -48,13 +49,21 @@ function pageMetadata(data) {
   const location = data.ancestors.map((item) => item.name);
   const nearest = location.at(-1);
   const semester = location.find(isSemesterThreeOrFour);
+  // Repeatable filenames such as "Unit 1 Combined Notes.pdf" need a subject
+  // in the title, even when the immediate parent is a generic Notes folder.
+  const subject = !folder && GENERIC_FILE_SLUG.test(node.slug)
+    ? data.ancestors.map((item, index) =>
+      editorialFolder({ ...item, kind: "folder" }, data.ancestors[index - 1]?.nodeId)?.label).find(Boolean)
+    : null;
   const context = [nearest, semester].filter((name, index, all) => name && all.indexOf(name) === index);
-  const locationPhrase = context.length ? " in " + context.map((name) => name.slice(0, 35)).join(", ") : "";
+  const locationPhrase = subject ? " for " + subject
+    : context.length ? " in " + context.map((name) => name.slice(0, 35)).join(", ") : "";
   const inPublicSemester = location.some(isSemesterThreeOrFour) || (folder && isSemesterThreeOrFour(node.name));
   const entry = editorialFolder(node, data.ancestors.at(-1)?.nodeId);
   const editorial = entry?.atLibraryRoot && !data.atLibraryRoot ? null : entry;
   const curated = isCuratedFolder(editorial, data.atLibraryRoot, data.files?.length || data.folders?.length);
   const content = inPublicSemester || curated ? editorial : null;
+  const fileHeading = subject ? node.name + locationPhrase : null;
   const title = (content?.heading || node.name.slice(0, 70) + locationPhrase) + " | StudyKarle";
   const description = content ? content.answer.replace(/\. .*/, ".") :
     (folder ? "Browse academic resources in " : "Find academic details for ") +
@@ -85,28 +94,24 @@ function pageMetadata(data) {
       educationalLevel: location.length ? location.join(" / ") : undefined,
     });
   }
+  const folderLabels = Object.fromEntries((data.folders || []).flatMap((child) => {
+    const label = editorialFolder(child, node.nodeId)?.label;
+    return label ? [[child.nodeId, label]] : [];
+  }));
   return {
     path, title, description, breadcrumbItems, extraGraph,
     pageType: content && (inPublicSemester || content.atLibraryRoot) ? "CollectionPage" : "WebPage",
     noindex: !env.seo.indexable || !(inPublicSemester || curated),
-    ...(content && { heading: content.heading, answer: content.answer }),
+    ...(content && { heading: content.heading, answer: content.answer + " " + FILE_ACCESS_NOTICE }),
+    ...(Object.keys(folderLabels).length && { folderLabels }),
+    ...(!folder && { heading: fileHeading || node.name, accessNotice: FILE_ACCESS_NOTICE }),
   };
 }
 
 async function sitemapResources() {
   const root = env.google.driveFolderId;
   if (!root) return [];
-  const { rows } = await db.raw(`
-    WITH RECURSIVE library AS (
-      SELECT drive_id, parent_drive_id, name, kind, modified_time
-      FROM drive_nodes WHERE parent_drive_id = ? AND drive_id <> ?
-      UNION
-      SELECT child.drive_id, child.parent_drive_id, child.name, child.kind, child.modified_time
-      FROM drive_nodes child JOIN library parent ON child.parent_drive_id = parent.drive_id
-      WHERE parent.kind = 'folder' AND child.drive_id <> ?
-    )
-    SELECT * FROM library ORDER BY drive_id
-  `, [root, root, root]);
+  const rows = await nodeModel.libraryRows(root).orderBy("drive_id");
 
   const children = new Map();
   for (const row of rows) {

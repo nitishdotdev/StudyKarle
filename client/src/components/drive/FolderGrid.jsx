@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 // Renders a set of canonical tree folders as cards. Each folder links to its
 // node-based URL (`/drive/folder/:nodeId`) so navigation always uses the
 // stable node id, never a reconstructed path.
-export default function FolderGrid({ folders, hrefFor }) {
+export default function FolderGrid({ folders, hrefFor, labels }) {
   if (!folders || folders.length === 0) {
     return null;
   }
@@ -22,9 +22,9 @@ export default function FolderGrid({ folders, hrefFor }) {
                 folder
               </span>
             </div>
-            <h4 className="font-headline-md text-headline-md text-text-primary group-hover:text-primary transition-colors break-words">
-              {folder.name}
-            </h4>
+            <h3 className="font-headline-md text-headline-md text-text-primary group-hover:text-primary transition-colors break-words">
+              {labels && Object.hasOwn(labels, folder.nodeId) ? labels[folder.nodeId] : folder.name}
+            </h3>
             <div className="flex items-center gap-2 text-primary font-label-md text-label-md">
               Open folder
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">

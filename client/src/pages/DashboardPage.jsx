@@ -19,6 +19,7 @@ import { fetchDriveRoot } from "../api/driveApi";
 import { publicRoot, publicThumbnailUrl } from "../api/publicLibraryApi";
 import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
 import { readRecentResources, rememberResource, clearRecentResources } from "../utils/recentResources";
+import { academicCollections } from "../content/academic-collections.mjs";
 
 // One dashboard for students and guests. Signed-in students read the drive
 // mirror; guests read the public catalog. Both use the same layout, cards and
@@ -93,6 +94,16 @@ function LibraryDashboard({ isGuest, year, userId }) {
       <section>
         <h1 className="mb-5 font-headline-lg text-headline-lg text-text-primary">{heading}</h1>
 
+        {isGuest && !year ? (
+          <nav aria-label="Academic collections" className="mb-6">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2">
+              {academicCollections.map(({ path, label }) => (
+                <li key={path}><Link className="text-primary underline" to={path}>{label}</Link></li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
+
         <SlowLoadNotice active={loading && !data} onRetry={reload} />
         {error && data ? (
           <RefreshErrorBanner message="Couldn't refresh your library." onRetry={reload} />
@@ -132,13 +143,13 @@ function LibraryDashboard({ isGuest, year, userId }) {
             ) : null}
             {folders.length > 0 ? (
               <div>
-                <h3 className="font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h3>
+                <h2 className="font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h2>
                 <FolderGrid folders={folders} hrefFor={isGuest ? folderHref : undefined} />
               </div>
             ) : null}
             {files.length > 0 ? (
               <div>
-                <h3 className="font-headline-sm text-headline-sm text-text-primary mb-4">Files</h3>
+                <h2 className="font-headline-sm text-headline-sm text-text-primary mb-4">Files</h2>
                 <MaterialGrid
                   files={files}
                   hrefFor={isGuest ? fileHref : undefined}
@@ -150,7 +161,7 @@ function LibraryDashboard({ isGuest, year, userId }) {
             {isRootView && recent.length > 0 ? (
               <div>
                 <div className="flex items-center justify-between">
-                  <h3 className="font-headline-sm text-headline-sm text-text-primary">Recently Viewed</h3>
+                  <h2 className="font-headline-sm text-headline-sm text-text-primary">Recently Viewed</h2>
                   <button
                     type="button"
                     className="text-sm text-primary"

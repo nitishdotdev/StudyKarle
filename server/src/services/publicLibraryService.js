@@ -59,8 +59,9 @@ async function file(id) {
 
 async function search(raw) {
   const q = String(raw || "").trim();
-  if (!q) return [];
-  const rows = await driveNodeModel.search(q, { limit: 50 });
+  const libraryRoot = env.google.driveFolderId;
+  if (!q || !libraryRoot) return [];
+  const rows = await driveNodeModel.search(q, { limit: 50, libraryRoot });
   return rows.map(function (row) {
     return Object.assign(publicNode(row), { path: row.path || "" });
   });

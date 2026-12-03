@@ -166,9 +166,14 @@ function renderResource(kind) {
     const context = data.ancestors.map((item) => item.name).join(" / ");
     const children = kind === "folder" ? [...data.folders, ...data.files] : [];
     const listing = children.length ? '<h2>Resources in this folder</h2><ul class="items">' +
-      children.map((node) => '<li class="card">' + internalLink(resourceSeo.resourcePath(node), node.name) + "</li>").join("") + "</ul>" : "";
+      children.map((node) => {
+        const label = meta.folderLabels && Object.hasOwn(meta.folderLabels, node.nodeId)
+          ? meta.folderLabels[node.nodeId] : node.name;
+        return '<li class="card">' + internalLink(resourceSeo.resourcePath(node), label) + "</li>";
+      }).join("") + "</ul>" : "";
     const fileDetails = kind === "file" ? '<dl><dt>Format</dt><dd>' + escapeHtml(data.node.mimeType || "File") +
-      '</dd></dl><a class="cta" href="/access/guest?resource=' + encodeURIComponent(id) + '">Open File</a>' : "";
+      '</dd></dl><p>' + escapeHtml(meta.accessNotice) +
+      '</p><a class="cta" href="/access/guest?resource=' + encodeURIComponent(id) + '">Open File</a>' : "";
     const answer = meta.answer ? "<p>" + escapeHtml(meta.answer) + "</p>" : "";
     const bodyHtml = '<nav aria-label="Academic location">' + crumbs.join(" / ") + "</nav>" +
       "<h1>" + escapeHtml(meta.heading || data.node.name) + "</h1>" +

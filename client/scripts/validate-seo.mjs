@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { accessGuide } from "../src/content/access-guide.mjs";
+import { academicCollections } from "../src/content/academic-collections.mjs";
 
 const root = new URL("../dist/", import.meta.url);
 const landingSource = await readFile(
@@ -91,11 +92,12 @@ for (const page of pages) {
   descriptions.add(descriptionValue);
 }
 
-const yearTwoPath = "/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2";
 const explore = await readFile(new URL("explore/index.html", root), "utf8");
 const llms = await readFile(new URL("llms.txt", root), "utf8");
-if (!explore.includes(`href="${yearTwoPath}"`) || !llms.includes(site + yearTwoPath)) {
-  throw new Error("The Year 2 catalog must be discoverable from built Explore HTML and llms.txt");
+for (const { path } of academicCollections) {
+  if (!explore.includes(`href="${path}"`) || !llms.includes(site + path)) {
+    throw new Error(`${path} must be discoverable from built Explore HTML and llms.txt`);
+  }
 }
 if (llms.includes("/aktu-study-guide")) throw new Error("llms.txt links to the retired guide");
 

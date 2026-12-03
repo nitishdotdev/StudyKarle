@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/prerender-seo.mjs && node scripts/indexnow.mjs --build-key && npm run test:seo",
-    "test:seo": "node scripts/validate-seo.mjs",
+    "test:seo": "node scripts/validate-seo.mjs && node --test scripts/test-organic-analytics.mjs",
     "preview": "vite preview",
     "indexnow": "node scripts/indexnow.mjs"
   },

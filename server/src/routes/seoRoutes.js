@@ -182,10 +182,15 @@ function renderResource(kind) {
     const fileDetails = kind === "file" ? '<dl><dt>Format</dt><dd>' + escapeHtml(data.node.mimeType || "File") +
       '</dd></dl><p>' + escapeHtml(meta.accessNotice) +
       '</p><a class="cta" href="/access/guest?resource=' + encodeURIComponent(id) + '">Open File</a>' : "";
+    const fileSummary = meta.fileSummary
+      ? '<section aria-labelledby="file-topics"><p>' + escapeHtml(meta.fileSummary.intro) +
+        '</p><h2 id="file-topics">What’s inside</h2><ul>' +
+        meta.fileSummary.topics.map((topic) => "<li>" + escapeHtml(topic) + "</li>").join("") + "</ul></section>"
+      : "";
     const answer = meta.answer ? "<p>" + escapeHtml(meta.answer) + "</p>" : "";
     const bodyHtml = '<nav aria-label="Academic location">' + crumbs.join(" / ") + "</nav>" +
       "<h1>" + escapeHtml(meta.heading || data.node.name) + "</h1>" +
-      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + answer + listing + fileDetails;
+      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + answer + listing + fileSummary + fileDetails;
     const schema = {
       "@context": "https://schema.org",
       "@graph": [{

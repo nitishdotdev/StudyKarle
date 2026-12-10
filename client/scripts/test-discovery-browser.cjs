@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false, yearTwo } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo, resource } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
@@ -52,6 +52,9 @@ async function fixture(t, { student = false, mobile = false, yearTwo } = {}) {
     if (path.startsWith("/drive/nodes/") || path.startsWith("/public/library/nodes/")) {
       const folder = folders.find((item) => item.nodeId === path.split("/").at(-1));
       return respond({ node: folder, folders: [], files: [file, { ...file, nodeId: "fixture-second", name: "A second.pdf", slug: "a-second-pdf" }], ancestors: [] });
+    }
+    if (resource && path === "/public/library/files/" + resource.node.nodeId) {
+      return respond(resource);
     }
     if (path.endsWith("/thumbnail")) {
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
@@ -189,6 +192,30 @@ test("catalog fallback remains visible until the application stylesheet is ready
   assert.equal(await page.locator("#catalog-fallback").textContent(), "Server catalog");
   releaseStyles();
   await page.getByRole("heading", { name: "Application catalog" }).waitFor();
+});
+
+test("the public question bank shows its unit guide without opening the protected file", async (t) => {
+  const path = "/resource/" + file.nodeId + "/" + file.slug;
+  const heading = "COA Question Bank";
+  const topics = ["Unit 1: System buses.", "Unit 5: I/O and DMA."];
+  const { page, writes } = await fixture(t, {
+    mobile: true,
+    resource: {
+      node: file, ancestors: [],
+      seo: { path, heading, title: heading + " | StudyKarle", description: "COA revision guide",
+        fileSummary: { intro: "Study the topics before opening the file.", topics },
+        accessNotice: "Protected files require approved StudyKarle access." },
+    },
+  });
+  await page.goto(origin + path);
+  await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+  await page.getByRole("heading", { name: "What’s inside" }).waitFor();
+  for (const topic of topics) await page.getByText(topic, { exact: true }).waitFor();
+  const open = page.getByRole("link", { name: "Open File", exact: true });
+  assert.equal(await open.getAttribute("href"), "/access/guest?resource=" + file.nodeId);
+  await open.click();
+  await page.getByRole("heading", { name: "Get StudyKarle access" }).waitFor();
+  assert.deepEqual(writes, []);
 });
 
 const GUEST_DESKTOP = ["Dashboard", "Search", "Get Access", "Help & Support"];

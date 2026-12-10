@@ -39,6 +39,15 @@ export default function PublicResourcePage() {
         <img className="w-full rounded-xl border bg-surface-low" src={publicThumbnailUrl(file.nodeId)} alt="" />
         <div>
           <h1 className="font-headline-lg text-text-primary">{seo?.heading || file.name}</h1>
+          {seo?.fileSummary && (
+            <section className="mt-4 space-y-3 text-sm" aria-labelledby="file-topics">
+              <p>{seo.fileSummary.intro}</p>
+              <h2 id="file-topics" className="text-base font-semibold">What’s inside</h2>
+              <ul className="list-disc space-y-1 pl-5">
+                {seo.fileSummary.topics.map((topic) => <li key={topic}>{topic}</li>)}
+              </ul>
+            </section>
+          )}
           <dl className="mt-5 text-sm">
             <div><dt className="inline font-semibold">Format: </dt><dd className="inline">{file.mimeType || "File"}</dd></div>
           </dl>

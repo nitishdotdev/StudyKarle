@@ -7,6 +7,26 @@ const SITE_URL = "https://www.studykarle.me";
 const FILE_ACCESS_NOTICE = "You can browse the resource catalog before paying. Protected files require approved StudyKarle access.";
 const GENERIC_FILE_SLUG = /^(?:units?-\d|assignments?-\d|combined-notes|question-bank|notes-pdf|important-questions)/;
 
+// Editorial preview for one verified question bank. Do not put questions,
+// answer text, or downloadable file URLs into public catalog metadata.
+const COA_QUESTION_BANK = {
+  nodeId: "1viruRtBUWEFomhTT6oHVqPOS5A9ebbGN",
+  slug: "bcs-302-coa-question-bank-updated-pdf",
+  subjectId: "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi",
+  heading: "AKTU BCS302 COA Question Bank with Solutions",
+  description: "Preview all five units in this AKTU Semester 3 COA question bank, from buses and Booth’s algorithm to cache memory, interrupts and DMA.",
+  summary: {
+    intro: "This 2026–27 Computer Organization and Architecture question bank is for AKTU B.Tech Semester 3 (BCS302). It groups 2-mark and 7-mark practice questions by unit, with a separate solutions section so you can attempt them first.",
+    topics: [
+      "Unit 1: CPU registers, system buses and bus arbitration.",
+      "Unit 2: Computer arithmetic, Booth’s multiplication and floating-point representation.",
+      "Unit 3: Instruction cycles, control units and pipeline hazards.",
+      "Unit 4: Memory organization, cache mapping and virtual memory.",
+      "Unit 5: I/O interfaces, interrupts and DMA.",
+    ],
+  },
+};
+
 function isSemesterThreeOrFour(name) {
   const normalized = String(name || "").trim().toLowerCase().replace(/[_–—-]+/g, " ");
   return /^(?:sem(?:ester)?\.?\s*(?:[34]|iii|iv)|(?:3rd|4th)\s+sem(?:ester)?)(?![a-z0-9])/.test(normalized);
@@ -63,11 +83,15 @@ function pageMetadata(data) {
   const editorial = entry?.atLibraryRoot && !data.atLibraryRoot ? null : entry;
   const curated = isCuratedFolder(editorial, data.atLibraryRoot, data.files?.length || data.folders?.length);
   const content = inPublicSemester || curated ? editorial : null;
-  const fileHeading = subject ? node.name + locationPhrase : null;
-  const title = (content?.heading || node.name.slice(0, 70) + locationPhrase) + " | StudyKarle";
-  const description = content ? content.answer.replace(/\. .*/, ".") :
+  const fileEditorial = !folder && semester && node.mimeType === "application/pdf" &&
+    node.nodeId === COA_QUESTION_BANK.nodeId && node.slug === COA_QUESTION_BANK.slug &&
+    data.ancestors.some((item) => item.nodeId === COA_QUESTION_BANK.subjectId)
+    ? COA_QUESTION_BANK : null;
+  const fileHeading = fileEditorial?.heading || (subject ? node.name + locationPhrase : null);
+  const title = (content?.heading || fileEditorial?.heading || node.name.slice(0, 70) + locationPhrase) + " | StudyKarle";
+  const description = fileEditorial?.description || (content ? content.answer.replace(/\. .*/, ".") :
     (folder ? "Browse academic resources in " : "Find academic details for ") +
-    node.name.slice(0, 90) + locationPhrase + " on StudyKarle.";
+    node.name.slice(0, 90) + locationPhrase + " on StudyKarle.");
   const breadcrumbItems = [
     { name: "Browse Resources", path: "/explore" },
     ...data.ancestors.map((item) => ({ name: item.name, path: resourcePath({ ...item, kind: "folder" }) })),
@@ -87,7 +111,7 @@ function pageMetadata(data) {
     extraGraph.push({
       "@type": "LearningResource",
       "@id": url + "#resource",
-      name: node.name,
+      name: fileEditorial?.heading || node.name,
       description,
       url,
       encodingFormat: node.mimeType || undefined,
@@ -105,6 +129,7 @@ function pageMetadata(data) {
     ...(content && { heading: content.heading, answer: content.answer + " " + FILE_ACCESS_NOTICE }),
     ...(Object.keys(folderLabels).length && { folderLabels }),
     ...(!folder && { heading: fileHeading || node.name, accessNotice: FILE_ACCESS_NOTICE }),
+    ...(fileEditorial && { fileSummary: fileEditorial.summary }),
   };
 }
 

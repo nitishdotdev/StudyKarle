@@ -49,11 +49,14 @@ const nodes = [
   ["subject4", "sem4", "Data Structures"],
   ["unit4", "subject4", "Unit 1"],
   ["file4", "unit4", "Notes <script>.pdf", "file"],
+  ["coa-question-bank", "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi", "BCS-302 COA Question Bank (Updated).pdf", "file"],
+  ["same-name-bank", "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi", "BCS-302 COA Question Bank (Updated).pdf", "file"],
   ["outside-semester", "sem5", "Excluded.pdf", "file"],
   ["detached-sem", "not-the-library", "Semester 3"],
   ["detached-file", "detached-sem", "Detached.pdf", "file"],
 ];
 const catalogIds = {
+  "coa-question-bank": "1viruRtBUWEFomhTT6oHVqPOS5A9ebbGN",
   "year-two": "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc",
   "year-one": "1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7",
   "physics-group": "1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU",
@@ -151,6 +154,33 @@ test("folder and file return useful HTML, canonical metadata, structured data an
   const alias = await fetch(origin + "/seo/resource/" + id("file3") + "/old-name", { redirect: "manual" });
   assert.equal(alias.status, 301);
   assert.equal(alias.headers.get("location"), paths.fileThree);
+});
+
+test("only the selected COA PDF gets a public unit guide in HTML and API metadata", async () => {
+  const fileId = id("coa-question-bank");
+  const slug = "bcs-302-coa-question-bank-updated-pdf";
+  const path = "/resource/" + fileId + "/" + slug;
+  const response = await fetch(origin + "/seo" + path);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<h1>AKTU BCS302 COA Question Bank with Solutions<\/h1>/);
+  assert.ok(html.includes('rel="canonical" href="' + site + path + '"'));
+  assert.ok(html.includes('href="/access/guest?resource=' + fileId + '"'));
+  assert.match(html, /Protected files require approved StudyKarle access/);
+  assert.doesNotMatch(html, /drive\.google\.com|contentUrl/);
+
+  const api = await fetch(origin + "/api/public/library/files/" + fileId);
+  assert.equal(api.status, 200);
+  const { data: { seo } } = await api.json();
+  assert.equal(seo.fileSummary.topics.length, 5);
+  for (const [index, topic] of seo.fileSummary.topics.entries()) {
+    assert.ok(topic.startsWith("Unit " + (index + 1) + ":"));
+    assert.ok(html.includes(topic), "HTML and client metadata must match");
+  }
+
+  const other = await fetch(origin + "/api/public/library/files/" + id("same-name-bank"));
+  assert.equal(other.status, 200);
+  assert.equal((await other.json()).data.seo.fileSummary, undefined);
 });
 
 test("out-of-scope details are noindex and detached or deleted entries return 404", async () => {

@@ -409,3 +409,26 @@ test("retired study guide is absent and resolves to the client not-found page", 
   await page.getByRole("heading", { name: "Page not found", exact: true }).waitFor();
   assert.match(await page.locator('meta[name="robots"]').getAttribute("content"), /noindex/);
 });
+
+test("landing hero loads a responsive WebP without horizontal overflow", async (t) => {
+  for (const mobile of [true, false]) {
+    const { page } = await fixture(t, { mobile });
+    await page.goto(origin + "/");
+    const hero = page.getByRole("img", { name: "StudyKarle student illustration" });
+    await hero.waitFor({ state: "visible" });
+    await page.waitForFunction(() => {
+      const image = document.querySelector('img[alt="StudyKarle student illustration"]');
+      return image?.complete && image.naturalWidth > 0;
+    });
+    const details = await hero.evaluate((image) => ({
+      url: image.currentSrc,
+      width: image.getAttribute("width"),
+      height: image.getAttribute("height"),
+      priority: image.getAttribute("fetchpriority"),
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }));
+    assert.match(details.url, /\.webp$/);
+    assert.deepEqual([details.width, details.height, details.priority], ["612", "408", "high"]);
+    assert.ok(details.overflow <= 1, "homepage should fit the selected viewport");
+  }
+});

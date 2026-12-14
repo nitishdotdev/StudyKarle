@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import HeroImage from "../assets/illustrations/hero.png";
+import hero360 from "../assets/illustrations/hero-360.webp";
+import hero480 from "../assets/illustrations/hero-480.webp";
+import hero612 from "../assets/illustrations/hero-612.webp";
 
 const features = [
   {
@@ -198,7 +200,12 @@ export default function LandingPage() {
                     <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-primary/8 to-transparent" />
                     <div className="relative overflow-hidden rounded-[1.5rem] bg-slate-50">
                       <img
-                        src={HeroImage}
+                        src={hero612}
+                        srcSet={`${hero360} 360w, ${hero480} 480w, ${hero612} 612w`}
+                        sizes="(max-width: 639px) calc(100vw - 3rem), (max-width: 1023px) min(33rem, calc(100vw - 5rem)), min(33rem, 44vw)"
+                        width={612}
+                        height={408}
+                        fetchpriority="high"
                         alt="StudyKarle student illustration"
                         className="h-full w-full select-none object-contain"
                         draggable={false}

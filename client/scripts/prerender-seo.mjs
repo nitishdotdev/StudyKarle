@@ -121,12 +121,12 @@ function renderPage(path, page) {
   const head = `
     <title>${escapeHtml(page.title)}</title>
     <meta name="description" content="${escapeHtml(page.description)}" />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
-    <link rel="canonical" href="${canonical}" />
+    <meta name="robots" content="${page.noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large"}" />
+    ${page.noindex ? "" : `<link rel="canonical" href="${canonical}" />`}
     <meta property="og:type" content="website" />
     <meta property="og:title" content="${escapeHtml(page.title)}" />
     <meta property="og:description" content="${escapeHtml(page.description)}" />
-    <meta property="og:url" content="${canonical}" />
+    ${page.noindex ? "" : `<meta property="og:url" content="${canonical}" />`}
     <meta property="og:image" content="${image}" />
     <meta property="og:image:secure_url" content="${image}" />
     <meta property="og:image:type" content="image/png" />
@@ -139,7 +139,7 @@ function renderPage(path, page) {
     <meta name="twitter:description" content="${escapeHtml(page.description)}" />
     <meta name="twitter:image" content="${image}" />
     <meta name="twitter:image:alt" content="StudyKarle academic resources" />
-    <script id="studykarle-schema" type="application/ld+json">${schema}</script>`;
+    ${page.noindex ? "" : `<script id="studykarle-schema" type="application/ld+json">${schema}</script>`}`;
   const browseLink = '<p><a class="text-primary underline" href="/explore">Browse the StudyKarle resource library</a></p>';
   const discoveryLink = path === "/explore"
     ? '<nav aria-label="Academic collections"><ul class="space-y-2">' + academicCollections.map(({ path, label }) =>
@@ -180,6 +180,17 @@ for (const [path, page] of Object.entries(pages)) {
   await mkdir(directory, { recursive: true });
   await writeFile(new URL("index.html", directory), renderPage(path, page));
 }
+
+// Search results intentionally stay out of the index, including before React starts.
+const searchDirectory = new URL("./explore/search/", root);
+await mkdir(searchDirectory, { recursive: true });
+await writeFile(new URL("index.html", searchDirectory), renderPage("/explore/search", {
+  title: "Search Academic Resources | StudyKarle",
+  description: "Search StudyKarle for academic notes, subjects, and folders.",
+  heading: "Search resources",
+  intro: "Search for academic notes, subjects, and folders on StudyKarle.",
+  noindex: true,
+}));
 
 // Give server-rendered catalog pages a stable URL for this build's Vite entry.
 const entry = base.match(/<script\b[^>]*type="module"[^>]*src="(\/assets\/[^"]+)"[^>]*>/)?.[1];

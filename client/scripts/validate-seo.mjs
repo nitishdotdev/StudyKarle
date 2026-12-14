@@ -233,3 +233,10 @@ for (const page of pages) {
 }
 
 console.log("SEO metadata matches React sources and social preview is 1200x630");
+
+const searchHtml = await readFile(new URL("explore/search/index.html", root), "utf8");
+if (!searchHtml.includes('<meta name="robots" content="noindex, nofollow" />') ||
+    /rel="canonical"|property="og:url"|application\/ld\+json/.test(searchHtml) ||
+    !searchHtml.includes("Search Academic Resources | StudyKarle")) {
+  throw new Error("Public search must not ship homepage or indexable search metadata");
+}

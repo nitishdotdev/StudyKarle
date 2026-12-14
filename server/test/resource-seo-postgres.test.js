@@ -44,6 +44,10 @@ const nodes = [
   ["subject3", "sem3", "Data Structures"],
   ...yearTwoSubjects.map(([subject, semester, name]) => [subject, semester, name]),
   ...yearTwoSubjects.map(([subject]) => [subject + "-notes", subject, "Notes.pdf", "file"]),
+  ["tc-notes", "17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL", "Notes"],
+  ["tc-unit-wise", "tc-notes", "Y"],
+  ["tc-unit-one", "tc-unit-wise", "Unit 1 - Fundamentals of Communication.pdf", "file"],
+  ...[2, 3, 4, 5].map((unit) => ["tc-unit-" + unit, "tc-unit-wise", "Unit " + unit + " TC.pdf", "file"]),
   ["unit3", "subject3", "Unit 1"],
   ["file3", "unit3", "Notes <script>.pdf", "file"],
   ["subject4", "sem4", "Data Structures"],
@@ -57,6 +61,8 @@ const nodes = [
 ];
 const catalogIds = {
   "coa-question-bank": "1viruRtBUWEFomhTT6oHVqPOS5A9ebbGN",
+  "tc-notes": "1nFzd_gO2j1yqrfL-7v09ciHdpqHBuLZg",
+  "tc-unit-wise": "1YBNnw3ovnCEfrqdSrYIl1MEoOGq5oSRQ",
   "year-two": "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc",
   "year-one": "1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7",
   "physics-group": "1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU",
@@ -337,5 +343,38 @@ test("reviewed first-year folders enter the sitemap only at their expected locat
     assert.equal(html.includes('name="robots" content="index, follow'), indexed, key);
     assert.equal(sitemap.includes("<loc>" + site + "/explore/f" + suffix + "</loc>"), indexed, key);
     if (key === "math-one") assert.ok(html.includes("<h1>AKTU Engineering Mathematics I Notes</h1>"));
+  }
+});
+
+test("the existing TC unit notes folder has a descriptive title without expanding index eligibility", async () => {
+  const notesId = id("tc-notes");
+  const folderId = id("tc-unit-wise");
+  const path = "/explore/f/" + folderId + "/y";
+  const folder = await fetch(origin + "/seo/folder/" + folderId + "/y");
+  assert.equal(folder.status, 200);
+  const page = await folder.text();
+  assert.match(page, /<h1>AKTU BAS401 Technical Communication Unit-wise Notes<\/h1>/);
+  assert.ok(page.includes('rel="canonical" href="' + site + path + '"'));
+  assert.match(page, /Protected files require approved StudyKarle access/);
+  assert.match(page, /Unit 1 - Fundamentals of Communication\.pdf/);
+  assert.match(page, /Unit 5 TC\.pdf/);
+  const parent = await fetch(origin + "/seo/folder/" + notesId + "/notes").then((response) => response.text());
+  assert.ok(parent.includes('href="' + path + '">Technical Communication unit-wise notes</a>'));
+  const sitemap = await fetch(origin + "/seo/sitemap.xml").then((response) => response.text());
+  assert.ok(sitemap.includes("<loc>" + site + path + "</loc>"));
+
+  // Move the Notes parent outside the Sem 4 index scope without changing
+  // the child’s ID or immediate parent. Editorial data must not enfranchise it.
+  await db("drive_nodes").where({ drive_id: notesId }).update({ parent_drive_id: id("year-three-notes") });
+  try {
+    const moved = await fetch(origin + "/seo/folder/" + folderId + "/y");
+    assert.equal(moved.status, 200);
+    const html = await moved.text();
+    assert.match(html, /name="robots" content="noindex, nofollow"/);
+    assert.doesNotMatch(html, /AKTU BAS401 Technical Communication Unit-wise Notes/);
+    const movedSitemap = await fetch(origin + "/seo/sitemap.xml").then((response) => response.text());
+    assert.ok(!movedSitemap.includes("<loc>" + site + path + "</loc>"));
+  } finally {
+    await db("drive_nodes").where({ drive_id: notesId }).update({ parent_drive_id: "17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL" });
   }
 });

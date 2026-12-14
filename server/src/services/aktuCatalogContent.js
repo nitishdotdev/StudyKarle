@@ -53,6 +53,16 @@ module.exports = Object.freeze({
     heading: "AKTU Technical Communication (BAS401) Notes and Questions",
     answer: "Find AKTU Semester 4 Technical Communication notes and important practice questions for BAS401. Open the notes folder and the separate question files to plan your revision.",
   },
+  // Existing Semester 4 catalog entry. This is presentation only: it must
+  // not make a moved or out-of-scope folder indexable.
+  "1YBNnw3ovnCEfrqdSrYIl1MEoOGq5oSRQ": {
+    slug: "y",
+    parentId: "1nFzd_gO2j1yqrfL-7v09ciHdpqHBuLZg",
+    publicSemesterOnly: true,
+    label: "Technical Communication unit-wise notes",
+    heading: "AKTU BAS401 Technical Communication Unit-wise Notes",
+    answer: "Browse the AKTU B.Tech Semester 4 Technical Communication (BAS401) notes by unit. The PDF listings identify Unit 1, Fundamentals of Communication, and Units 2 through 5. Use the file labels below to find the unit you need before opening a file.",
+  },
   "1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7": {
     slug: "ds",
     label: "Data Structures (DS, BCS301)",

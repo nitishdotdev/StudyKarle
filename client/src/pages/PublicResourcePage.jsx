@@ -35,8 +35,7 @@ export default function PublicResourcePage() {
           </Link>
         ))}
       </nav>
-      <article className="grid max-w-3xl gap-8 md:grid-cols-[220px_1fr]">
-        <img className="w-full rounded-xl border bg-surface-low" src={publicThumbnailUrl(file.nodeId)} alt="" />
+      <article className="grid max-w-3xl items-start gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
         <div>
           <h1 className="font-headline-lg text-text-primary">{seo?.heading || file.name}</h1>
           {seo?.fileSummary && (
@@ -54,6 +53,15 @@ export default function PublicResourcePage() {
           {seo?.accessNotice && <p className="mt-3 text-sm">{seo.accessNotice}</p>}
           <Link to={filePath} className="mt-6 inline-block rounded-lg bg-primary px-5 py-3 text-white">Open File</Link>
         </div>
+        <img
+          className="aspect-[3/4] w-full max-w-[220px] rounded-xl border bg-surface-low object-contain md:order-first"
+          src={publicThumbnailUrl(file.nodeId)}
+          width={220}
+          height={293}
+          loading="lazy"
+          decoding="async"
+          alt=""
+        />
       </article>
     </AppShell>
   );

@@ -8,7 +8,7 @@ const coaId = "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi";
 const routes = [
   { path: "/", ready: (page) => page.getByRole("img", { name: "StudyKarle student illustration" }) },
   { path: "/explore", ready: (page) => page.getByRole("heading", { name: "Browse Resources", exact: true }) },
-  { path: "/explore/f/" + coaId + "/coa", ready: (page) => page.getByRole("navigation", { name: "Main navigation" }) },
+  { path: "/explore/f/" + coaId + "/coa", ready: (page) => page.getByRole("navigation", { name: "Mobile navigation" }) },
 ];
 const allowedApi = (path) => path === "/api/public/library" ||
   /^\/api\/public\/library\/(nodes|files)\/[A-Za-z0-9_-]+(?:\/thumbnail)?$/.test(path);
@@ -53,7 +53,7 @@ async function run() {
             await intercept.continue({ headers });
           });
           await context.addInitScript(() => {
-            window.__studykarleLab = { lcp: null, clsWindow: 0, interaction: false };
+            window.__studykarleLab = { lcp: null, clsWindow: 0 };
             const lab = window.__studykarleLab;
             let first = 0, last = 0, total = 0;
             new PerformanceObserver((entries) => {
@@ -99,7 +99,9 @@ async function run() {
             return { ttfb: nav.responseStart, fcp: fcp?.startTime ?? null, lcp: window.__studykarleLab.lcp,
               clsWindow: window.__studykarleLab.clsWindow, observedMs: Math.round(performance.now()),
               viewport: [innerWidth, innerHeight], overflow: document.documentElement.scrollWidth-innerWidth,
-              firstPartyTransferBytes: nav.transferSize + firstParty.reduce((sum, entry) => sum + entry.transferSize, 0) };
+              firstPartyTransferBytes: nav.transferSize + firstParty.reduce((sum, entry) => sum + entry.transferSize, 0),
+              largestPublicAssets: firstParty.filter(entry => new URL(entry.name).pathname.startsWith("/assets/"))
+                .sort((a,b) => b.transferSize-a.transferSize).slice(0,3).map(e => [new URL(e.name).pathname,e.transferSize]) };
           });
           console.log(JSON.stringify({ path: route.path, pass, requests, failures, ...metrics }));
           assert.deepEqual(failures, [], "first-party failures invalidate a sample");

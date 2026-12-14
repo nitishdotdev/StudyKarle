@@ -17,6 +17,7 @@ export default function ErrorState({
     error || { status: errorStatus || 0, message: message },
     { online: getBrowserOnline() }
   );
+  const statusIcon = described.kind === "offline" ? "wifi_off" : "error";
   const heading = title || described.title;
   const body = message || described.message;
   const canRetry = onRetry && described.canRetry !== false;
@@ -26,8 +27,8 @@ export default function ErrorState({
   return (
     <div className="flex flex-col items-center justify-center text-center py-16 px-4" role="alert">
       <div className="w-16 h-16 rounded-full bg-error-container flex items-center justify-center mb-4">
-        <span className="material-symbols-outlined text-error text-[32px]" aria-hidden="true">
-          {described.kind === "offline" ? "wifi_off" : "error"}
+        <span className="material-symbols-outlined text-error text-[32px]" data-catalog-symbol={statusIcon} aria-hidden="true">
+          {statusIcon}
         </span>
       </div>
       <h3 className="font-headline-md text-headline-md text-text-primary mb-1">{heading}</h3>

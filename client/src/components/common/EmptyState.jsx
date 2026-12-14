@@ -14,7 +14,7 @@ export default function EmptyState({ icon, title, description, action, actionLab
   return (
     <div className="flex flex-col items-center justify-center text-center py-16 px-4">
       <div className="w-16 h-16 rounded-full bg-surface-low flex items-center justify-center mb-4">
-        <span className="material-symbols-outlined text-text-muted text-[32px]" aria-hidden="true">
+        <span className="material-symbols-outlined text-text-muted text-[32px]" data-catalog-symbol={icon || "inbox"} aria-hidden="true">
           {icon || "inbox"}
         </span>
       </div>

@@ -24,13 +24,14 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false, yearTwo, resource } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
   });
   t.after(() => context.close());
   const writes = [];
+  let rootRequests = 0;
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -44,6 +45,10 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource }
       return route.fulfill({ status: 401, json: { success: false, message: "Authentication required" } });
     }
     if (path === "/public/library") {
+      rootRequests += 1;
+      if (rootMode === "retry" && rootRequests === 1) return respond(null, 500);
+      if (rootMode === "empty") return respond({ folders: [], files: [] });
+      if (rootMode === "broken-thumbnail") return respond({ folders, files: [file] });
       return respond({ node: { name: "Academic library" }, folders: yearTwo ? [yearTwo.node] : folders, files: [], ancestors: [] });
     }
     if (path === "/public/library/nodes/" + yearTwo?.node.nodeId) {
@@ -57,6 +62,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource }
       return respond(resource);
     }
     if (path.endsWith("/thumbnail")) {
+      if (rootMode === "broken-thumbnail") return route.abort();
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
     }
     if (path === "/csrf-token") return respond({ csrfToken: "test-token" });
@@ -623,4 +629,77 @@ test("unknown runtime icon names fall back explicitly to the unchanged full loca
   for (const name of ["visibility", "visibility_off", "future_dynamic_icon", undefined]) {
     assert.equal(materialSymbolClass(name), "material-symbols-outlined");
   }
+});
+
+const CATALOG_ICON_FONT = "/fonts/material-symbols-catalog-v1.woff2";
+
+for (const mobile of [true, false]) {
+  test("cold signed-out catalog root loads only catalog icons on " + (mobile ? "mobile" : "desktop"), async (t) => {
+    const { page } = await fixture(t, { mobile, rootMode: "broken-thumbnail" });
+    const fonts = observeIconFonts(page);
+    const loaded = page.waitForResponse((r) => r.url() === origin + CATALOG_ICON_FONT && r.ok());
+    await page.goto(origin + "/explore");
+    const folder = page.getByRole("heading", { name: "Year 1 Materials", exact: true });
+    await folder.waitFor();
+    const pdf = page.locator('[data-catalog-symbol="picture_as_pdf"]');
+    await page.getByRole("heading", { name: file.name, exact: true }).scrollIntoViewIfNeeded();
+    await pdf.waitFor();
+    await loaded;
+    await page.evaluate(() => document.fonts.ready);
+    for (const name of ["folder", "arrow_forward", "picture_as_pdf"]) {
+      const symbol = page.locator('[data-catalog-symbol="' + name + '"]:visible').first();
+      assert.equal(await symbol.getAttribute("aria-hidden"), "true");
+      await assertRenderedSymbol(symbol, "Material Symbols Catalog");
+    }
+    assert.ok(fonts.has(CATALOG_ICON_FONT));
+    assert.ok(!fonts.has(FULL_ICON_FONT));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), mobile ? 390 : 1280);
+  });
+}
+
+test("catalog empty state and failure/retry still render scoped icons", async (t) => {
+  for (const rootMode of ["empty", "retry"]) {
+    const { page } = await fixture(t, { mobile: true, rootMode });
+    const fonts = observeIconFonts(page);
+    await page.goto(origin + "/explore");
+    const symbol = page.locator('[data-catalog-symbol="' + (rootMode === "empty" ? "folder_open" : "error") + '"]');
+    await symbol.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await assertRenderedSymbol(symbol, "Material Symbols Catalog");
+    if (rootMode === "retry") {
+      await page.getByRole("button", { name: "Try again", exact: true }).click();
+      await page.getByRole("heading", { name: "Year 1 Materials", exact: true }).waitFor();
+    }
+    assert.ok(!fonts.has(FULL_ICON_FONT));
+  }
+});
+
+test("cold descendant, search and signed-in dashboard keep the original icon font", async (t) => {
+  for (const [path, student] of [["/explore/f/fixture-year-1/year-1-materials",false],["/explore/search",false],["/dashboard",true]]) {
+    const { page } = await fixture(t, { mobile: true, student });
+    const fonts = observeIconFonts(page);
+    const loaded = page.waitForResponse((r) => r.url() === origin + FULL_ICON_FONT && r.ok());
+    await page.goto(origin + path);
+    await loaded;
+    assert.ok(fonts.has(FULL_ICON_FONT), path);
+    assert.ok(!fonts.has(CATALOG_ICON_FONT), path);
+  }
+});
+
+test("unlisted ligature under the catalog wrapper uses original local font", async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  const fonts = observeIconFonts(page);
+  await page.goto(origin + "/explore");
+  const wrapper = page.locator('[data-explore-icons="subset"]');
+  await wrapper.waitFor();
+  await wrapper.evaluate((el) => {
+    const span = document.createElement("span");
+    span.className = "material-symbols-outlined";
+    span.dataset.catalogSymbol = "visibility_off";
+    span.textContent = "visibility_off";
+    el.appendChild(span);
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await assertRenderedSymbol(wrapper.locator('[data-catalog-symbol="visibility_off"]'), "Material Symbols Outlined");
+  assert.ok(fonts.has(FULL_ICON_FONT));
 });

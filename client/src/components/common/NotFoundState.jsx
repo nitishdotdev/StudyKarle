@@ -10,6 +10,7 @@ export default function NotFoundState({ title, message, action }) {
       <div className="w-16 h-16 rounded-full bg-surface-low flex items-center justify-center mb-4">
         <span
           className="material-symbols-outlined text-text-muted text-[32px]"
+          data-catalog-symbol="folder_off"
           aria-hidden="true"
         >
           folder_off

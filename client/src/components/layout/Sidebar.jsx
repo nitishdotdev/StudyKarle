@@ -52,7 +52,7 @@ export default function Sidebar() {
                 );
               }}
             >
-              <span className="material-symbols-outlined" aria-hidden="true">
+              <span className="material-symbols-outlined" data-catalog-symbol={item.icon} aria-hidden="true">
                 {item.icon}
               </span>
               {item.label}
@@ -77,11 +77,11 @@ export default function Sidebar() {
       ) : (
         <div className="pt-4 border-t border-border-subtle flex flex-col gap-1">
           <Link to="/login" className="flex items-center gap-3 px-4 py-3 rounded-lg text-text-secondary hover:bg-surface-low font-label-md text-label-md">
-            <span className="material-symbols-outlined" aria-hidden="true">login</span>
+            <span className="material-symbols-outlined" data-catalog-symbol="login" aria-hidden="true">login</span>
             Login
           </Link>
           <Link to="/signup" className="flex items-center gap-3 px-4 py-3 rounded-lg text-text-secondary hover:bg-surface-low font-label-md text-label-md">
-            <span className="material-symbols-outlined" aria-hidden="true">person_add</span>
+            <span className="material-symbols-outlined" data-catalog-symbol="person_add" aria-hidden="true">person_add</span>
             Sign Up
           </Link>
         </div>

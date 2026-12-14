@@ -36,6 +36,7 @@ export default function Topbar() {
       >
         <span
           className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-text-muted text-[20px]"
+          data-catalog-symbol="search"
           aria-hidden="true"
         >
           search

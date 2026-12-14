@@ -27,7 +27,7 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
       <div className="relative bg-surface-low aspect-[3/4] overflow-hidden">
         {failed || !src ? (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-primary">
-            <span className="material-symbols-outlined text-[36px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[36px]" data-catalog-symbol="picture_as_pdf" aria-hidden="true">
               picture_as_pdf
             </span>
             <span className="text-label-sm font-semibold uppercase tracking-wide">PDF</span>

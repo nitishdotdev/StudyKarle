@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { materialSymbolClass } from "../../utils/publicMaterialSymbols.mjs";
 
 export default function PublicHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuIcon = menuOpen ? "close" : "menu";
 
   return (
     <header className="flex justify-between items-center px-4 sm:px-6 lg:px-8 py-4 w-full sticky top-0 z-50 bg-white shadow-sm">
@@ -43,8 +45,8 @@ export default function PublicHeader() {
           aria-label="Toggle menu"
           aria-expanded={menuOpen}
         >
-          <span className="material-symbols-outlined">
-            {menuOpen ? "close" : "menu"}
+          <span className={materialSymbolClass(menuIcon)} aria-hidden="true">
+            {menuIcon}
           </span>
         </button>
       </div>

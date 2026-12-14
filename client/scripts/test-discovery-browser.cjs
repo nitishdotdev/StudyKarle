@@ -538,3 +538,89 @@ test("search metadata returns to the canonical catalog when leaving through SPA 
   assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "index, follow, max-image-preview:large");
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://www.studykarle.me/explore");
 });
+
+const PUBLIC_ICON_FONT = "/fonts/material-symbols-public-v1.woff2";
+const FULL_ICON_FONT = "/fonts/material-symbols-outlined.woff2";
+
+function observeIconFonts(page) {
+  const paths = new Set();
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === origin && request.resourceType() === "font") paths.add(url.pathname);
+  });
+  return paths;
+}
+
+async function assertRenderedSymbol(icon, family) {
+  const info = await icon.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return {
+      family: style.fontFamily,
+      measuredText: range.getBoundingClientRect().width / parseFloat(style.fontSize),
+    };
+  });
+  assert.ok(info.family.includes(family), "expected " + family + ", got " + info.family);
+  assert.ok(info.measuredText >= 0.7 && info.measuredText <= 1.3,
+    "expected a one-em glyph rather than clipped ligature-name text");
+}
+
+for (const mobile of [true, false]) {
+  test("cold landing uses only the local public icon subset on " + (mobile ? "mobile" : "desktop"), async (t) => {
+    const { page } = await fixture(t, { mobile });
+    const requests = observeIconFonts(page);
+    const loaded = page.waitForResponse((response) => response.url() === origin + PUBLIC_ICON_FONT && response.ok());
+    await page.goto(origin + "/");
+    await page.getByRole("heading", { level: 1, name: /Engineering Notes/ }).waitFor();
+    const primary = page.getByRole("link", { name: "Get Started", exact: true }).first();
+    await primary.waitFor();
+    await page.locator("footer .material-symbols-public").first().scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready);
+    await loaded;
+    const arrow = primary.locator(".material-symbols-public");
+    assert.equal(await arrow.getAttribute("aria-hidden"), "true");
+    await assertRenderedSymbol(arrow, "Material Symbols Public");
+
+    if (mobile) {
+      const toggle = page.getByRole("button", { name: "Toggle menu", exact: true });
+      await toggle.click();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      const close = toggle.locator(".material-symbols-public");
+      assert.equal((await close.textContent()).trim(), "close");
+      assert.equal(await close.getAttribute("aria-hidden"), "true");
+      await assertRenderedSymbol(close, "Material Symbols Public");
+    }
+    assert.ok(requests.has(PUBLIC_ICON_FONT));
+    assert.ok(!requests.has(FULL_ICON_FONT), "cold landing unexpectedly downloaded the full icon font");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), mobile ? 390 : 1280);
+  });
+}
+
+test("untouched sign-in route retains full font and dynamically shapes show/hide password icons", async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  const requests = observeIconFonts(page);
+  const loaded = page.waitForResponse((response) => response.url() === origin + FULL_ICON_FONT && response.ok());
+  await page.goto(origin + "/login");
+  const show = page.getByRole("button", { name: "Show password", exact: true });
+  await show.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await loaded;
+  await assertRenderedSymbol(show.locator(".material-symbols-outlined"), "Material Symbols Outlined");
+  await show.click();
+  const hide = page.getByRole("button", { name: "Hide password", exact: true });
+  const symbol = hide.locator(".material-symbols-outlined");
+  assert.equal((await symbol.textContent()).trim(), "visibility_off");
+  await assertRenderedSymbol(symbol, "Material Symbols Outlined");
+  assert.ok(requests.has(FULL_ICON_FONT));
+});
+
+test("unknown runtime icon names fall back explicitly to the unchanged full local font", async () => {
+  const { materialSymbolClass, publicSymbolNames } = await import("../src/utils/publicMaterialSymbols.mjs");
+  for (const name of publicSymbolNames) {
+    assert.equal(materialSymbolClass(name), "material-symbols-outlined material-symbols-public");
+  }
+  for (const name of ["visibility", "visibility_off", "future_dynamic_icon", undefined]) {
+    assert.equal(materialSymbolClass(name), "material-symbols-outlined");
+  }
+});

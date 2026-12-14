@@ -121,8 +121,40 @@ jobs:
           curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/explore -o /dev/null
           node --test scripts/test-discovery-browser.cjs
 
-      - name: Measure live public StudyKarle in mobile Chromium
+      - name: Check out exact production control
+        if: github.event_name == 'pull_request' && github.head_ref == 'lab/public-mobile-baseline-20261214'
+        uses: actions/checkout@v4
+        with:
+          ref: 48a3f9839d814341d869733bb36e7094e1730107
+          path: lab-baseline
+          persist-credentials: false
+
+      - name: Check out exact icon-font candidate
+        if: github.event_name == 'pull_request' && github.head_ref == 'lab/public-mobile-baseline-20261214'
+        uses: actions/checkout@v4
+        with:
+          ref: 5ee67379261268fd6bac5816f8fb09aa195d3ed4
+          path: lab-candidate
+          persist-credentials: false
+
+      - name: Compare exact local builds with mobile Chromium
         if: github.event_name == 'pull_request' && github.head_ref == 'lab/public-mobile-baseline-20261214'
         env:
           NODE_PATH: ${{ runner.temp }}/studykarle-browser/node_modules
-        run: node client/scripts/benchmark-public-mobile.cjs
+        run: |
+          test "$(git -C lab-baseline rev-parse HEAD)" = "48a3f9839d814341d869733bb36e7094e1730107"
+          test "$(git -C lab-candidate rev-parse HEAD)" = "5ee67379261268fd6bac5816f8fb09aa195d3ed4"
+          for lane in baseline candidate; do
+            npm ci --prefix "lab-${lane}/client"
+            npm run build --prefix "lab-${lane}/client"
+          done
+          npm run preview --prefix lab-baseline/client -- --host 127.0.0.1 --port 4174 --strictPort &
+          baseline_pid=$!
+          npm run preview --prefix lab-candidate/client -- --host 127.0.0.1 --port 4175 --strictPort &
+          candidate_pid=$!
+          trap 'kill "$baseline_pid" "$candidate_pid" || true' EXIT
+          for port in 4174 4175; do
+            curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 "http://127.0.0.1:${port}/" -o /dev/null
+          done
+          node client/scripts/benchmark-public-mobile-paired.cjs
+          STUDYKARLE_TEST_ORIGIN=http://127.0.0.1:4175 node --test --test-name-pattern='cold signed-out catalog root|catalog empty state|cold descendant, search|unlisted ligature' lab-candidate/client/scripts/test-discovery-browser.cjs

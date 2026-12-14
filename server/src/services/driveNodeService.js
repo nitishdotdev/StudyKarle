@@ -97,7 +97,7 @@ async function listFolder(nodeId) {
   const parent = node.parent_drive_id
     ? await driveNodeModel.findById(node.parent_drive_id)
     : null;
-  const ancestors = await driveNodeModel.findAncestors(nodeId);
+  const ancestors = await driveNodeModel.findAncestors(nodeId, { node, parent });
 
   return {
     node: toPublic(node, node.parent_drive_id),
@@ -117,7 +117,7 @@ async function getFile(nodeId) {
   const parent = node.parent_drive_id
     ? await driveNodeModel.findById(node.parent_drive_id)
     : null;
-  const ancestors = await driveNodeModel.findAncestors(nodeId);
+  const ancestors = await driveNodeModel.findAncestors(nodeId, { node, parent });
 
   return {
     node: toPublic(node, node.parent_drive_id),

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { materialSymbolClass } from "../utils/publicMaterialSymbols.mjs";
 import hero360 from "../assets/illustrations/hero-360.webp";
 import hero480 from "../assets/illustrations/hero-480.webp";
 import hero612 from "../assets/illustrations/hero-612.webp";
@@ -98,7 +99,7 @@ const testimonials = [
 function Icon({ name, className = "" }) {
   return (
     <span
-      className={`material-symbols-outlined ${className}`}
+      className={`${materialSymbolClass(name)} ${className}`}
       aria-hidden="true"
     >
       {name}

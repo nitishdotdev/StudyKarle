@@ -88,3 +88,15 @@
 .react-pdf__Page__annotations {
   max-width: 100% !important;
 }
+
+@font-face {
+  font-family: 'Material Symbols Public';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url('/fonts/material-symbols-public-v1.woff2') format('woff2');
+}
+
+.material-symbols-outlined.material-symbols-public {
+  font-family: 'Material Symbols Public';
+}

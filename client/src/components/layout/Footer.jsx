@@ -1,12 +1,13 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { SOCIAL_LINKS, SOCIAL_REL } from "../../utils/socialLinks";
+import { materialSymbolClass } from "../../utils/publicMaterialSymbols.mjs";
 
 function Icon({ name, className = "" }) {
   return (
     <span
       aria-hidden="true"
-      className={`material-symbols-outlined leading-none ${className}`}
+      className={`${materialSymbolClass(name)} leading-none ${className}`}
     >
       {name}
     </span>

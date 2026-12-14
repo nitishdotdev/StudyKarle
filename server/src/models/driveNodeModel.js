@@ -64,10 +64,15 @@ module.exports = {
 
   // Folders from the root down to (but excluding) the given node. Used to
   // rebuild breadcrumbs on deep links / refreshes without parsing the URL.
-  async findAncestors(nodeId) {
+  async findAncestors(nodeId, known = {}) {
     const ancestors = [];
     const seen = new Set();
-    let current = await this.findById(nodeId);
+    // Request-local exact rows, not a persisted cache. Unseeded reads still
+    // consult the database, including all higher ancestors and the SEO root check.
+    let current = known.node?.drive_id === nodeId ? known.node : await this.findById(nodeId);
+    const knownParentId = current?.parent_drive_id;
+    const knownParent = Object.hasOwn(known, "parent") && known.node === current &&
+      (known.parent === null || known.parent?.drive_id === knownParentId);
 
     while (
       current &&
@@ -75,7 +80,8 @@ module.exports = {
       !seen.has(current.parent_drive_id)
     ) {
       seen.add(current.parent_drive_id);
-      const parent = await this.findById(current.parent_drive_id);
+      const parent = knownParent && current.parent_drive_id === knownParentId
+        ? known.parent : await this.findById(current.parent_drive_id);
       if (!parent) break;
       ancestors.unshift({ nodeId: parent.drive_id, name: parent.name });
       current = parent;

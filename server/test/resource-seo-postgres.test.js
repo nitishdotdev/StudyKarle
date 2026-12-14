@@ -378,3 +378,25 @@ test("the existing TC unit notes folder has a descriptive title without expandin
     await db("drive_nodes").where({ drive_id: notesId }).update({ parent_drive_id: "17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL" });
   }
 });
+
+test("deep public file details reuse the file and immediate-parent metadata reads", async () => {
+  const fileId = id("coa-question-bank");
+  const folderId = "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi";
+  const queries = [];
+  const countQuery = (query) => {
+    if (query.sql.includes('"drive_nodes"')) queries.push(query.bindings || []);
+  };
+  db.on("query", countQuery);
+  try {
+    const response = await fetch(origin + "/api/public/library/files/" + fileId);
+    assert.equal(response.status, 200);
+    const { data } = await response.json();
+    assert.equal(data.node.nodeId, fileId);
+    assert.equal(data.parent.nodeId, folderId);
+    assert.equal(data.ancestors.at(-1).nodeId, folderId);
+    assert.equal(queries.filter((bindings) => bindings.includes(fileId)).length, 1);
+    assert.equal(queries.filter((bindings) => bindings.includes(folderId)).length, 1);
+  } finally {
+    db.removeListener("query", countQuery);
+  }
+});

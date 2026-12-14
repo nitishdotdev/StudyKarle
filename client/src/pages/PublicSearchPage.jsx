@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import AppShell from "../components/layout/AppShell";
+import Seo from "../components/seo/Seo";
 import { publicSearch } from "../api/publicLibraryApi";
 
 export default function PublicSearchPage() {
@@ -49,6 +50,8 @@ export default function PublicSearchPage() {
 
   return (
     <AppShell>
+      <Seo path="/explore/search" title="Search Academic Resources | StudyKarle"
+        description="Search StudyKarle for academic notes, subjects, and folders." noindex omitCanonical />
       <h1 className="font-headline-lg">Search resources</h1>
       <form onSubmit={search} className="mt-5 flex gap-2">
         <input

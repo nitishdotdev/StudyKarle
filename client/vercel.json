@@ -207,7 +207,7 @@
     },
     {
       "source": "/explore/search",
-      "destination": "/index.html"
+      "destination": "/explore/search/index.html"
     },
     {
       "source": "/explore/f/:id/:slug",

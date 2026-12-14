@@ -508,6 +508,9 @@ test("public search keeps the newest request and uses URL history without openin
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await page.waitForURL((url) => url.searchParams.get("q") === "latest");
   await page.getByText("latest result", { exact: true }).waitFor();
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
+  assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+  assert.equal(await page.title(), "Search Academic Resources | StudyKarle");
   release();
   assert.equal(await page.getByText("old result", { exact: true }).count(), 0);
   await page.goBack();
@@ -518,4 +521,20 @@ test("public search keeps the newest request and uses URL history without openin
   await page.waitForURL((url) => !url.searchParams.has("q"));
   assert.deepEqual(searches, ["old", "latest", "old"]);
   assert.deepEqual(writes, []);
+});
+
+
+test("search metadata returns to the canonical catalog when leaving through SPA navigation", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(origin + "/explore");
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  await page.getByRole("link", { name: /Search/ }).first().click();
+  await page.waitForURL((url) => url.pathname === "/explore/search");
+  await page.getByRole("heading", { name: "Search resources", exact: true }).waitFor();
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
+  assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+  await page.goBack();
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "index, follow, max-image-preview:large");
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://www.studykarle.me/explore");
 });

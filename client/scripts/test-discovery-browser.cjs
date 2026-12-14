@@ -65,6 +65,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource }
       return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE", checkoutToken: "fixture-quote" });
     }
     if (path === "/payments/guest/submit") return respond({ status: "pending" }, 201);
+    if (path === "/saved") return respond({ notes: [], files: [] });
     if (path === "/drive") return respond({ folders, files: [file] });
     if (path === "/drive/files/" + file.nodeId) {
       return route.fulfill({
@@ -408,4 +409,41 @@ test("retired study guide is absent and resolves to the client not-found page", 
   await page.goto(origin + "/aktu-study-guide");
   await page.getByRole("heading", { name: "Page not found", exact: true }).waitFor();
   assert.match(await page.locator('meta[name="robots"]').getAttribute("content"), /noindex/);
+});
+
+test("landing hero loads a responsive WebP without horizontal overflow", async (t) => {
+  for (const mobile of [true, false]) {
+    const { page } = await fixture(t, { mobile });
+    await page.goto(origin + "/");
+    const hero = page.getByRole("img", { name: "StudyKarle student illustration" });
+    await hero.waitFor({ state: "visible" });
+    await page.waitForFunction(() => {
+      const image = document.querySelector('img[alt="StudyKarle student illustration"]');
+      return image?.complete && image.naturalWidth > 0;
+    });
+    const details = await hero.evaluate((image) => ({
+      url: image.currentSrc,
+      width: image.getAttribute("width"),
+      height: image.getAttribute("height"),
+      priority: image.getAttribute("fetchpriority"),
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }));
+    assert.match(details.url, /\.webp$/);
+    assert.deepEqual([details.width, details.height, details.priority], ["612", "408", "high"]);
+    assert.ok(details.overflow <= 1, "homepage should fit the selected viewport");
+  }
+});
+
+test("empty Saved offers accessible paths to search or browse notes", async (t) => {
+  const { page, writes } = await fixture(t, { student: true });
+  await page.goto(origin + "/saved");
+  await page.getByText("No saved notes yet", { exact: true }).waitFor();
+  const search = page.getByRole("link", { name: "Search notes", exact: true });
+  const browse = page.getByRole("link", { name: "Browse by year", exact: true });
+  assert.equal(await search.getAttribute("href"), "/search");
+  assert.equal(await browse.getAttribute("href"), "/dashboard");
+  assert.equal(await browse.getByRole("button").count(), 0);
+  await search.click();
+  await page.waitForURL((url) => url.pathname === "/search");
+  assert.deepEqual(writes, []);
 });

@@ -6,10 +6,14 @@ const { chromium } = require("playwright");
 const origin = "https://www.studykarle.me";
 const routes = [
   { path: "/", ready: (page) => page.getByRole("img", { name: "StudyKarle student illustration" }) },
+  { path: "/explore", ready: (page) => page.getByRole("heading", { level: 1 }).first() },
+  { path: "/explore/f/1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi/coa", ready: (page) => page.getByRole("heading", { level: 1 }).first() },
 ];
 const allowedApi = (path) => path === "/api/public/library" ||
   /^\/api\/public\/library\/(nodes|files)\/[A-Za-z0-9_-]+(?:\/thumbnail)?$/.test(path);
-const allowedPage = (path) => routes.some((route) => route.path === path);
+const allowedPage = (path) => path === "/login" || routes.some((route) => route.path === path);
+const subsetFont = "/fonts/material-symbols-public-v1.woff2";
+const fullFont = "/fonts/material-symbols-outlined.woff2";
 const allowedStatic = (path) => path.startsWith("/assets/") || path === "/resource-app.js" ||
   /^\/[A-Za-z0-9._/-]+\.(svg|webp|png|ico|woff2)$/.test(path);
 const allowed = (url) => url.origin === origin &&
@@ -23,11 +27,11 @@ async function run() {
       method: "Mobile Chromium lab, not field Core Web Vitals",
       browser: browser.version(), viewport: "390x844", dpr: 3,
       node: process.version, cpuSlowdown: 4, network: "default GitHub runner egress, no bandwidth shaping",
-      repetitions: 4, cache: "fresh isolated contexts; HTTP cache disabled by interception",
+      repetitions: 3, blockingMetric: "FCP-to-observation-end long-task blocking time; not Lighthouse TBT", cache: "fresh isolated contexts; HTTP cache disabled by interception",
       blocking: "third-party, telemetry, private APIs, and all writes blocked; auth/me simulated signed-out",
       utc: new Date().toISOString(),
     }));
-    for (let pass = 1; pass <= 4; pass++) {
+    for (let pass = 1; pass <= 3; pass++) {
       for (const route of routes) {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true,
@@ -50,7 +54,7 @@ async function run() {
             await intercept.continue({ headers });
           });
           await context.addInitScript(() => {
-            window.__studykarleLab = { lcp: null, clsWindow: 0, shifts: [], milestones: {} };
+            window.__studykarleLab = { lcp: null, clsWindow: 0, shifts: [], milestones: {}, tasks: [] };
             const lab = window.__studykarleLab;
             let first = 0, last = 0, total = 0;
             const round = (n) => Math.round(n);
@@ -71,6 +75,11 @@ async function run() {
                 lab.milestones.heroInDom = round(performance.now());
             };
             new MutationObserver(milestone).observe(document, { childList: true, subtree: true });
+            if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
+              new PerformanceObserver((entries) => {
+                for (const task of entries.getEntries()) lab.tasks.push([task.startTime, task.duration]);
+              }).observe({ type: "longtask", buffered: true });
+            }
             new PerformanceObserver((entries) => {
               for (const entry of entries.getEntries()) {
                 lab.lcp = { ms: entry.startTime, element: entry.element?.tagName ?? null,
@@ -117,7 +126,14 @@ async function run() {
             const nav = performance.getEntriesByType("navigation")[0];
             const fcp = performance.getEntriesByName("first-contentful-paint")[0];
             const firstParty = performance.getEntriesByType("resource").filter((entry) => entry.name.startsWith(location.origin));
-            return { ttfb: nav.responseStart, fcp: fcp?.startTime ?? null, lcp: window.__studykarleLab.lcp,
+            const end = performance.now();
+            const lab = window.__studykarleLab;
+            const blockingMs = fcp && PerformanceObserver.supportedEntryTypes.includes("longtask")
+              ? Math.round(lab.tasks.reduce((sum, [start, duration]) =>
+                sum + Math.max(0, Math.min(start + duration, end) - Math.max(start + 50, fcp.startTime)), 0)) : null;
+            const fonts = firstParty.filter(entry => new URL(entry.name).pathname.endsWith(".woff2"))
+              .map(entry => ({ path: new URL(entry.name).pathname, bytes: entry.transferSize }));
+            return { ttfb: nav.responseStart, fcp: fcp?.startTime ?? null, lcp: lab.lcp, blockingMs, fonts,
               clsWindow: window.__studykarleLab.clsWindow, shifts: window.__studykarleLab.shifts,
               milestones: window.__studykarleLab.milestones, observedMs: Math.round(performance.now()),
               viewport: [innerWidth, innerHeight], overflow: document.documentElement.scrollWidth-innerWidth,
@@ -129,6 +145,35 @@ async function run() {
           assert.deepEqual(failures, [], "first-party failures invalidate a sample");
           assert.ok(metrics.fcp > 0 && metrics.lcp?.ms > 0, "missing paint metrics");
           assert.ok(metrics.overflow <= 1, "mobile horizontal overflow");
+          if (route.path === "/") {
+            assert.ok(metrics.fonts.some(font => font.path === subsetFont && font.bytes > 0));
+            assert.ok(!metrics.fonts.some(font => font.path === fullFont), "home fetched full font before interaction");
+          }
+          if (pass === 3 && route.path === "/") {
+            const menu = page.getByRole("button", { name: "Toggle menu", exact: true });
+            await menu.click();
+            assert.equal(await menu.getAttribute("aria-expanded"), "true");
+            await page.evaluate(() => document.fonts.ready);
+            const hasFullAfterMenu = await page.evaluate((font) =>
+              performance.getEntriesByType("resource").some(entry => new URL(entry.name).pathname === font), fullFont);
+            assert.equal(hasFullAfterMenu, false, "menu fetched the full font");
+            const response = page.waitForResponse(res => new URL(res.url()).pathname === fullFont && res.ok());
+            await page.goto(origin + "/login", { waitUntil: "load", timeout: 20000 });
+            const show = page.getByRole("button", { name: "Show password", exact: true });
+            await show.waitFor();
+            await response;
+            await page.evaluate(() => document.fonts.ready);
+            await show.click();
+            const symbol = page.getByRole("button", { name: "Hide password", exact: true }).locator(".material-symbols-outlined");
+            assert.equal((await symbol.textContent()).trim(), "visibility_off");
+            const font = await symbol.evaluate(el => getComputedStyle(el).fontFamily);
+            assert.match(font, /Material Symbols Outlined/);
+            const bytes = await page.evaluate((font) =>
+              performance.getEntriesByType("resource").find(e => new URL(e.name).pathname === font)?.transferSize ?? null, fullFont);
+            assert.ok(bytes > 0, "cold login full-font transfer missing");
+            console.log(JSON.stringify({ interaction: "signed-out", menuExpanded: true, menuLoadedFull: false,
+              loginFont: fullFont, fontBytes: bytes, passwordToggle: "visibility_off", signedIn: false }));
+          }
         } finally {
           await context.close();
         }

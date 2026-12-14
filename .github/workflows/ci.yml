@@ -121,39 +121,8 @@ jobs:
           curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/explore -o /dev/null
           node --test scripts/test-discovery-browser.cjs
 
-      - name: Check out exact production control
-        if: github.event_name == 'pull_request' && github.head_ref == 'lab/public-mobile-baseline-20261214'
-        uses: actions/checkout@v4
-        with:
-          ref: 36efb0151f967e31c731ee658dc683f182f6be6f
-          path: lab-baseline
-          persist-credentials: false
-
-      - name: Check out exact icon-font candidate
-        if: github.event_name == 'pull_request' && github.head_ref == 'lab/public-mobile-baseline-20261214'
-        uses: actions/checkout@v4
-        with:
-          ref: b5fa5de4a8fbff8591a4a640977525229732b578
-          path: lab-candidate
-          persist-credentials: false
-
-      - name: Compare exact local builds with mobile Chromium
+      - name: Measure live public StudyKarle in mobile Chromium
         if: github.event_name == 'pull_request' && github.head_ref == 'lab/public-mobile-baseline-20261214'
         env:
           NODE_PATH: ${{ runner.temp }}/studykarle-browser/node_modules
-        run: |
-          test "$(git -C lab-baseline rev-parse HEAD)" = "36efb0151f967e31c731ee658dc683f182f6be6f"
-          test "$(git -C lab-candidate rev-parse HEAD)" = "b5fa5de4a8fbff8591a4a640977525229732b578"
-          for lane in baseline candidate; do
-            npm ci --prefix "lab-${lane}/client"
-            npm run build --prefix "lab-${lane}/client"
-          done
-          npm run preview --prefix lab-baseline/client -- --host 127.0.0.1 --port 4174 --strictPort &
-          baseline_pid=$!
-          npm run preview --prefix lab-candidate/client -- --host 127.0.0.1 --port 4175 --strictPort &
-          candidate_pid=$!
-          trap 'kill "$baseline_pid" "$candidate_pid" || true' EXIT
-          for port in 4174 4175; do
-            curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 "http://127.0.0.1:${port}/" -o /dev/null
-          done
-          node client/scripts/benchmark-public-mobile-paired.cjs
+        run: node client/scripts/benchmark-public-mobile.cjs

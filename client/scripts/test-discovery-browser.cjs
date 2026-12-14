@@ -105,15 +105,15 @@ test("the public dashboard links to Year 2 and client navigation applies the cat
   t.after(() => fallback.close());
   const staticPage = await fallback.newPage();
   await staticPage.goto(origin + "/explore/index.html");
-  const { academicCollections } = await import("../src/content/academic-collections.mjs");
-  for (const { label, path: collectionPath } of academicCollections) {
+  const { academicDiscoveryLinks } = await import("../src/content/academic-collections.mjs");
+  for (const { label, path: collectionPath } of academicDiscoveryLinks) {
     assert.equal(await staticPage.getByRole("link", { name: label, exact: true }).getAttribute("href"), collectionPath);
   }
 
   const seo = { path, title: heading + " | StudyKarle", description, heading, answer: description, pageType: "CollectionPage", extraGraph: [breadcrumb], noindex: false };
   const { page } = await fixture(t, { yearTwo: { node, seo, ancestors: [], folders: semesters, files: [] } });
   await page.goto(origin + "/explore");
-  for (const { label, path: collectionPath } of academicCollections) {
+  for (const { label, path: collectionPath } of academicDiscoveryLinks) {
     assert.equal(await page.getByRole("link", { name: label, exact: true }).getAttribute("href"), collectionPath);
   }
   await page.getByRole("link", { name: /^Year 2/ }).click();

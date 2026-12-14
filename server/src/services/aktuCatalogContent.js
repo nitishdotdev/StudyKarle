@@ -1,6 +1,13 @@
 // Reviewed folders outside Semester 3/4 may be indexed when populated at their
 // expected parent or at the configured library root.
 module.exports = Object.freeze({
+  "1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7": {
+    slug: "year-1",
+    atLibraryRoot: true,
+    requiredChildFolderIds: ["1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU", "1JQ6t2kwySe4a0qv8evcWhdvrvG5s_97T"],
+    heading: "AKTU B.Tech First-Year Notes and Question Papers",
+    answer: "Browse AKTU B.Tech first-year notes and question papers in StudyKarle’s Physics and Chemistry group collections. Open the Semester 1 Physics Group for Mathematics I, Physics, Electronics and Mechanics, or the Semester 2 Chemistry Group for Chemistry, Mathematics II and Programming for Problem Solving. Match the subjects to your college timetable, then start with the unit notes and use the listed question papers to practise under exam conditions.",
+  },
   "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc": {
     slug: "year-2",
     atLibraryRoot: true,

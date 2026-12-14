@@ -4,11 +4,8 @@ const { chromium } = require("playwright");
 // Explicitly bounded, production public-only navigation. No saved browser
 // state, auth headers, cookies, private endpoints, or analytics.
 const origin = "https://www.studykarle.me";
-const coaId = "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi";
 const routes = [
   { path: "/", ready: (page) => page.getByRole("img", { name: "StudyKarle student illustration" }) },
-  { path: "/explore", ready: (page) => page.getByRole("heading", { name: "Browse Resources", exact: true }) },
-  { path: "/explore/f/" + coaId + "/coa", ready: (page) => page.getByRole("navigation", { name: "Mobile navigation" }) },
 ];
 const allowedApi = (path) => path === "/api/public/library" ||
   /^\/api\/public\/library\/(nodes|files)\/[A-Za-z0-9_-]+(?:\/thumbnail)?$/.test(path);
@@ -26,11 +23,11 @@ async function run() {
       method: "Mobile Chromium lab, not field Core Web Vitals",
       browser: browser.version(), viewport: "390x844", dpr: 3,
       node: process.version, cpuSlowdown: 4, network: "default GitHub runner egress, no bandwidth shaping",
-      repetitions: 2, cache: "fresh isolated contexts; HTTP cache disabled by interception",
+      repetitions: 4, cache: "fresh isolated contexts; HTTP cache disabled by interception",
       blocking: "third-party, telemetry, private APIs, and all writes blocked; auth/me simulated signed-out",
       utc: new Date().toISOString(),
     }));
-    for (let pass = 1; pass <= 2; pass++) {
+    for (let pass = 1; pass <= 4; pass++) {
       for (const route of routes) {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true,
@@ -53,9 +50,27 @@ async function run() {
             await intercept.continue({ headers });
           });
           await context.addInitScript(() => {
-            window.__studykarleLab = { lcp: null, clsWindow: 0 };
+            window.__studykarleLab = { lcp: null, clsWindow: 0, shifts: [], milestones: {} };
             const lab = window.__studykarleLab;
             let first = 0, last = 0, total = 0;
+            const round = (n) => Math.round(n);
+            const box = (r) => [round(r.x), round(r.y), round(r.width), round(r.height)];
+            const clean = (node) => {
+              if (!(node instanceof Element)) return null;
+              const id = /^[A-Za-z][\w-]{0,32}$/.test(node.id) ? "#" + node.id : "";
+              const classes = Array.from(node.classList).filter(c => /^[A-Za-z][\w-]{0,38}$/.test(c)).slice(0, 4);
+              return node.tagName.toLowerCase() + id + classes.map(c => "." + c).join("");
+            };
+            const milestone = () => {
+              const root = document.getElementById("root");
+              if (document.querySelector("#root > main > nav[aria-label='Primary']") && !lab.milestones.fallback)
+                lab.milestones.fallback = round(performance.now());
+              if (root && !root.querySelector("h1") && !lab.milestones.noHeading)
+                lab.milestones.noHeading = round(performance.now());
+              if (document.querySelector('img[alt="StudyKarle student illustration"]') && !lab.milestones.heroInDom)
+                lab.milestones.heroInDom = round(performance.now());
+            };
+            new MutationObserver(milestone).observe(document, { childList: true, subtree: true });
             new PerformanceObserver((entries) => {
               for (const entry of entries.getEntries()) {
                 lab.lcp = { ms: entry.startTime, element: entry.element?.tagName ?? null,
@@ -71,6 +86,12 @@ async function run() {
                 }
                 last = entry.startTime;
                 total += entry.value;
+                if (lab.shifts.length < 12 && entry.value >= 0.001) lab.shifts.push({
+                  ms: round(entry.startTime), value: Number(entry.value.toFixed(4)),
+                  sources: entry.sources.map(({node, previousRect, currentRect}) => ({
+                    node: clean(node), parent: clean(node?.parentElement), from: box(previousRect), to: box(currentRect)
+                  }))
+                });
                 lab.clsWindow = Math.max(lab.clsWindow, total);
               }
             }).observe({ type: "layout-shift", buffered: true });
@@ -97,7 +118,8 @@ async function run() {
             const fcp = performance.getEntriesByName("first-contentful-paint")[0];
             const firstParty = performance.getEntriesByType("resource").filter((entry) => entry.name.startsWith(location.origin));
             return { ttfb: nav.responseStart, fcp: fcp?.startTime ?? null, lcp: window.__studykarleLab.lcp,
-              clsWindow: window.__studykarleLab.clsWindow, observedMs: Math.round(performance.now()),
+              clsWindow: window.__studykarleLab.clsWindow, shifts: window.__studykarleLab.shifts,
+              milestones: window.__studykarleLab.milestones, observedMs: Math.round(performance.now()),
               viewport: [innerWidth, innerHeight], overflow: document.documentElement.scrollWidth-innerWidth,
               firstPartyTransferBytes: nav.transferSize + firstParty.reduce((sum, entry) => sum + entry.transferSize, 0),
               largestPublicAssets: firstParty.filter(entry => new URL(entry.name).pathname.startsWith("/assets/"))

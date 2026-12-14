@@ -167,6 +167,8 @@ function renderResource(kind) {
     }
 
     const meta = resourceSeo.pageMetadata(data);
+    // Keep the transport directive in sync with the generated HTML, including aliases.
+    if (meta.noindex) res.set("X-Robots-Tag", "noindex, nofollow");
     if (slug !== data.node.slug) return res.redirect(301, meta.path);
 
     const canonical = SITE_URL + meta.path;

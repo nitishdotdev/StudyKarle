@@ -133,6 +133,7 @@ test("folder and file return useful HTML, canonical metadata, structured data an
 
   const page = await fetch(origin + "/seo" + paths.fileThree);
   assert.equal(page.status, 200);
+  assert.equal(page.headers.get("x-robots-tag"), null);
   const html = await page.text();
   assert.equal((html.match(/<h1>/g) || []).length, 1);
   assert.match(html, /<h1>Notes &lt;script&gt;\.pdf<\/h1>/);
@@ -154,6 +155,7 @@ test("folder and file return useful HTML, canonical metadata, structured data an
   const alias = await fetch(origin + "/seo/resource/" + id("file3") + "/old-name", { redirect: "manual" });
   assert.equal(alias.status, 301);
   assert.equal(alias.headers.get("location"), paths.fileThree);
+  assert.equal(alias.headers.get("x-robots-tag"), null);
 });
 
 test("only the selected COA PDF gets a public unit guide in HTML and API metadata", async () => {
@@ -186,7 +188,11 @@ test("only the selected COA PDF gets a public unit guide in HTML and API metadat
 test("out-of-scope details are noindex and detached or deleted entries return 404", async () => {
   const nonIndexed = await fetch(origin + "/seo/resource/" + id("outside-semester") + "/excluded-pdf");
   assert.equal(nonIndexed.status, 200);
+  assert.equal(nonIndexed.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.match(await nonIndexed.text(), /name="robots" content="noindex, nofollow"/);
+  const nonIndexedAlias = await fetch(origin + "/seo/resource/" + id("outside-semester") + "/prior-slug", { redirect: "manual" });
+  assert.equal(nonIndexedAlias.status, 301);
+  assert.equal(nonIndexedAlias.headers.get("x-robots-tag"), "noindex, nofollow");
   const detached = await fetch(origin + "/seo/resource/" + id("detached-file") + "/detached-pdf");
   assert.equal(detached.status, 404);
   assert.equal((await fetch(origin + "/api/public/library/nodes/" + id("detached-sem"))).status, 404);

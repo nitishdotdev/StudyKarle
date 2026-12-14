@@ -65,6 +65,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource }
       return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE", checkoutToken: "fixture-quote" });
     }
     if (path === "/payments/guest/submit") return respond({ status: "pending" }, 201);
+    if (path === "/saved") return respond({ notes: [], files: [] });
     if (path === "/drive") return respond({ folders, files: [file] });
     if (path === "/drive/files/" + file.nodeId) {
       return route.fulfill({
@@ -431,4 +432,18 @@ test("landing hero loads a responsive WebP without horizontal overflow", async (
     assert.deepEqual([details.width, details.height, details.priority], ["612", "408", "high"]);
     assert.ok(details.overflow <= 1, "homepage should fit the selected viewport");
   }
+});
+
+test("empty Saved offers accessible paths to search or browse notes", async (t) => {
+  const { page, writes } = await fixture(t, { student: true });
+  await page.goto(origin + "/saved");
+  await page.getByText("No saved notes yet", { exact: true }).waitFor();
+  const search = page.getByRole("link", { name: "Search notes", exact: true });
+  const browse = page.getByRole("link", { name: "Browse by year", exact: true });
+  assert.equal(await search.getAttribute("href"), "/search");
+  assert.equal(await browse.getAttribute("href"), "/dashboard");
+  assert.equal(await browse.getByRole("button").count(), 0);
+  await search.click();
+  await page.waitForURL((url) => url.pathname === "/search");
+  assert.deepEqual(writes, []);
 });

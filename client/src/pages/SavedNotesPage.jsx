@@ -7,7 +7,6 @@ import ErrorState from "../components/common/ErrorState";
 import EmptyState from "../components/common/EmptyState";
 import SlowLoadNotice from "../components/common/SlowLoadNotice";
 import RefreshErrorBanner from "../components/common/RefreshErrorBanner";
-import Button from "../components/common/Button";
 import { Link } from "react-router-dom";
 import useFetch from "../hooks/useFetch";
 import useAuth from "../hooks/useAuth";
@@ -94,9 +93,21 @@ export default function SavedNotesPage() {
           title="No saved notes yet"
           description="Save useful notes here so you can find them quickly during revision."
           action={
-            <Link to="/dashboard">
-              <Button icon="dashboard">Explore notes</Button>
-            </Link>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link
+                to="/search"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-label-md font-semibold text-white hover:bg-primary-container"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">search</span>
+                Search notes
+              </Link>
+              <Link
+                to="/dashboard"
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-border-subtle bg-white px-6 py-2.5 text-label-md font-semibold text-text-primary hover:bg-surface-low"
+              >
+                Browse by year
+              </Link>
+            </div>
           }
         />
       ) : (

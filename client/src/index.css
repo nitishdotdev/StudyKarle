@@ -100,3 +100,32 @@
 .material-symbols-outlined.material-symbols-public {
   font-family: 'Material Symbols Public';
 }
+
+/* This font is requested only by known symbols in the signed-out catalog root. */
+@font-face {
+  font-family: 'Material Symbols Catalog';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url('/fonts/material-symbols-catalog-v1.woff2') format('woff2');
+}
+
+[data-explore-icons="subset"] .material-symbols-outlined:is(
+  [data-catalog-symbol="arrow_forward"],
+  [data-catalog-symbol="dashboard"],
+  [data-catalog-symbol="error"],
+  [data-catalog-symbol="folder"],
+  [data-catalog-symbol="folder_off"],
+  [data-catalog-symbol="folder_open"],
+  [data-catalog-symbol="help"],
+  [data-catalog-symbol="login"],
+  [data-catalog-symbol="payments"],
+  [data-catalog-symbol="person_add"],
+  [data-catalog-symbol="picture_as_pdf"],
+  [data-catalog-symbol="refresh"],
+  [data-catalog-symbol="search"],
+  [data-catalog-symbol="settings"],
+  [data-catalog-symbol="wifi_off"]
+) {
+  font-family: 'Material Symbols Catalog';
+}

@@ -52,7 +52,7 @@ export default function Button({
           aria-hidden="true"
         />
       ) : icon ? (
-        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+        <span className="material-symbols-outlined text-[20px]" data-catalog-symbol={icon} aria-hidden="true">
           {icon}
         </span>
       ) : null}

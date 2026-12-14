@@ -53,6 +53,7 @@ export default function MobileNav() {
                 <React.Fragment>
                   <span
                     className="material-symbols-outlined text-[22px]"
+                    data-catalog-symbol={item.icon}
                     style={props.isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
                     aria-hidden="true"
                   >

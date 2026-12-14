@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
 import DriveBrowsePage from "./DriveBrowsePage";
 import FolderGrid from "../components/drive/FolderGrid";
@@ -47,6 +47,7 @@ function thumbnailFor(file) {
 }
 
 function LibraryDashboard({ isGuest, year, userId }) {
+  const { pathname } = useLocation();
   const loader = function () {
     if (!isGuest) return fetchDriveRoot();
     return publicRoot();
@@ -86,7 +87,7 @@ function LibraryDashboard({ isGuest, year, userId }) {
   const searchPath = isGuest ? "/explore/search" : "/search";
 
   return (
-    <AppShell>
+    <AppShell catalogIcons={isGuest && pathname === "/explore"}>
       {isGuest
         ? <Seo {...GUEST_SEO_ROOT} />
         : <Seo path="/dashboard" title="Dashboard | StudyKarle" noindex omitCanonical />}

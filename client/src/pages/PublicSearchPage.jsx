@@ -5,36 +5,46 @@ import AppShell from "../components/layout/AppShell";
 import { publicSearch } from "../api/publicLibraryApi";
 
 export default function PublicSearchPage() {
-  const [params] = useSearchParams();
-  const initial = params.get("q") || "";
-  const [q, setQ] = useState(initial);
-  const [items, setItems] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [params, setParams] = useSearchParams();
+  const term = (params.get("q") || "").trim();
+  const [q, setQ] = useState(term);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState(null);
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  function runSearch(term) {
-    setBusy(true);
-    setError("");
-    publicSearch(term)
-      .then(setItems)
-      .catch((failure) => {
-        setItems([]);
-        setError(failure.message);
-      })
-      .finally(() => setBusy(false));
-  }
-
+  useEffect(() => { setQ(term); }, [term]);
   useEffect(() => {
-    setQ(initial);
-    if (initial) runSearch(initial);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initial]);
+    if (!term) {
+      setResult(null);
+      return;
+    }
+    const controller = new AbortController();
+    publicSearch(term, { signal: controller.signal }).then((items) => {
+      if (!controller.signal.aborted) setResult({ term, retry, items, error: "" });
+    }).catch((failure) => {
+      if (!controller.signal.aborted) setResult({ term, retry, items: [], error: failure.message });
+    });
+    return () => controller.abort();
+  }, [term, retry]);
+
+  const current = result?.term === term && result?.retry === retry ? result : null;
+  const busy = Boolean(term && !current);
+  const items = current?.items || [];
+  const error = current?.error || "";
 
   function search(e) {
     e.preventDefault();
-    runSearch(q);
+    const next = q.trim();
+    if (next === term) {
+      if (error) setRetry((count) => count + 1);
+      return;
+    }
+    // The URL is the source of truth for refresh and Back/Forward.
+    const updated = new URLSearchParams(params);
+    if (next) updated.set("q", next);
+    else updated.delete("q");
+    setParams(updated);
   }
 
   return (
@@ -49,11 +59,13 @@ export default function PublicSearchPage() {
           className="min-w-0 flex-1 rounded-lg border p-3"
           placeholder="Search notes, subjects, or folders"
         />
-        <button disabled={busy} className="rounded-lg bg-primary px-5 text-white">Search</button>
+        <button disabled={busy && q.trim() === term} className="rounded-lg bg-primary px-5 text-white">Search</button>
       </form>
       {error && <p role="alert" className="mt-5 text-error">{error}</p>}
       {busy ? (
-        <p className="mt-5">Searching…</p>
+        <p className="mt-5" role="status">Searching…</p>
+      ) : current && !error && !items.length ? (
+        <p className="mt-5" role="status">No resources found.</p>
       ) : (
         <ul className="mt-6 space-y-3">
           {items.map((item) => (

@@ -484,3 +484,38 @@ test("public file content precedes its thumbnail on mobile and the file stays ga
     assert.deepEqual(writes, []);
   }
 });
+
+test("public search keeps the newest request and uses URL history without opening files", async (t) => {
+  const { page, writes } = await fixture(t);
+  const searches = [];
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  t.after(release);
+  await page.route("**/api/public/library/search?**", async (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    searches.push(q);
+    if (q === "old" && searches.length === 1) await hold;
+    const item = { ...file, nodeId: "fixture-" + q, name: q + " result", path: "Fixture" };
+    await route.fulfill({ json: { success: true, data: { items: [item] } } }).catch(() => {
+      // The browser may discard a request superseded by a newer query.
+    });
+  });
+  const pending = page.waitForRequest((r) => new URL(r.url()).searchParams.get("q") === "old" && r.url().includes("/api/public/library/search"));
+  await page.goto(origin + "/explore/search?q=old", { waitUntil: "domcontentloaded" });
+  await pending;
+  const input = page.getByRole("searchbox", { name: "Search academic resources" });
+  await input.fill("  latest  ");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.waitForURL((url) => url.searchParams.get("q") === "latest");
+  await page.getByText("latest result", { exact: true }).waitFor();
+  release();
+  assert.equal(await page.getByText("old result", { exact: true }).count(), 0);
+  await page.goBack();
+  await page.getByText("old result", { exact: true }).waitFor();
+  assert.equal(await input.inputValue(), "old");
+  await input.fill("");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.waitForURL((url) => !url.searchParams.has("q"));
+  assert.deepEqual(searches, ["old", "latest", "old"]);
+  assert.deepEqual(writes, []);
+});

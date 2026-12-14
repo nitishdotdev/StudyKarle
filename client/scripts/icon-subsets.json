@@ -1,0 +1,54 @@
+{
+  "source": {
+    "file": "material-symbols-outlined.woff2",
+    "gitBlob": "f9ab5aa2b17cae0a5ca781163b436b334712c1e3"
+  },
+  "scopes": {
+    "public": {
+      "file": "material-symbols-public-v1.woff2",
+      "sha256": "b5481d561a397af2a26f411deeb6c1cbe4f587ac34c040a1281ea6df5a8c71ba",
+      "names": [
+        "arrow_forward",
+        "assignment",
+        "calendar_month",
+        "close",
+        "code",
+        "description",
+        "download",
+        "folder_open",
+        "menu",
+        "menu_book",
+        "person",
+        "person_add",
+        "photo_camera",
+        "search",
+        "star",
+        "star_border",
+        "travel_explore",
+        "verified_user",
+        "work"
+      ]
+    },
+    "catalog": {
+      "file": "material-symbols-catalog-v1.woff2",
+      "sha256": "ddb24a52bf0a8aaaa89ff32a9f8e6a23205f7c9855696bd466555babf8fec165",
+      "names": [
+        "arrow_forward",
+        "dashboard",
+        "error",
+        "folder",
+        "folder_off",
+        "folder_open",
+        "help",
+        "login",
+        "payments",
+        "person_add",
+        "picture_as_pdf",
+        "refresh",
+        "search",
+        "settings",
+        "wifi_off"
+      ]
+    }
+  }
+}

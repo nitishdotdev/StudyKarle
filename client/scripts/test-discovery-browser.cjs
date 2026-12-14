@@ -447,3 +447,40 @@ test("empty Saved offers accessible paths to search or browse notes", async (t) 
   await page.waitForURL((url) => url.pathname === "/search");
   assert.deepEqual(writes, []);
 });
+
+test("public file content precedes its thumbnail on mobile and the file stays gated", async (t) => {
+  const path = "/resource/" + file.nodeId + "/" + file.slug;
+  const resource = { node: file, ancestors: [], seo: { path, heading: file.name,
+    title: file.name + " | StudyKarle", description: "Synthetic protected file.",
+    accessNotice: "Protected files require approved StudyKarle access." } };
+  for (const student of [false, true]) {
+    const { page, writes } = await fixture(t, { student, mobile: true, resource });
+    const fileRequests = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/drive/files/" + file.nodeId) fileRequests.push(request.url());
+    });
+    await page.goto(origin + path);
+    const article = page.locator("article");
+    const open = article.getByRole("link", { name: "Open File", exact: true });
+    const image = article.locator("img");
+    await open.waitFor();
+    const layout = await article.evaluate((node) => {
+      const heading = node.querySelector("h1").getBoundingClientRect();
+      const cta = node.querySelector("a").getBoundingClientRect();
+      const thumbnail = node.querySelector("img").getBoundingClientRect();
+      return { heading: heading.top, cta: cta.bottom, image: thumbnail.top,
+        viewport: window.innerHeight, overflow: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    assert.ok(layout.heading < layout.cta && layout.cta < layout.image);
+    assert.ok(layout.cta <= layout.viewport, "file action should fit in the initial mobile viewport");
+    assert.ok(layout.overflow <= 1, "public resource should fit the mobile viewport");
+    assert.equal(await image.getAttribute("width"), "220");
+    assert.equal(await image.getAttribute("height"), "293");
+    assert.deepEqual(fileRequests, [], "public metadata did not request the protected file");
+    assert.equal(await open.getAttribute("href"), (student ? "/drive/file/" : "/access/guest?resource=") + file.nodeId);
+    await open.click();
+    await page.waitForURL((url) => url.pathname === (student ? "/access" : "/access/guest"));
+    assert.equal(fileRequests.length, student ? 1 : 0);
+    assert.deepEqual(writes, []);
+  }
+});

@@ -40,7 +40,8 @@ function editorialFolder(node, parentId) {
 }
 
 function isCuratedFolder(editorial, atLibraryRoot, childCount) {
-  return Boolean(childCount && (editorial?.parentId || (editorial?.atLibraryRoot && atLibraryRoot)));
+  return Boolean(childCount && !editorial?.publicSemesterOnly &&
+    (editorial?.parentId || (editorial?.atLibraryRoot && atLibraryRoot)));
 }
 
 function resourcePath(node) {

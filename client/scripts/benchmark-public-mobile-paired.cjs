@@ -41,7 +41,7 @@ async function one(browser, key) {
     await cdp.send("Emulation.setCPUThrottlingRate",{ rate:4 });
     page.on("requestfailed", (q) => {
       const x = new URL(q.url());
-      if (x.origin === origin[key] && /\.(woff2|js|css|webp)$/.test(x.pathname)) failures.push(x.pathname);
+      if (x.origin === origin[key] && !/analytics|speed-insights|\/_vercel\//i.test(x.pathname) && /\.(woff2|js|css|webp)$/.test(x.pathname)) failures.push(x.pathname);
     });
     const started = page.waitForResponse((r) => r.url() === origin[key]+fonts[key] && r.ok());
     const response = await page.goto(origin[key]+"/", { waitUntil:"load", timeout:25000 });

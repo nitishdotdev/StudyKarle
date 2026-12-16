@@ -1,0 +1,225 @@
+const assert = require("node:assert/strict");
+const { before, after, test } = require("node:test");
+const { randomBytes, randomUUID, createHash } = require("node:crypto");
+const bcrypt = require("bcryptjs");
+
+if (process.env.DATABASE_URL || !/^studykarle_course_test_[a-z0-9_]+$/i.test(process.env.DB_NAME || "")) {
+  throw new Error("Run only against a dedicated studykarle_course_test_ database");
+}
+Object.assign(process.env, {
+  NODE_ENV: "test",
+  JWT_SECRET: "payment_welcome_test_secret",
+  PAYMENT_WELCOME_EMAIL_ENABLED: "true",
+  PAYMENT_UPI_ID: "test@upi",
+  PAYMENT_ACCESS_ENDS_AT: "2099-12-31T18:30:00Z",
+  RESEND_API_KEY: "",
+  PAYMENT_SETUP_RATE_LIMIT_MAX: "100",
+});
+
+const db = require("../src/config/db");
+const mailer = require("../src/services/emailService");
+const payments = require("../src/services/paymentService");
+const auth = require("../src/services/authService");
+const sessions = require("../src/services/tokenService");
+const app = require("../src/app");
+
+const TABLE = "payment_welcome_deliveries";
+const prefix = "welcome-" + randomUUID();
+const mail = [];
+let failNext = false;
+let admin, listener, origin;
+const ids = [];
+const originalSend = mailer.sendEmail;
+mailer.sendEmail = async (message) => {
+  assert.ok(message.to.startsWith(prefix) && message.to.endsWith("@example.invalid"));
+  const paymentId = Number(message.idempotencyKey.split("/")[2]);
+  const committed = await db("payment_requests").where({ id: paymentId }).first();
+  assert.equal(committed.status, "approved");
+  assert.ok(await db("semester_access").where({ payment_request_id: paymentId }).first());
+  mail.push(message);
+  if (failNext) {
+    failNext = false;
+    throw new Error("Synthetic provider failure");
+  }
+  return { id: "mock-email" };
+};
+
+const address = (name) => prefix + "-" + name + "@example.invalid";
+const cookie = (account) => "studykarle_token=" + sessions.signToken(account.id, account.token_version || 0);
+
+async function student(name, role = "student") {
+  const [user] = await db("users").insert({ name: "Synthetic Student", email: address(name), role }).returning("*");
+  return user;
+}
+
+async function payment(name, user, status = "pending") {
+  const [row] = await db("payment_requests").insert({
+    user_id: user?.id || null,
+    guest_email: user ? null : address(name),
+    guest_name: "Synthetic Student",
+    payment_reference: "SK-" + randomBytes(8).toString("hex").toUpperCase(),
+    amount_rupees: 9,
+    status,
+    submitted_at: new Date(),
+    proof_size_bytes: 10,
+  }).returning("*");
+  ids.push(row.id);
+  return row;
+}
+
+async function request(path, { body, session, csrf = true, method = "POST" } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (session) headers.cookie = session;
+  if (method === "POST" && csrf) {
+    const issue = await fetch(origin + "/api/csrf-token");
+    headers.cookie = [headers.cookie, issue.headers.get("set-cookie").split(";")[0]].filter(Boolean).join("; ");
+    headers["X-Requested-With"] = "XMLHttpRequest";
+    headers["X-CSRF-Token"] = (await issue.json()).data.csrfToken;
+  }
+  return fetch(origin + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+const setupPath = "/api/auth/setup-password";
+const retryPath = (id) => "/api/admin/payments/" + id + "/welcome-email/retry";
+const password = "SyntheticOnly42";
+const setupBody = (token) => ({ token, password, confirmPassword: password });
+
+function linkFor(email) {
+  const message = mail.findLast((entry) => entry.to === email);
+  const link = new URL(message.text.match(/https:\/\/www\.studykarle\.me\/auth\/setup-password#[^\s]+/)[0]);
+  return { message, link, token: new URLSearchParams(link.hash.slice(1)).get("token") };
+}
+
+before(async () => {
+  admin = await student("admin", "admin");
+  listener = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => listener.once("listening", resolve).once("error", reject));
+  origin = "http://127.0.0.1:" + listener.address().port;
+});
+
+after(async () => {
+  mailer.sendEmail = originalSend;
+  if (listener) await new Promise((resolve) => listener.close(resolve));
+  try {
+    await db("semester_access").whereIn("payment_request_id", ids).del();
+    await db("payment_requests").whereIn("id", ids).del();
+    await db("users").whereLike("email", prefix + "%").del();
+  } finally {
+    await db.destroy();
+  }
+});
+
+test("new approval commits once, sends one tracked welcome, uses a 12-hour fragment and no plaintext credential", async () => {
+  const row = await payment("new");
+  const started = Date.now();
+  const results = await Promise.all([payments.approve(admin, row.id), payments.approve(admin, row.id)]);
+  assert.equal(results.filter((result) => result.welcomeEmail?.status === "sent").length, 1);
+  assert.ok(results.every((result) => result.temporaryPassword === null));
+  assert.equal(mail.filter((message) => message.to === row.guest_email).length, 1);
+
+  const delivery = await db(TABLE).where({ payment_id: row.id }).first();
+  const { message, link, token } = linkFor(row.guest_email);
+  assert.equal(link.origin, "https://www.studykarle.me");
+  assert.equal(link.search, "");
+  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.match(message.text, /All the best with your studies/);
+  assert.doesNotMatch(message.text, /OTP|temporary password/i);
+  assert.equal(delivery.token_hash, createHash("sha256").update(token).digest("hex"));
+  assert.notEqual(delivery.nonce, token);
+  assert.notEqual(delivery.token_hash, token);
+  assert.ok(new Date(delivery.expires_at).getTime() >= started + 12 * 60 * 60 * 1000);
+  assert.equal(new Date(delivery.expires_at) - new Date(delivery.last_attempt_at), 12 * 60 * 60 * 1000);
+  const adminView = await payments.adminGet(row.id);
+  assert.equal(adminView.welcomeEmail.status, "sent");
+  assert.equal(adminView.canReissueCredentials, false);
+  assert.doesNotMatch(JSON.stringify(adminView), new RegExp(token));
+
+  const account = await db("users").where({ id: delivery.user_id }).first();
+  assert.equal(account.must_change_password, true);
+  assert.equal((await request(setupPath, { method: "GET" })).status, 404);
+  assert.equal((await request(setupPath, { body: setupBody(token), csrf: false })).status, 403);
+  assert.equal((await request(setupPath, { body: { ...setupBody(token), confirmPassword: "wrong" } })).status, 400);
+  assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
+
+  const replies = await Promise.all([request(setupPath, { body: setupBody(token) }), request(setupPath, { body: setupBody(token) })]);
+  assert.deepEqual(replies.map((response) => response.status).sort(), [200, 400]);
+  for (const response of replies) {
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.doesNotMatch(await response.text(), new RegExp(token));
+  }
+  const afterUse = await db(TABLE).where({ payment_id: row.id }).first();
+  assert.ok(afterUse.consumed_at);
+  assert.equal(afterUse.token_hash, null);
+  assert.equal(afterUse.nonce, null);
+  const loggedIn = await auth.login(row.guest_email, password);
+  assert.equal(loggedIn.must_change_password, false);
+  assert.equal(loggedIn.token_version, account.token_version + 1);
+});
+
+test("existing accounts keep credentials; historical approvals and rejected payments create no outbox", async () => {
+  const user = await student("existing");
+  const hash = await bcrypt.hash("CurrentFixture42", 4);
+  await db("users").where({ id: user.id }).update({ password_hash: hash });
+  const row = await payment("existing", user);
+  const result = await payments.approve(admin, row.id);
+  assert.equal(result.welcomeEmail.status, "sent");
+  const message = mail.find((entry) => entry.to === user.email);
+  assert.match(message.text, /https:\/\/www\.studykarle\.me\/login/);
+  assert.doesNotMatch(message.text, /setup-password|OTP/);
+  assert.equal((await db("users").where({ id: user.id }).first()).password_hash, hash);
+
+  const old = await payment("legacy", user, "approved");
+  await payments.approve(admin, old.id);
+  const rejected = await payment("reject");
+  await payments.reject(admin, rejected.id, "Synthetic");
+  assert.equal(await db(TABLE).where({ payment_id: old.id }).first(), undefined);
+  assert.equal(await db(TABLE).where({ payment_id: rejected.id }).first(), undefined);
+  // A typo recorded before checkout validation was added is not silently
+  // corrected or sent a welcome link merely because payment is approved.
+  const legacyTypo = await payment("legacy-typo");
+  const typoAddress = prefix + "-legacy@gmail.cm";
+  await db("payment_requests").where({ id: legacyTypo.id }).update({ guest_email: typoAddress });
+  const typoApproval = await payments.approve(admin, legacyTypo.id);
+  assert.equal(typoApproval.payment.status, "approved");
+  assert.equal(typoApproval.welcomeEmail, null);
+  assert.equal(await db(TABLE).where({ payment_id: legacyTypo.id }).first(), undefined);
+  assert.equal(mail.some((message) => message.to === typoAddress), false);
+});
+
+test("email failure preserves payment; retry is admin-only and uses the same provider key and link", async () => {
+  const row = await payment("retry");
+  failNext = true;
+  const result = await payments.approve(admin, row.id);
+  assert.equal(result.payment.status, "approved");
+  assert.equal(result.welcomeEmail.status, "failed");
+  const account = await db("users").where({ id: result.payment.user_id }).first();
+  const original = linkFor(row.guest_email);
+  await db(TABLE).where({ payment_id: row.id }).update({ last_attempt_at: new Date(0) });
+  assert.equal((await request(retryPath(row.id), { body: {} })).status, 401);
+  assert.equal((await request(retryPath(row.id), { session: cookie(await student("not-admin")), body: {} })).status, 403);
+  const replies = await Promise.all([
+    request(retryPath(row.id), { session: cookie(admin), body: {} }),
+    request(retryPath(row.id), { session: cookie(admin), body: {} }),
+  ]);
+  assert.deepEqual(replies.map((response) => response.status), [200, 200]);
+  assert.equal(mail.filter((message) => message.to === row.guest_email).length, 2);
+  const retry = linkFor(row.guest_email);
+  assert.equal(retry.message.idempotencyKey, original.message.idempotencyKey);
+  assert.equal(retry.token, original.token);
+  assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).status, "sent");
+  assert.equal((await db("users").where({ id: account.id }).first()).password_hash, account.password_hash);
+  assert.equal((await db("semester_access").where({ payment_request_id: row.id })).length, 1);
+});
+
+test("expired invitation and rotated account credentials cannot set a password", async () => {
+  const expired = await payment("expired");
+  const rotated = await payment("rotated");
+  await payments.approve(admin, expired.id);
+  const rotatedApproved = await payments.approve(admin, rotated.id);
+  await db(TABLE).where({ payment_id: expired.id }).update({ expires_at: new Date(0) });
+  await db("users").where({ id: rotatedApproved.payment.user_id }).increment("token_version");
+  for (const row of [expired, rotated]) {
+    assert.equal((await request(setupPath, { body: setupBody(linkFor(row.guest_email).token) })).status, 400);
+    assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
+  }
+});

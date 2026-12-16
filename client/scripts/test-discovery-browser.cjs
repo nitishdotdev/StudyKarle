@@ -68,6 +68,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
     }
     if (path === "/csrf-token") return respond({ csrfToken: "test-token" });
+    if (path === "/auth/setup-password") return respond({ message: "Password set. You can now sign in." });
     if (path === "/community-submissions") return respond({ id: 1, status: "pending" }, 201);
     if (path === "/payments/guest/checkout") {
       return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE", checkoutToken: "fixture-quote" });
@@ -91,6 +92,27 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
   page.setDefaultTimeout(10000);
   return { page, writes };
 }
+
+test("the mobile setup link clears the fragment and sets a password without an OTP", async (t) => {
+  const { page, writes } = await fixture(t, { mobile: true });
+  const token = "a".repeat(64);
+  const path = "/auth/setup-password";
+  const seen = [];
+  page.on("request", (request) => seen.push(request.url()));
+  await page.goto(origin + path + "#token=" + token);
+  await page.getByRole("heading", { name: "Set up your StudyKarle password" }).waitFor();
+  assert.equal(page.url(), origin + path);
+  assert.equal(writes.length, 0);
+  assert.equal(await page.getByLabel(/OTP|verification code/i).count(), 0);
+  await page.getByLabel(/^New password/).fill("FixturePassword42");
+  await page.getByLabel(/^Confirm password/).fill("FixturePassword42");
+  await page.getByRole("button", { name: "Set password" }).click();
+  await page.getByRole("link", { name: "Sign in", exact: true }).waitFor();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], path);
+  assert.equal(JSON.parse(writes[0][1]).token, token);
+  assert.ok(seen.every((url) => !url.includes(token)));
+});
 
 test("the public dashboard links to Year 2 and client navigation applies the catalog metadata", async (t) => {
   const site = "https://www.studykarle.me";
@@ -318,13 +340,19 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
   await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
   await page.getByRole("button", { name: "I have paid — complete setup" }).click();
   await page.getByLabel("Full name").fill("Fixture Student");
-  await page.getByLabel("Student email").fill("student@example.invalid");
+  await page.getByLabel("Student email").fill("student@gmail.cm");
   await page.getByLabel("Payment screenshot").setInputFiles({
     name: "proof.png",
     mimeType: "image/png",
     buffer: Buffer.from("synthetic screenshot"),
   });
-  await page.getByRole("button", { name: "Submit for verification" }).click();
+  const submit = page.getByRole("button", { name: "Submit for verification" });
+  await submit.click();
+  await page.getByText(/did you mean gmail\.com/i).waitFor();
+  assert.equal(await page.getByLabel("Student email").inputValue(), "student@gmail.cm");
+  assert.deepEqual(writes.map(([path]) => path), ["/payments/guest/checkout"]);
+  await page.getByLabel("Student email").fill("student@example.invalid");
+  await submit.click();
   await page.getByRole("heading", { name: "We have your payment proof" }).waitFor();
   await page.getByText("student@example.invalid", { exact: false }).waitFor();
   assert.deepEqual(writes.map(([path]) => path), ["/payments/guest/checkout", "/payments/guest/submit"]);

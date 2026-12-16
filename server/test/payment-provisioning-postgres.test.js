@@ -289,6 +289,9 @@ test("guest can view UPI details before sharing identity, then submit email and 
   };
   assert.equal((await paymentProof({ ...details, driveId: "wrong-resource" })).status, 400);
   assert.equal((await paymentProof({ ...details, email: "invalid" })).status, 400);
+  const typo = await paymentProof({ ...details, email: " Fixture@GMAIL.CM " });
+  assert.equal(typo.status, 400);
+  assert.match((await typo.json()).message, /did you mean gmail\.com/i);
   assert.equal(await db("payment_requests").where({ payment_reference: data.paymentReference }).first(), undefined);
 
   const results = await Promise.all([paymentProof(details), paymentProof(details)]);

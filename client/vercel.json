@@ -52,6 +52,13 @@
       ]
     },
     {
+      "source": "/auth/setup-password",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
+    {
       "source": "/auth/:path*",
       "headers": [
         {

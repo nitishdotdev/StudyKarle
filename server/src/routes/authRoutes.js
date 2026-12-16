@@ -9,6 +9,7 @@ const {
   otpIpLimiter,
   sensitiveActionLimiter,
   sessionCheckLimiter,
+  paymentSetupLimiter,
 } = require("../middleware/rateLimiter");
 const {
   loginValidator,
@@ -99,6 +100,12 @@ router.post(
   resetPasswordValidator,
   validate,
   authController.resetPassword
+);
+
+router.post(
+  "/setup-password",
+  paymentSetupLimiter,
+  authController.completePaymentPasswordSetup
 );
 
 router.get("/google", authController.googleStart);

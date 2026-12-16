@@ -25,6 +25,9 @@ const LoginPage = lazy(function () {
 const SignupPage = lazy(function () {
   return import("./pages/SignupPage");
 });
+const PaymentPasswordSetupPage = lazy(function () {
+  return import("./pages/PaymentPasswordSetupPage");
+});
 const ForgotPasswordPage = lazy(function () {
   return import("./pages/ForgotPasswordPage");
 });
@@ -149,6 +152,7 @@ export default function App() {
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<SuspenseRoute><LoginPage /></SuspenseRoute>} />
         <Route path="/signup" element={<SuspenseRoute><SignupPage /></SuspenseRoute>} />
+        <Route path="/auth/setup-password" element={<SuspenseRoute><PaymentPasswordSetupPage /></SuspenseRoute>} />
         <Route path="/forgot-password" element={<SuspenseRoute><ForgotPasswordPage /></SuspenseRoute>} />
         <Route path="/auth/google/complete" element={<SuspenseRoute><GoogleCompletePage /></SuspenseRoute>} />
         <Route path="/auth/google/link" element={<SuspenseRoute><GoogleLinkPage /></SuspenseRoute>} />

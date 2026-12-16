@@ -1,6 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isPlausibleEmail } = require("../src/services/paymentService");
+const { isPlausibleEmail, hasKnownPaymentEmailTypo } = require("../src/utils/paymentEmail");
+
+test("points out only the exact known Gmail typo, without changing the address", function () {
+  assert.equal(hasKnownPaymentEmailTypo(" Student@GMAIL.CM "), true);
+  assert.equal(hasKnownPaymentEmailTypo("student+tag@gmail.com"), false);
+  assert.equal(hasKnownPaymentEmailTypo("student@college.cm"), false);
+  assert.equal(hasKnownPaymentEmailTypo("student@gmail.cm.example"), false);
+  assert.equal(isPlausibleEmail("student@college.cm"), true);
+});
 
 test("accepts ordinary student email addresses", function () {
   ["student@example.com", "a.b+c@college.ac.in", "x@y.z"].forEach(function (email) {
@@ -20,6 +28,10 @@ test("rejects malformed addresses without backtracking-prone matching", function
     "empty-label@example..com",
     "space in@example.com",
     "trailing-dot@example.com.",
+    "bad..dots@example.com",
+    "bad-host@-example.com",
+    "bad-path@example.com/public",
+    "bad-symbol@exam_ple.com",
   ].forEach(function (email) {
     assert.equal(isPlausibleEmail(email), false, JSON.stringify(email));
   });

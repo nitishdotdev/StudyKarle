@@ -6,6 +6,7 @@ const tokenService = require("../services/tokenService");
 const googleAuthService = require("../services/googleAuthService");
 const googleLinkService = require("../services/googleLinkService");
 const passwordResetService = require("../services/passwordResetService");
+const paymentWelcome = require("../services/paymentWelcomeService");
 const disposableEmailService = require("../services/disposableEmailService");
 const userModel = require("../models/userModel");
 const oauthLoginTicketModel = require("../models/oauthLoginTicketModel");
@@ -63,6 +64,12 @@ function operationalMessage(err, fallback) {
 }
 
 module.exports = {
+  completePaymentPasswordSetup: asyncHandler(async function (req, res) {
+    res.set("Cache-Control", "private, no-store");
+    await paymentWelcome.complete(req.body?.token, req.body?.password, req.body?.confirmPassword);
+    return ApiResponse.ok(res, { message: "Password set. You can now sign in." });
+  }),
+
   requestOtp: asyncHandler(async function (req, res) {
     const { name, email, password } = req.body;
     const normalized = normalizeEmail(email);

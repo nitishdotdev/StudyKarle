@@ -64,6 +64,7 @@ jobs:
           node --test test/search-candidate-order-postgres.test.js
           node --test test/semester-access-postgres.test.js
           node --test test/payment-provisioning-postgres.test.js
+          node --test test/payment-welcome-postgres.test.js
           node --test test/community-retention-postgres.test.js
           node --test test/community-orphan-postgres.test.js
           node --test test/protected-resource-postgres.test.js

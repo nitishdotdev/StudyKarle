@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   validateEmail,
+  validateGuestCheckoutEmail,
   validateLogin,
   validateSignup,
   validatePasswordChange,
@@ -9,6 +10,14 @@ import {
   firstInvalidField,
   mergeServerFieldErrors,
 } from "../../client/src/utils/formValidation.js";
+
+test("guest checkout flags a common Gmail typo, not legitimate .cm domains", () => {
+  assert.match(validateGuestCheckoutEmail(" Student@GMAIL.CM "), /did you mean gmail\.com/i);
+  assert.equal(validateGuestCheckoutEmail("student@college.cm"), null);
+  assert.equal(validateGuestCheckoutEmail("student+tag@gmail.com"), null);
+  assert.equal(validateGuestCheckoutEmail("student@gmail.cm.example"), null);
+  assert.match(validateGuestCheckoutEmail("student@example..com"), /valid email/);
+});
 
 test("validateEmail requires a value and a valid address", () => {
   assert.equal(validateEmail(""), "Enter your email address");

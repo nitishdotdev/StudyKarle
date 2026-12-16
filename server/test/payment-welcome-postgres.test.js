@@ -123,8 +123,14 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.equal(link.origin, "https://www.studykarle.me");
   assert.equal(link.search, "");
   assert.match(token, /^[0-9a-f]{64}$/);
-  assert.match(message.text, /All the best with your studies/);
-  assert.doesNotMatch(message.text, /OTP|temporary password/i);
+  assert.equal(message.subject, "Your StudyKarle access is ready");
+  const approvedCopy = "Hi Synthetic,\n\nYour StudyKarle access is approved. Select Set up your password to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.\n\nNext time, sign in with this email address and the password you set.\n\nAll the best with your studies!\nStudyKarle";
+  assert.equal(message.text.replace(link.href + "\n\n", ""), approvedCopy);
+  assert.equal(message.html.replace(/<\/p><p>/g, "\n\n").replace("<br>", "\n").replace(/<[^>]+>/g, ""), approvedCopy);
+  assert.equal(message.html.split('href="').length, 2);
+  assert.ok(message.html.includes('href="' + link.href + '"'));
+  assert.doesNotMatch(message.text, /\b\d{6}\b|temporary password/i);
+  assert.match(delivery.nonce, /^v2:[A-Za-z0-9_-]{43}$/);
   assert.equal(delivery.token_hash, createHash("sha256").update(token).digest("hex"));
   assert.notEqual(delivery.nonce, token);
   assert.notEqual(delivery.token_hash, token);
@@ -227,6 +233,8 @@ test("email failure preserves payment; retry is admin-only and uses the same pro
   assert.equal(mail.filter((message) => message.to === row.guest_email).length, 2);
   const retry = linkFor(row.guest_email);
   assert.equal(retry.message.idempotencyKey, original.message.idempotencyKey);
+  assert.ok(retry.message.text === original.message.text);
+  assert.ok(retry.message.html === original.message.html);
   assert.equal(retry.token, original.token);
   assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).status, "sent");
   assert.equal((await db("users").where({ id: account.id }).first()).password_hash, account.password_hash);
@@ -272,4 +280,41 @@ test("a rolled-back setup creates no event, and activity failure cannot undo a s
   assert.equal((await events()).length, 0);
   assert.equal((await auth.login(row.guest_email, password)).must_change_password, false);
   assert.equal((await request(setupPath, { body })).status, 400);
+});
+
+test("setup greeting uses only a safe first name or neutral fallback", async () => {
+  for (const [key, name, text, html] of [
+    ["apostrophe", "D'Souza Kumar", "Hi D'Souza,", "Hi D&#39;Souza,"],
+    ["unicode", "आर्या सिंह", "Hi आर्या,", "Hi आर्या,"],
+    ["markup", "<b>Test</b> Student", "Hi,", "Hi,"],
+    ["address", "someone@example.invalid", "Hi,", "Hi,"],
+  ]) {
+    const row = await payment(key);
+    await db("payment_requests").where({ id: row.id }).update({ guest_name: name });
+    await payments.approve(admin, row.id);
+    const { message } = linkFor(row.guest_email);
+    assert.ok(message.text.startsWith(text + "\n\n"));
+    assert.ok(message.html.startsWith("<p>" + html + "</p>"));
+    assert.ok(!message.html.includes(name));
+    assert.ok(!message.text.includes(name));
+  }
+});
+
+test("retry keeps previously issued setup links and provider payload valid", async () => {
+  const row = await payment("previous-template");
+  failNext = true;
+  await payments.approve(admin, row.id);
+  const nonce = randomBytes(32).toString("hex");
+  const { sha256, hmacSha256 } = require("../src/utils/cryptoHash");
+  const token = hmacSha256("payment-welcome/v1:" + nonce, require("../src/config/env").otpSecret);
+  await db(TABLE).where({ payment_id: row.id }).update({
+    nonce, token_hash: sha256(token), last_attempt_at: new Date(0),
+  });
+  await require("../src/services/paymentWelcomeService").deliver(row.id);
+  const retry = linkFor(row.guest_email);
+  assert.ok(retry.token === token);
+  assert.equal(retry.message.subject, "Welcome to StudyKarle! Set up your password");
+  assert.match(retry.message.text, /Set up my password:/);
+  assert.equal(retry.message.idempotencyKey, "payment-welcome/v1/" + row.id + "/" + sha256(nonce));
+  assert.equal((await request(setupPath, { body: setupBody(token) })).status, 200);
 });

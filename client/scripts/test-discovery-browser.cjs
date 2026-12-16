@@ -721,3 +721,59 @@ test("unlisted ligature under the catalog wrapper uses original local font", asy
   await assertRenderedSymbol(wrapper.locator('[data-catalog-symbol="visibility_off"]'), "Material Symbols Outlined");
   assert.ok(fonts.has(FULL_ICON_FONT));
 });
+
+// Use the real resource bootstrap and deliberately block the same two XHRs
+// that a reader respecting the site's /api/ exclusion cannot make.
+async function directCatalog(t, { resource = false, response = 0, mismatch = false } = {}) {
+  const { page, writes } = await fixture(t, { mobile: true });
+  const path = resource ? "/resource/" + file.nodeId + "/" + file.slug
+    : "/explore/f/" + folders[0].nodeId + "/" + folders[0].slug;
+  const requested = resource ? "/api/public/library/files/" + file.nodeId : "/api/public/library/nodes/" + folders[0].nodeId;
+  const destination = resource ? "/access/guest?resource=" + file.nodeId : "/resource/" + file.nodeId + "/" + file.slug;
+  const markup = '<!doctype html><html lang="en"><head><title>Verified public guide</title>' +
+    '<link rel="canonical" href="https://www.studykarle.me' + path + '">' +
+    '<meta name="robots" content="index, follow"><script type="module" src="/resource-app.js"></script></head>' +
+    '<body><div id="root" data-catalog-path="' + (mismatch ? path + "-old" : path) + '">' +
+    '<div class="catalog-fallback"><main><h1>Verified public guide</h1><p>Checked academic context.</p>' +
+    '<a href="' + destination + '">' + (resource ? "Open File" : "Related public resource") + '</a></main></div></div></body></html>';
+  await page.route(origin + path, (route) => route.fulfill({ contentType: "text/html", body: markup }));
+  await page.route(origin + "/api/auth/me", (route) => route.abort());
+  await page.route(origin + requested, (route) => response
+    ? route.fulfill({ status: response, json: { success: false, message: "Catalog request declined." } })
+    : route.abort());
+  const settled = page.waitForEvent(response ? "response" : "requestfailed", r => r.url() === origin + requested);
+  await page.goto(origin + path);
+  await settled;
+  await page.waitForLoadState("networkidle");
+  assert.deepEqual(writes, []);
+  return { page, path, destination };
+}
+
+test("public catalog HTML and protected actions survive blocked metadata and temporary outages", async (t) => {
+  for (const [resource, response] of [[false, 0], [true, 0], [false, 503], [true, 429]]) {
+    const { page, path, destination } = await directCatalog(t, { resource, response });
+    assert.equal(await page.title(), "Verified public guide");
+    assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://www.studykarle.me" + path);
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "index, follow");
+    assert.deepEqual(await page.locator("h1").allTextContents(), ["Verified public guide"]);
+    assert.equal(await page.getByText("Checked academic context.").count(), 1);
+    assert.equal(await page.locator("main a").getAttribute("href"), destination);
+    assert.equal(await page.locator('a[href^="/drive/"], a[href^="/api/"]').count(), 0);
+    await page.close();
+  }
+});
+
+test("public catalog HTML never overrides another path, a real removal or a denial", async (t) => {
+  for (const options of [{ response: 404 }, { resource: true, response: 410 },
+    { resource: true, response: 403 }, { mismatch: true }]) {
+    const { page } = await directCatalog(t, options);
+    assert.equal(await page.locator(".catalog-fallback").count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Verified public guide" }).count(), 0);
+    assert.equal(await page.getByText("Checked academic context.").count(), 0);
+    if (options.resource) {
+      assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
+      assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+    }
+    await page.close();
+  }
+});

@@ -3,25 +3,28 @@ import { Link, useParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import AppShell from "../components/layout/AppShell";
 import Seo from "../components/seo/Seo";
+import { useInitialCatalog } from "../components/seo/InitialCatalog";
 import StudySections from "../components/seo/StudySections";
 import { publicFile, publicThumbnailUrl } from "../api/publicLibraryApi";
 export default function PublicResourcePage() {
   const { nodeId } = useParams();
   const [data, setData] = useState(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
   const { user } = useAuth();
   useEffect(() => {
     let active = true;
     setData(null);
-    setError("");
+    setError(null);
     publicFile(nodeId).then((result) => {
       if (active) setData(result);
     }).catch((failure) => {
-      if (active) setError(failure.message);
+      if (active) setError(failure);
     });
     return () => { active = false; };
   }, [nodeId]);
-  if (error) return <AppShell><Seo path="/resource" noindex omitCanonical /><h1>Resource not found</h1><p>{error}</p></AppShell>;
+  const initial = useInitialCatalog(!data, error?.status);
+  if (initial) return initial;
+  if (error) return <AppShell><Seo path="/resource" noindex omitCanonical /><h1>Resource not found</h1><p>{error.message}</p></AppShell>;
   if (!data) return <AppShell><p>Loading resource…</p></AppShell>;
   const { node: file, seo, ancestors } = data;
   const topics = seo?.fileSummary && (

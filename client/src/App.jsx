@@ -1,6 +1,7 @@
 import useAuth from "./hooks/useAuth";
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
+import { CatalogStartup } from "./components/seo/InitialCatalog";
 import OrganicAnalytics from "./components/seo/OrganicAnalytics";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 
@@ -117,7 +118,7 @@ const AdminFeedbackPage = lazy(function () { return import("./pages/admin/AdminF
 
 function SuspenseRoute({ children }) {
   return (
-    <Suspense fallback={<PageLoader />}>{children}</Suspense>
+    <Suspense fallback={<CatalogStartup><PageLoader /></CatalogStartup>}>{children}</Suspense>
   );
 }
 

@@ -103,7 +103,12 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     }
     if (target.slug === "quesn") assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
     if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
-    if (target.slug === "dstl") assert.match(html, /groups and rings in Unit 4/);
+    if (target.slug === "dstl") {
+      assert.match(html, /groups and rings in Unit 4/);
+      const revision = seo.studySections.find((section) => section.heading === "Revision by topic");
+      assert.match(revision?.text ?? "", /Original Unit 1 practice:[^<]+4 and 6 are incomparable/);
+      assert.match(html, /Original Unit 1 practice:[^<]+Their meet is 2 \(greatest lower bound\), and their join is 12 \(least upper bound\)\./);
+    }
     if (target.slug === "m4") assert.match(html, /Fourier transforms in Module 2/);
     if (target.slug === "tc") assert.match(html, /not past university papers/);
     if (target.slug === "dstl") assert.match(html, /2025–26 · BCS303[\s\S]+2024–25 · BCS303/);

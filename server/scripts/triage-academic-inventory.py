@@ -20,6 +20,10 @@ MAX_BYTES = 64 * 1024**2
 MAX_TEXT = 8 * 1024**2
 MAX_PAGES = 36
 MAX_OCR = 4
+JPEG_HEADER_BYTES = 2 * 1024**2
+JPEG_FILE_BYTES = 16 * 1024**2
+JPEG_MAX_DIMENSION = 6000
+JPEG_MAX_PIXELS = 16_000_000
 ID = re.compile(r"[A-Za-z0-9_-]{1,180}\Z")
 VERSION = re.compile(r"[a-f0-9]{64}\Z")
 MD5 = re.compile(r"[a-f0-9]{32}\Z")
@@ -39,7 +43,7 @@ LOOSE_ID = re.compile(r"\b(?:roll|enrol{1,2}ment|registration|student id)\s*(?:n
 KINDS = {"theory-paper-candidate", "paper-bundle-candidate", "mixed-assessment",
          "internal-assessment", "practice-or-question-bank", "notes-or-revision",
          "unclassified"}
-FORMATS = {"pdf", "docx", "pptx", "unsupported"}
+FORMATS = {"pdf", "docx", "pptx", "jpeg", "unsupported"}
 BASE_STATES = {"complete", "incomplete", "unsupported", "unavailable"}
 PRIVACY = {"potential-filled-field", "manual-review-required", "no-signal-observed"}
 
@@ -215,10 +219,68 @@ def fingerprint(path):
     return sha.hexdigest(), md5.hexdigest()
 
 
+def jpeg_shape(path):
+    if path.stat().st_size > JPEG_FILE_BYTES:
+        return None
+    with path.open("rb") as f:
+        data = f.read(JPEG_HEADER_BYTES)
+    if not data.startswith(b"\xff\xd8"):
+        return None
+    pos = 2
+    shape = None
+    while pos < len(data) and data[pos] == 255:
+        while pos < len(data) and data[pos] == 255:
+            pos += 1
+        if pos + 2 >= len(data):
+            return None
+        marker = data[pos]
+        pos += 1
+        if marker in {0, 1, 216, 217, *range(208, 216)}:
+            return None
+        length = int.from_bytes(data[pos:pos+2], "big")
+        if length < 2 or pos + length > len(data):
+            return None
+        if marker == 218:  # require a scan after one well-formed frame header
+            if length < 8 or pos + length == len(data):
+                return None
+            return shape
+        if marker in {195, 197, 198, 199, 201, 202, 203, 205, 206, 207, 220}:
+            return None  # unsupported frame coding or late dimension declaration
+        if marker in {192, 193, 194}:  # baseline, extended sequential, progressive
+            if shape is not None or length < 8 or data[pos+2] != 8:
+                return None
+            height = int.from_bytes(data[pos+3:pos+5], "big")
+            width = int.from_bytes(data[pos+5:pos+7], "big")
+            components = data[pos+7]
+            if (components not in {1, 3, 4} or length != 8 + 3 * components
+                    or not (0 < height <= JPEG_MAX_DIMENSION and 0 < width <= JPEG_MAX_DIMENSION)
+                    or width * height > JPEG_MAX_PIXELS):
+                return None
+            shape = (width, height)
+        pos += length
+    return None
+
+
+def jpeg_pages(path, ocr):
+    if jpeg_shape(path) is None:
+        return [], "unavailable", True
+    if not ocr:
+        return [], "incomplete", True
+    if not shutil.which("tesseract"):
+        return [], "unavailable", True
+    value = capture(["tesseract", str(path), "stdout", "-l", "eng"], limit=131072)
+    # OCR can miss handwriting and orientation. Never clear an image on a
+    # negative result, even if some text was decoded successfully.
+    return ([value], "incomplete", True) if value and value.strip() else ([], "unavailable", True)
+
+
 def classify(path, ocr):
     fmt = path.suffix.lower()[1:]
+    if fmt == "jpg":
+        fmt = "jpeg"
     pages, state, uncertain = (pdf_pages(path, ocr) if fmt == "pdf" else
                                 office_pages(path, fmt) if fmt in {"docx", "pptx"} else
+                                jpeg_pages(path, ocr) if fmt == "jpeg" else
                                 ([], "unsupported", True))
     return {"format": fmt if fmt in FORMATS else "unsupported", "extraction": state,
             **hints(pages, state, uncertain)}
@@ -230,6 +292,9 @@ def cached_record(prior, sha, ocr):
     if prior.get("extraction") not in BASE_STATES or prior.get("format") not in FORMATS or \
        prior.get("kind") not in KINDS or prior.get("privacy") not in PRIVACY or \
        prior.get("confidence") not in {"low", "medium", "high"}:
+        return None
+    if prior["format"] == "jpeg" and (prior["privacy"] == "no-signal-observed"
+                                     or prior["extraction"] == "complete"):
         return None
     codes = prior.get("codes")
     if not isinstance(codes, list) or not all(isinstance(x, str) and CODE.fullmatch(x) for x in codes) or len(codes) > 32:
@@ -297,6 +362,9 @@ def review(inventory, manifest, root, prior, ocr):
         if cached and cached["format"] != item["file"].suffix.lower()[1:]:
             cached = None
         finding = cached or classify(item["file"], ocr)
+        if (finding["format"] == "jpeg" and carried and old_sha == sha
+                and carried["privacy"] == "potential-filled-field"):
+            finding["privacy"] = "potential-filled-field"
         if not cached and fingerprint(item["file"]) != (sha, md5):
             results.append({**baseline, "state": "source-changed-during-review", "queue": "source-needed"})
             continue

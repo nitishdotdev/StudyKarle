@@ -107,7 +107,7 @@ const records = [
       },
       {
         heading: "Revision by topic",
-        text: "Under the 2023–24 BCS303 scheme, Unit 1 covers sets, relations and lattices; Unit 2 covers functions and Boolean algebra. Study logic in Unit 3, algebraic structures such as groups and rings in Unit 4, and graphs and counting in Unit 5.",
+        text: "Under the 2023–24 BCS303 scheme, Unit 1 covers sets, relations and lattices; Unit 2 covers functions and Boolean algebra. Study logic in Unit 3, algebraic structures such as groups and rings in Unit 4, and graphs and counting in Unit 5. Original Unit 1 practice: Order 1, 2, 3, 4, 6 and 12 by divisibility. Find the meet and join of 4 and 6 before checking the answer. 4 and 6 are incomparable because neither divides the other. Their meet is 2 (greatest lower bound), and their join is 12 (least upper bound).",
         source: scheme(7),
         links: [
           [folder("1egbPBeYLUzlwR5kMMC1khiOXrFI11qGo", "notes", dstl), "DSTL notes by unit"],

@@ -103,6 +103,7 @@ after(async () => {
   try {
     await db("semester_access").whereIn("payment_request_id", ids).del();
     await db("payment_requests").whereIn("id", ids).del();
+    await db("pdf_activity").whereIn("user_id", db("users").select("id").whereLike("email", prefix + "%")).del();
     await db("users").whereLike("email", prefix + "%").del();
   } finally {
     await db.destroy();
@@ -141,6 +142,8 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.equal((await request(setupPath, { body: { ...setupBody(token), confirmPassword: "wrong" } })).status, 400);
   assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
 
+  const events = () => db("pdf_activity").where({ user_id: account.id }).orderBy("id");
+  assert.equal((await events()).length, 0);
   const replies = await Promise.all([request(setupPath, { body: setupBody(token) }), request(setupPath, { body: setupBody(token) })]);
   assert.deepEqual(replies.map((response) => response.status).sort(), [200, 400]);
   for (const response of replies) {
@@ -151,6 +154,25 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.ok(afterUse.consumed_at);
   assert.equal(afterUse.token_hash, null);
   assert.equal(afterUse.nonce, null);
+  const [event] = await events();
+  assert.equal((await events()).length, 1);
+  assert.equal(event.activity_type, "welcome_password_set");
+  assert.equal(event.pdf_id, null);
+  assert.equal(event.pdf_name, null);
+  assert.equal(event.resource_type, null);
+  assert.ok(!JSON.stringify(event).includes(token));
+  assert.ok(!JSON.stringify(event).includes(password));
+  assert.ok(!JSON.stringify(event).includes(row.guest_email));
+  const feed = await request("/api/admin/pdf-activity", { method: "GET", session: cookie(admin) });
+  assert.equal(feed.status, 200);
+  const entry = (await feed.json()).data.find(item => item.id === event.id);
+  assert.equal(entry.userName, row.guest_name);
+  assert.equal(entry.userEmail, null);
+  assert.ok(entry.createdAt);
+
+  const login = await request("/api/auth/login", { body: { email: row.guest_email, password } });
+  assert.equal(login.status, 200);
+  assert.deepEqual((await events()).map(item => item.activity_type), ["welcome_password_set", "user_login"]);
   const loggedIn = await auth.login(row.guest_email, password);
   assert.equal(loggedIn.must_change_password, false);
   assert.equal(loggedIn.token_version, account.token_version + 1);
@@ -220,6 +242,34 @@ test("expired invitation and rotated account credentials cannot set a password",
   await db("users").where({ id: rotatedApproved.payment.user_id }).increment("token_version");
   for (const row of [expired, rotated]) {
     assert.equal((await request(setupPath, { body: setupBody(linkFor(row.guest_email).token) })).status, 400);
-    assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
+    const delivery = await db(TABLE).where({ payment_id: row.id }).first();
+    assert.equal(delivery.consumed_at, null);
+    assert.equal((await db("pdf_activity").where({ user_id: delivery.user_id })).length, 0);
   }
+});
+
+test("a rolled-back setup creates no event, and activity failure cannot undo a successful setup", async (t) => {
+  const row = await payment("retry-activity");
+  const { payment: approved } = await payments.approve(admin, row.id);
+  const body = setupBody(linkFor(row.guest_email).token);
+  const events = () => db("pdf_activity").where({ user_id: approved.user_id });
+  const rollback = t.mock.method(require("../src/services/otpService"), "invalidatePasswordResetOtps", async () => {
+    throw new Error("synthetic rollback");
+  });
+  assert.equal((await request(setupPath, { body })).status, 503);
+  assert.equal((await events()).length, 0);
+  assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
+  rollback.mock.restore();
+
+  let committed = false;
+  t.mock.method(require("../src/models/pdfActivityModel"), "record", async () => {
+    const saved = await db(TABLE).where({ payment_id: row.id }).first();
+    committed = !!saved.consumed_at;
+    throw new Error("synthetic dashboard failure");
+  });
+  assert.equal((await request(setupPath, { body })).status, 200);
+  assert.ok(committed);
+  assert.equal((await events()).length, 0);
+  assert.equal((await auth.login(row.guest_email, password)).must_change_password, false);
+  assert.equal((await request(setupPath, { body })).status, 400);
 });

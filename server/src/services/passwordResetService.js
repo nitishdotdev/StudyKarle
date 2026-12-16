@@ -113,7 +113,7 @@ module.exports = {
     }
 
     const newHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    const email = await db.transaction(async (trx) => {
+    const { email, firstSetup } = await db.transaction(async (trx) => {
       // Lock the account first so different tokens cannot claim rows for the
       // same user while another reset is invalidating those rows.
       const user = await userModel.findById(record.user_id, trx);
@@ -138,9 +138,10 @@ module.exports = {
 
       await passwordResetAuthorizationModel.consumeAllForUser(user.id, trx);
       await otpService.invalidatePasswordResetOtps(user.email, trx);
-      return user.email;
+      return { email: user.email, firstSetup: user.role === "student" && user.must_change_password };
     });
 
+    if (firstSetup) await pdfActivityService.recordFirstPasswordSet(record.user_id);
     try {
       const { sendEmail } = require("./emailService");
       await sendEmail({

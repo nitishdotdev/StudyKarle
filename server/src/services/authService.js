@@ -100,6 +100,9 @@ module.exports = {
       }
       const updated = await userModel.completeTemporaryPasswordChange(userId, newHash, user);
       if (!updated) throw ApiError.conflict("The temporary password changed or expired. Log in again.");
+      if (user.role === "student") {
+        await require("./pdfActivityService").recordFirstPasswordSet(userId);
+      }
       return updated.token_version;
     }
     // Revoke every other session: bumping token_version invalidates existing

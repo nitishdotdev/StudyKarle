@@ -1071,3 +1071,28 @@ test("mobile Admin Recent Activity identifies the reset target without implying 
   await page.getByText("Preview notes", { exact: true }).waitFor();
   assert.ok(await event.evaluate(el => el.scrollWidth <= el.clientWidth));
 });
+
+test("admin shows first password setup with a name and time, attributing only redeemed welcome links", async (t) => {
+  const { page } = await fixture(t, { mobile: true, viewerRole: "admin" });
+  const createdAt = "2026-12-16T10:00:00Z";
+  await page.route("**/api/admin/stats", route => route.fulfill({ json: { success: true, data: {
+    totalNotes: 1, totalUsers: 3, totalViews: 0, totalSizeBytes: 42, recentUploads: [],
+    pdfActivity: [
+      { id: 1, activityType: "welcome_password_set", userId: 11, userName: "Example Student", userEmail: "hidden@example.invalid", createdAt },
+      { id: 2, activityType: "first_password_set", userId: 12, userName: "Fallback Student", createdAt },
+      { id: 3, activityType: "first_password_set", userId: null, userName: null, createdAt },
+    ],
+  } } }));
+  await page.goto(origin + "/admin");
+  const events = page.getByRole("listitem").filter({ hasText: "First password set" });
+  await events.first().waitFor();
+  assert.equal(await events.count(), 3);
+  const link = events.filter({ hasText: "Example Student" });
+  assert.match(await link.textContent(), /via welcome link/);
+  assert.match(await link.locator("span[title]").textContent(), /2026.*[0-9]:[0-9]{2}/);
+  assert.doesNotMatch(await events.filter({ hasText: "Fallback Student" }).textContent(), /welcome/i);
+  assert.equal(await events.filter({ hasText: "Unknown account" }).count(), 1);
+  assert.doesNotMatch((await events.allTextContents()).join(" "), /@|logged in|password_reset_requested|password_set/i);
+  assert.equal(await events.getByRole("link").count(), 0);
+  assert.ok(await link.evaluate(el => el.scrollWidth <= el.clientWidth));
+});

@@ -1,6 +1,6 @@
 // Facade over pdf_activity for the user actions StudyKarle surfaces in
 // Admin → Overview → Recent Activity: PDF open / download / share, and
-// successful logins and password reset requests.
+// successful logins, password reset requests and first password setup.
 //
 // Every record call is guaranteed never to reject: activity tracking is a
 // secondary concern and must never break the core auth or PDF flows.
@@ -74,6 +74,17 @@ module.exports = {
   recordPasswordResetRequest(userId) {
     return safeRecord(
       pdfActivityModel.record({ userId, activityType: "password_reset_requested" })
+    );
+  },
+
+  // Only the winning transition out of mandatory setup calls this, after
+  // commit. A fallback must not be credited to a welcome email.
+  recordFirstPasswordSet(userId, { viaWelcomeLink = false } = {}) {
+    return safeRecord(
+      pdfActivityModel.record({
+        userId,
+        activityType: viaWelcomeLink ? "welcome_password_set" : "first_password_set",
+      })
     );
   },
 

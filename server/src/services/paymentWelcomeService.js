@@ -4,6 +4,7 @@ const db = require("../config/db");
 const env = require("../config/env");
 const userModel = require("../models/userModel");
 const paymentModel = require("../models/paymentRequestModel");
+const pdfActivityService = require("./pdfActivityService");
 const resetAuthorizations = require("../models/passwordResetAuthorizationModel");
 const ApiError = require("../utils/ApiError");
 const logger = require("../utils/logger");
@@ -185,6 +186,7 @@ async function complete(token, password, confirmPassword) {
       await resetAuthorizations.consumeAllForUser(user.id, trx);
       await require("./otpService").invalidatePasswordResetOtps(user.email, trx);
     });
+    await pdfActivityService.recordFirstPasswordSet(candidate.user_id, { viaWelcomeLink: true });
   } catch (err) {
     if (err.isOperational) throw err;
     logger.warn("Could not complete payment password setup.");

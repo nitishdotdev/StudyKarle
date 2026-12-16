@@ -2,12 +2,17 @@ const db = require("../config/db");
 
 const TABLE = "pdf_activity";
 
+const PRIVATE_ACCOUNT_EVENTS = [
+  "password_reset_requested",
+  "welcome_password_set",
+  "first_password_set",
+];
 const ACTIVITY_TYPES = [
   "pdf_opened",
   "pdf_downloaded",
   "pdf_shared",
   "user_login",
-  "password_reset_requested",
+  ...PRIVATE_ACCOUNT_EVENTS,
 ];
 const RESOURCE_TYPES = ["drive", "note"];
 
@@ -35,7 +40,7 @@ module.exports = {
     if (ACTIVITY_TYPES.indexOf(activityType) === -1) return false;
     if (!data.userId) return false;
 
-    if (activityType === "user_login" || activityType === "password_reset_requested") {
+    if (activityType === "user_login" || PRIVATE_ACCOUNT_EVENTS.includes(activityType)) {
       const rawWindow = data.dedupWindowMinutes;
       const windowMinutes =
         rawWindow === undefined || rawWindow === null
@@ -43,7 +48,7 @@ module.exports = {
           : Number(rawWindow);
       const cutoff = new Date(Date.now() - windowMinutes * 60 * 1000);
       // Preserve the login lock key across rolling deploys; a nearby login
-      // must never suppress a reset request for the same account.
+      // must never suppress a reset request or first setup for the same account.
       const scope = activityType === "user_login" ? "login" : activityType;
       const lockKey = advisoryLockKey(data.userId, scope, "session");
 
@@ -198,12 +203,12 @@ module.exports = {
           : row.resource_type === "note"
             ? existingNote.has(row.pdf_id)
             : false;
-      const isResetRequest = row.activity_type === "password_reset_requested";
+      const isPrivateAccountEvent = PRIVATE_ACCOUNT_EVENTS.includes(row.activity_type);
       return {
         id: row.id,
         userId: row.user_id,
-        userName: isResetRequest && /@/.test(row.user_name) ? null : row.user_name || null,
-        userEmail: isResetRequest ? null : row.user_email || null,
+        userName: isPrivateAccountEvent && /@/.test(row.user_name) ? null : row.user_name || null,
+        userEmail: isPrivateAccountEvent ? null : row.user_email || null,
         activityType: row.activity_type,
         resourceType: row.resource_type,
         pdfId: row.pdf_id,

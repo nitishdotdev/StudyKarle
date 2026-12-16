@@ -69,6 +69,10 @@ export function verifyPasswordResetOtp(payload) {
     });
 }
 
+export function completePaymentPasswordSetup(payload) {
+  return axiosClient.post("/auth/setup-password", payload).then((res) => res.data.data);
+}
+
 export function resetPassword(payload) {
   return axiosClient.post("/auth/reset-password", payload).then(function (res) {
     return res.data.data;

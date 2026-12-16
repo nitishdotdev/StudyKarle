@@ -52,6 +52,7 @@ stub("controllers/authController.js", {
   resendPasswordReset: (req, res) => ok(res),
   verifyPasswordResetOtp: (req, res) => ok(res),
   resetPassword: (req, res) => ok(res),
+  completePaymentPasswordSetup: (req, res) => ok(res),
   googleStart: (req, res) => res.redirect("https://accounts.google.com"),
   googleCallback: (req, res) => res.redirect("http://localhost:5173/login"),
   googleLinkInfo: (req, res) => ok(res),

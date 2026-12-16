@@ -18,14 +18,14 @@ import {
   startCheckout,
   submitPaymentProof,
 } from "../api/paymentApi";
-import { firstInvalidField, focusField, validateEmail, validatePaymentProof } from "../utils/formValidation";
+import { firstInvalidField, focusField, guestCheckoutEmailTypo, validateGuestCheckoutEmail, validatePaymentProof } from "../utils/formValidation";
 import { guestCheckout, refreshGuestCheckout, submitGuestProof } from "../api/publicLibraryApi";
 
 const OFFER_FAQ = [
   {
     question: "How does it work?",
     answer:
-      "Pick your semester, pay by UPI, send your screenshot. Your login arrives on Instagram or WhatsApp after verification.",
+      "Pick your semester, pay by UPI and submit your screenshot. Use your own email so we can match your payment to your StudyKarle account.",
   },
   {
     question: "How long does access last?",
@@ -299,7 +299,7 @@ export default function AccessPage() {
     if (isGuest) {
       const nameOk = guestName.trim().length >= 2 && guestName.trim().length <= 120;
       if (!nameOk) next.name = "Enter your full name";
-      const emailError = validateEmail(guestEmail);
+      const emailError = validateGuestCheckoutEmail(guestEmail);
       if (emailError) next.email = emailError;
     }
     setProofErrors(next);
@@ -591,15 +591,14 @@ export default function AccessPage() {
                         autoComplete="email"
                         maxLength={254}
                         value={guestEmail}
-                        error={proofErrors.email}
+                        error={proofErrors.email || guestCheckoutEmailTypo(guestEmail)}
                         onChange={function (event) {
                           setGuestEmail(event.target.value);
                           if (proofErrors.email) setProofErrors({});
                         }}
                       />
                       <p className="-mt-2 text-body-sm leading-relaxed text-text-muted">
-                        Your login credentials are sent to this email after an administrator approves
-                        your payment.
+                        Use an email you can open. Double-check its spelling before submitting your screenshot.
                       </p>
                     </>
                   ) : null}

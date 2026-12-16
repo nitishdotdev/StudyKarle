@@ -12,6 +12,8 @@ const bcrypt = require("bcryptjs");
 const env = require("../config/env");
 const adminActivity = require("../models/adminActivityModel");
 const driveNodeModel = require("../models/driveNodeModel");
+const paymentWelcome = require("./paymentWelcomeService");
+const { isPlausibleEmail, hasKnownPaymentEmailTypo } = require("../utils/paymentEmail");
 
 function hasSubmittedProof(row) {
   if (!row || !row.submitted_at) return false;
@@ -135,23 +137,13 @@ async function previewCheckout(user) {
   });
 }
 
-// Linear-time structural check. A backtracking-prone pattern over untrusted
-// input is avoided deliberately (CodeQL: polynomial regular expression).
-function isPlausibleEmail(value) {
-  if (typeof value !== "string" || value.length < 3 || value.length > 254) return false;
-  if (/\s/.test(value)) return false;
-  const at = value.indexOf("@");
-  if (at <= 0 || value.indexOf("@", at + 1) !== -1) return false;
-  const labels = value.slice(at + 1).split(".");
-  return labels.length >= 2 && labels.every(function (label) {
-    return label.length > 0;
-  });
-}
-
 function guestIdentity(input) {
   const email = String(input.email || "").trim().toLowerCase();
   const name = String(input.name || "").trim();
   if (!isPlausibleEmail(email)) throw ApiError.badRequest("A valid student email address is required.");
+  if (hasKnownPaymentEmailTypo(email)) {
+    throw ApiError.badRequest("Check your email domain: did you mean gmail.com instead of gmail.cm?");
+  }
   if (name.length < 2 || name.length > 120) throw ApiError.badRequest("Your name must be between 2 and 120 characters.");
   return { guest_email: email, guest_name: name };
 }
@@ -489,7 +481,15 @@ function toAdminPaymentView(row) {
     provisioningStatus: row.provisioning_status || "not_required",
     provisionedAt: row.provisioned_at || null,
     credentialsSentAt: row.credentials_sent_at || null,
-    canReissueCredentials: row.status === "approved" && !!row.guest_email && !!row.must_change_password,
+    welcomeEmail: row.welcome_status ? paymentWelcome.summary({
+      kind: row.welcome_kind,
+      status: row.welcome_status,
+      sent_at: row.welcome_sent_at,
+      expires_at: row.welcome_expires_at,
+      last_attempt_at: row.welcome_last_attempt_at,
+      consumed_at: row.welcome_consumed_at,
+    }) : null,
+    canReissueCredentials: row.status === "approved" && !!row.guest_email && !!row.must_change_password && row.welcome_kind !== "setup",
   };
 }
 
@@ -541,6 +541,7 @@ async function approve(adminUser, id) {
 
     let userId = row.user_id;
     let temporaryPassword = null;
+    let newAccount = false;
     if (!userId && row.guest_email) {
       await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["payment-email:" + row.guest_email.toLowerCase()]);
       const existing = await userModel.findByEmail(row.guest_email, trx);
@@ -552,6 +553,7 @@ async function approve(adminUser, id) {
         const user = await userModel.create({ name: row.guest_name, email: row.guest_email, passwordHash: hash, role: "student" }, trx);
         await userModel.setTemporaryPassword(user.id, hash, new Date(Date.now() + env.temporaryPasswordExpiryDays * 86400000), trx);
         userId = user.id;
+        newAccount = true;
       }
     }
     if (!userId) throw ApiError.badRequest("Payment request is missing a student account.");
@@ -580,10 +582,23 @@ async function approve(adminUser, id) {
       trx
     );
 
-    return { payment: updated, entitlement: entitlement, newlyApproved: true, temporaryPassword: temporaryPassword };
+    const welcomeQueued = env.paymentWelcomeEmailEnabled &&
+      await paymentWelcome.enqueue(updated, student, newAccount, trx);
+    return { payment: updated, entitlement, newlyApproved: true, temporaryPassword: welcomeQueued ? null : temporaryPassword, welcomeQueued };
   });
 
-  return { payment: result.payment, entitlement: result.entitlement, temporaryPassword: result.temporaryPassword || null };
+  let welcomeEmail = null;
+  if (result.welcomeQueued) {
+    try {
+      welcomeEmail = await paymentWelcome.deliver(result.payment.id);
+    } catch {
+      // The payment/account transaction already committed. Keep the approval
+      // confirmed; its welcome email can be retried from the admin view.
+      logger.warn("Payment approved; welcome email remains queued.");
+      welcomeEmail = { status: "queued" };
+    }
+  }
+  return { payment: result.payment, entitlement: result.entitlement, temporaryPassword: result.temporaryPassword || null, welcomeEmail };
 }
 
 async function reject(adminUser, id, note) {
@@ -615,6 +630,9 @@ async function reissueCredentials(admin, id) {
     if (!payment) throw ApiError.notFound("Payment not found.");
     if (payment.status !== "approved" || !payment.guest_email || !payment.user_id) {
       throw ApiError.conflict("This payment does not have a temporary student account.");
+    }
+    if (env.paymentWelcomeEmailEnabled && (await paymentWelcome.deliveryByPayment(id))?.kind === "setup") {
+      throw ApiError.conflict("This account uses a setup link. Use the welcome email or Forgot password.");
     }
     const user = await userModel.findById(payment.user_id, trx);
     if (!user || user.role !== "student" || !user.must_change_password) {

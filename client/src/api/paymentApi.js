@@ -78,6 +78,10 @@ export function rejectAdminPayment(id, note) {
     });
 }
 
+export function retryAdminPaymentWelcome(id) {
+  return axiosClient.post("/admin/payments/" + encodeURIComponent(id) + "/welcome-email/retry", {}).then((res) => res.data.data);
+}
+
 export function markAdminCredentialsSent(id) {
   return axiosClient.post("/admin/payments/" + id + "/credentials-sent", {}).then(function (res) { return res.data.data; });
 }

@@ -109,6 +109,7 @@ router.get("/payments/:id/screenshot", paymentController.adminScreenshot);
 router.post("/payments/:id/approve", paymentController.adminApprove);
 router.post("/payments/:id/reject", paymentController.adminReject);
 router.post("/payments/:id/reissue-credentials", sensitiveActionLimiter, credentialDeliveryLimiter, paymentController.adminReissueCredentials);
+router.post("/payments/:id/welcome-email/retry", credentialDeliveryLimiter, paymentController.adminRetryWelcomeEmail);
 router.post("/payments/:id/credentials-sent", credentialDeliveryLimiter, paymentController.adminMarkCredentialsSent);
 router.get("/community-submissions", communityController.list);
 router.patch("/community-submissions/:id", communityController.update);

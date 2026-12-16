@@ -79,6 +79,7 @@ module.exports = {
   async list(filters) {
     const query = db(TABLE)
       .leftJoin("users", "users.id", "payment_requests.user_id")
+      .leftJoin("payment_welcome_deliveries as welcome", "welcome.payment_id", "payment_requests.id")
       .select(
         PUBLIC_COLUMNS.map(function (col) {
           return "payment_requests." + col;
@@ -92,6 +93,12 @@ module.exports = {
           "payment_requests.provisioning_status",
           "payment_requests.provisioned_at",
           "payment_requests.credentials_sent_at",
+          "welcome.kind as welcome_kind",
+          "welcome.status as welcome_status",
+          "welcome.sent_at as welcome_sent_at",
+          "welcome.expires_at as welcome_expires_at",
+          "welcome.last_attempt_at as welcome_last_attempt_at",
+          "welcome.consumed_at as welcome_consumed_at",
         ])
       )
       .orderBy("payment_requests.id", "desc");

@@ -219,6 +219,8 @@ module.exports = {
     maxBytes: Number(process.env.COMMUNITY_UPLOAD_MAX_BYTES) || 20 * 1024 * 1024,
     retentionDays: Number(process.env.COMMUNITY_REVIEW_RETENTION_DAYS) || 90,
   },
+  // Enable only after both deployment targets and the transactional email domain are ready.
+  paymentWelcomeEmailEnabled: process.env.PAYMENT_WELCOME_EMAIL_ENABLED === "true",
   temporaryPasswordExpiryDays: Number(process.env.TEMPORARY_PASSWORD_EXPIRY_DAYS) || 7,
   seo: {
     // Set SEO_INDEXABLE=false on staging so it cannot be indexed.

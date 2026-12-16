@@ -1,6 +1,7 @@
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiResponse = require("../utils/ApiResponse");
 const paymentService = require("../services/paymentService");
+const paymentWelcome = require("../services/paymentWelcomeService");
 const accessEntitlementService = require("../services/accessEntitlementService");
 const semesterAccessModel = require("../models/semesterAccessModel");
 const ApiError = require("../utils/ApiError");
@@ -136,6 +137,7 @@ module.exports = {
       reviewedBy: result.payment.reviewed_by,
       endsAt: result.entitlement ? result.entitlement.ends_at : null,
       temporaryPassword: result.temporaryPassword,
+      welcomeEmail: result.welcomeEmail,
     });
   }),
 
@@ -154,6 +156,13 @@ module.exports = {
     if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw ApiError.badRequest("Invalid payment ID.");
     res.set("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, await paymentService.reissueCredentials(req.user, id));
+  }),
+
+  adminRetryWelcomeEmail: asyncHandler(async function (req, res) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw ApiError.badRequest("Invalid payment ID.");
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.ok(res, await paymentWelcome.deliver(id));
   }),
 
   adminMarkCredentialsSent: asyncHandler(async function (req, res) {

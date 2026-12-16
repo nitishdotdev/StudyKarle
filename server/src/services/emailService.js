@@ -22,7 +22,27 @@ function unavailable(providerName, providerStatus) {
   return new ApiError(503, GENERIC_UNAVAILABLE);
 }
 
-async function sendEmail({ to, subject, html, text }) {
+async function sendEmail({ to, subject, html, text, idempotencyKey }) {
+  if (idempotencyKey) {
+    // Transactional welcome messages contain a private setup link. Never
+    // forward or log provider diagnostics from this path.
+    if (!env.resendApiKey) throw new ApiError(503, GENERIC_UNAVAILABLE);
+    let timeout;
+    try {
+      const result = await Promise.race([
+        resend.emails.send({ from: env.emailFrom, to: [to], subject, html, text }, { idempotencyKey }),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error("Email provider timeout")), 8000);
+        }),
+      ]);
+      if (result.error || !result.data?.id) throw new ApiError(503, GENERIC_UNAVAILABLE);
+      return result.data;
+    } catch {
+      throw new ApiError(503, GENERIC_UNAVAILABLE);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
   if (!env.resendApiKey) {
     throw unavailable("missing_api_key", null);
   }

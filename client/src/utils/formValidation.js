@@ -11,6 +11,30 @@ export function validateEmail(value) {
   return null;
 }
 
+export function guestCheckoutEmailTypo(value) {
+  if (String(value || "").trim().toLowerCase().split("@").at(-1) === "gmail.cm") {
+    return "Check your email domain: did you mean gmail.com instead of gmail.cm?";
+  }
+  return null;
+}
+
+export function validateGuestCheckoutEmail(value) {
+  const email = String(value || "").trim();
+  const formatIssue = validateEmail(email);
+  if (formatIssue) return formatIssue;
+  if (email.length > 254) return "Enter a valid email address";
+  const [local, domain] = email.split("@");
+  const validDomain = domain.split(".").every((label) =>
+    label.length > 0 && label.length <= 63 &&
+    !label.startsWith("-") && !label.endsWith("-") && /^[\p{L}\p{M}\p{N}-]+$/u.test(label)
+  );
+  if (new TextEncoder().encode(local).length > 64 || local.startsWith(".") ||
+      local.endsWith(".") || local.includes("..") || !validDomain) {
+    return "Enter a valid email address";
+  }
+  return guestCheckoutEmailTypo(email);
+}
+
 export function validateLogin(form) {
   const next = {};
   const emailError = validateEmail(form && form.email);

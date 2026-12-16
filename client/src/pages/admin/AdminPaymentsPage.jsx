@@ -19,6 +19,7 @@ import {
   rejectAdminPayment,
   markAdminCredentialsSent,
   reissueAdminCredentials,
+  retryAdminPaymentWelcome,
 } from "../../api/paymentApi";
 import useAuthenticatedImage from "../../hooks/useAuthenticatedImage";
 
@@ -93,6 +94,8 @@ function PaymentRequests() {
         toast.success("Payment approved");
         if (result.temporaryPassword) {
           setTemporaryPassword(result.temporaryPassword);
+        } else if (result.welcomeEmail) {
+          setSelected({ ...selected, status: "approved", welcomeEmail: result.welcomeEmail });
         } else {
           setSelected(null);
         }
@@ -130,6 +133,19 @@ function PaymentRequests() {
     markAdminCredentialsSent(selected.id).then(function () {
       toast.success("Credential delivery recorded"); setSelected(null); load();
     }).catch(function (err) { toast.error(err.message); }).finally(function () { setBusy(false); });
+  }
+
+  async function retryWelcomeEmail() {
+    setBusy(true);
+    try {
+      const welcomeEmail = await retryAdminPaymentWelcome(selected.id);
+      setSelected({ ...selected, welcomeEmail });
+      load();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleReissue() {
@@ -263,6 +279,7 @@ function PaymentRequests() {
             </div>
           ) : selected?.status === "approved" ? (
             <div className="flex flex-wrap gap-3 justify-end">
+              {selected.welcomeEmail?.canRetry && <Button onClick={retryWelcomeEmail} loading={busy}>Retry welcome email</Button>}
               {selected.canReissueCredentials && <Button variant="secondary" onClick={handleReissue} loading={busy}>Reissue temporary password</Button>}
               {selected.canReissueCredentials && !selected.credentialsSentAt && <Button onClick={handleCredentialsSent} loading={busy}>Mark credentials sent</Button>}
             </div>
@@ -299,6 +316,12 @@ function PaymentRequests() {
                 <dd className="text-text-primary">{selected.reviewedBy || "—"}</dd>
               </div>
             </dl>
+            {selected.welcomeEmail && (
+              <p role="status" className="text-body-sm text-text-secondary">
+                Welcome email: {selected.welcomeEmail.status === "sent" ? "accepted by email provider" : selected.welcomeEmail.status}
+                {selected.welcomeEmail.status === "failed" && !selected.welcomeEmail.canRetry && ". Reopen this payment in two minutes to retry."}
+              </p>
+            )}
             {selected.hasScreenshot ? (
               <>
                 <p className="text-body-sm text-text-muted">

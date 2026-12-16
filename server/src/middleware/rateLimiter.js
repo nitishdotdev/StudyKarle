@@ -148,6 +148,13 @@ const credentialDeliveryLimiter = buildLimiter({
   message: "Too many credential actions. Please wait before issuing more temporary credentials.",
 });
 
+const paymentSetupLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: int("PAYMENT_SETUP_RATE_LIMIT_MAX", 20),
+  keyGenerator: ipKey,
+  message: "Too many password setup attempts. Please try again later.",
+});
+
 const sessionCheckLimiter = buildLimiter({
   windowMs: int("SESSION_RATE_LIMIT_WINDOW_MS", 60 * 1000),
   max: int("SESSION_RATE_LIMIT_MAX", 120),
@@ -211,6 +218,7 @@ const authenticatedActionLimiter = rateLimit({
 });
 
 module.exports = {
+  paymentSetupLimiter,
   clientIp: clientIp,
   authLimiter: authLimiter,
   authIpLimiter: authIpLimiter,

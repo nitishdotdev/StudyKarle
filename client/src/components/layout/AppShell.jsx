@@ -4,9 +4,9 @@ import Topbar from "./Topbar";
 import MobileNav from "./MobileNav";
 import OfflineBanner from "../common/OfflineBanner";
 
-export default function AppShell({ children, catalogIcons = false }) {
+export default function AppShell({ children, iconScope }) {
   return (
-    <div className="min-h-screen bg-background" data-explore-icons={catalogIcons ? "subset" : undefined}>
+    <div className="min-h-screen bg-background" data-explore-icons={iconScope}>
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[80] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-text-primary"

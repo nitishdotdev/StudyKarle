@@ -83,7 +83,7 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
     <div>
       <GoogleButton disabled={submitting} redirectTo={redirectTo} />
       <AuthSeparator />
-      <form className="space-y-stack-md" onSubmit={handleSubmit} noValidate>
+      <form data-form-icons="login" className="space-y-stack-md" onSubmit={handleSubmit} noValidate>
         <Input
           id="email"
           name="email"
@@ -129,7 +129,11 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
               }}
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
-              <span className="material-symbols-outlined text-[20px]">
+              <span
+                className="material-symbols-outlined text-[20px]"
+                aria-hidden="true"
+                data-input-symbol={showPassword ? "visibility_off" : "visibility"}
+              >
                 {showPassword ? "visibility_off" : "visibility"}
               </span>
             </button>

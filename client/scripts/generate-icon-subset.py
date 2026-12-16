@@ -28,7 +28,8 @@ for lookup in font["GSUB"].table.LookupList.Lookup:
                 sequence = [initial, *rule.Component]
                 if all(glyph in reverse for glyph in sequence):
                     ligatures["".join(reverse[glyph] for glyph in sequence)] = rule.LigGlyph
-names = manifest["scopes"][args.scope]["names"]
+scope = manifest["scopes"][args.scope]
+names = scope["names"]
 missing = sorted(set(names) - ligatures.keys())
 if missing:
     parser.error(f"not present in original GSUB: {', '.join(missing)}")
@@ -39,7 +40,15 @@ options.glyph_names = True
 options.name_IDs = ["*"]
 options.notdef_outline = True
 client = Subsetter(options=options)
-client.populate(glyphs={ligatures[name] for name in names}, text="".join(sorted(names)) + " ")
+selected = {ligatures[name] for name in names}
+if scope.get("preserveVariants"):
+    # Disabling layout closure keeps unrelated ligatures out, but also drops
+    # the FILL substitutions. Retain variants only for selected output glyphs.
+    for lookup in font["GSUB"].table.LookupList.Lookup:
+        for table in lookup.SubTable:
+            rules = getattr(getattr(table, "ExtSubTable", table), "mapping", {})
+            selected.update(variant for original, variant in rules.items() if original in selected)
+client.populate(glyphs=selected, text="".join(sorted(names)) + " ")
 client.subset(font)
 buffer = io.BytesIO()
 font.save(buffer)

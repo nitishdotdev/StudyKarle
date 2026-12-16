@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
@@ -41,7 +41,9 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
     const respond = (data, status = 200) => route.fulfill({ status, json: { success: true, data } });
     if (request.method() === "POST") writes.push([path, request.postData()]);
     if (path === "/auth/me") {
-      if (student) return respond({ id: 11, role: "student", name: "Fixture Student", email: "student@example.invalid" });
+      if (authGate) await authGate;
+      if (viewerRole === "admin") return respond({ id: 12, role: "admin", name: "Fixture Admin", email: "admin@example.invalid" });
+      if (student || viewerRole === "student") return respond({ id: 11, role: "student", name: "Fixture Student", email: "student@example.invalid" });
       return route.fulfill({ status: 401, json: { success: false, message: "Authentication required" } });
     }
     if (path === "/public/library") {
@@ -565,6 +567,7 @@ test("search metadata returns to the canonical catalog when leaving through SPA 
 
 const PUBLIC_ICON_FONT = "/fonts/material-symbols-public-v1.woff2";
 const FULL_ICON_FONT = "/fonts/material-symbols-outlined.woff2";
+const LOGIN_ICON_FONT = "/fonts/material-symbols-login-v1.woff2";
 
 function observeIconFonts(page) {
   const paths = new Set();
@@ -621,22 +624,32 @@ for (const mobile of [true, false]) {
   });
 }
 
-test("untouched sign-in route retains full font and dynamically shapes show/hide password icons", async (t) => {
+test("sign-in shapes both password icons and falls back to the full font only for an unlisted name", async (t) => {
   const { page } = await fixture(t, { mobile: true });
   const requests = observeIconFonts(page);
-  const loaded = page.waitForResponse((response) => response.url() === origin + FULL_ICON_FONT && response.ok());
+  const loaded = page.waitForResponse((response) => response.url() === origin + LOGIN_ICON_FONT && response.ok());
   await page.goto(origin + "/login");
   const show = page.getByRole("button", { name: "Show password", exact: true });
   await show.waitFor();
   await page.evaluate(() => document.fonts.ready);
   await loaded;
-  await assertRenderedSymbol(show.locator(".material-symbols-outlined"), "Material Symbols Outlined");
+  await assertRenderedSymbol(show.locator(".material-symbols-outlined"), "Material Symbols Login");
   await show.click();
   const hide = page.getByRole("button", { name: "Hide password", exact: true });
   const symbol = hide.locator(".material-symbols-outlined");
   assert.equal((await symbol.textContent()).trim(), "visibility_off");
+  await assertRenderedSymbol(symbol, "Material Symbols Login");
+  assert.deepEqual([...requests], [LOGIN_ICON_FONT]);
+
+  const original = page.waitForResponse((response) => response.url() === origin + FULL_ICON_FONT && response.ok());
+  await symbol.evaluate((node) => {
+    node.dataset.inputSymbol = "search";
+    node.textContent = "search";
+  });
+  await original;
+  await page.evaluate(() => document.fonts.ready);
   await assertRenderedSymbol(symbol, "Material Symbols Outlined");
-  assert.ok(requests.has(FULL_ICON_FONT));
+  assert.deepEqual([...requests], [LOGIN_ICON_FONT, FULL_ICON_FONT]);
 });
 
 test("unknown runtime icon names fall back explicitly to the unchanged full local font", async () => {
@@ -692,8 +705,8 @@ test("catalog empty state and failure/retry still render scoped icons", async (t
   }
 });
 
-test("cold descendant, search and signed-in dashboard keep the original icon font", async (t) => {
-  for (const [path, student] of [["/explore/f/fixture-year-1/year-1-materials",false],["/explore/search",false],["/dashboard",true]]) {
+test("cold descendant, signed-in search and dashboard keep the original icon font", async (t) => {
+  for (const [path, student] of [["/explore/f/fixture-year-1/year-1-materials",false],["/search",true],["/dashboard",true]]) {
     const { page } = await fixture(t, { mobile: true, student });
     const fonts = observeIconFonts(page);
     const loaded = page.waitForResponse((r) => r.url() === origin + FULL_ICON_FONT && r.ok());
@@ -844,4 +857,108 @@ test("public catalog never boots user code on an intermediary denial", async (t)
   assert.equal(await page.locator("#root > .catalog-fallback h1").textContent(), "Public catalog");
   assert.equal(await page.locator("main a").getAttribute("href"), "/explore");
   assert.deepEqual(writes, []);
+});
+
+const SEARCH_ICON_FONT = "/fonts/material-symbols-search-v1.woff2";
+for (const mobile of [true, false]) for (const viewerRole of ["guest", "student", "admin"]) {
+  test("one public search font for delayed " + viewerRole + ", mobile=" + mobile, async (t) => {
+    let finish;
+    const authGate = new Promise((resolve) => { finish = resolve; });
+    t.after(() => finish());
+    const { page } = await fixture(t, { mobile, authGate, viewerRole });
+    const fonts = observeIconFonts(page);
+    const loaded = page.waitForResponse((r) => r.url() === origin + SEARCH_ICON_FONT && r.ok());
+    const auth = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/me");
+    await page.goto(origin + "/explore/search" + (mobile ? "" : "?q=fixture"), { waitUntil: "domcontentloaded" });
+    const shell = page.locator('[data-explore-icons="search"]');
+    await shell.getByRole("link", { name: "Get Access", exact: true }).waitFor();
+    await loaded;
+    await page.evaluate(() => document.fonts.ready);
+    const icons = shell.locator(".material-symbols-outlined:visible");
+    assert.ok(await icons.count());
+    for (const icon of await icons.all()) await assertRenderedSymbol(icon, "Material Symbols Search");
+    finish();
+    assert.equal((await auth).status(), viewerRole === "guest" ? 401 : 200);
+    if (viewerRole === "student") await shell.getByRole("link", { name: "Saved Notes", exact: true }).waitFor();
+    if (viewerRole === "admin") {
+      if (mobile) await shell.getByRole("combobox", { name: "Admin tools" }).waitFor();
+      else await shell.getByRole("link", { name: "Payments", exact: true }).waitFor();
+    }
+    await page.evaluate(() => document.fonts.ready);
+    for (const icon of await icons.all()) await assertRenderedSymbol(icon, "Material Symbols Search");
+    assert.deepEqual([...fonts], [SEARCH_ICON_FONT]);
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
+    assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+  });
+}
+test("non-search ligature uses unchanged original even inside the search shell", async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  await page.goto(origin + "/explore/search");
+  const shell = page.locator('[data-explore-icons="search"]');
+  const original = page.waitForResponse((r) => r.url() === origin + FULL_ICON_FONT && r.ok());
+  await shell.evaluate((root) => {
+    const span = document.createElement("span");
+    span.className = "material-symbols-outlined";
+    span.dataset.catalogSymbol = "visibility_off";
+    span.textContent = "visibility_off";
+    root.appendChild(span);
+  });
+  await original;
+  await page.evaluate(() => document.fonts.ready);
+  await assertRenderedSymbol(shell.locator('[data-catalog-symbol="visibility_off"]'), "Material Symbols Outlined");
+});
+
+test("sign-in uses four scoped icons and downloads artwork only when visible", async (t) => {
+  const illustrationPath = /^\/assets\/login\.[a-f0-9]+\.png$/;
+  for (const width of [390, 767, 768, 1280]) {
+    const { page, writes } = await fixture(t, { mobile: width < 768 });
+    const fonts = observeIconFonts(page);
+    await page.setViewportSize({ width, height: 844 });
+    const requests = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (illustrationPath.test(path)) requests.push(path);
+    });
+    await page.goto(origin + "/login", { waitUntil: "networkidle" });
+    const illustration = page.getByAltText("Book catalogue illustration", { exact: true });
+    const email = page.locator('input[type="email"]');
+    await email.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const field = page.locator("#password");
+    const checkSymbol = async (name) => {
+      const icon = page.locator('[data-form-icons="login"] [data-input-symbol="' + name + '"]');
+      assert.equal((await icon.textContent()).trim(), name);
+      assert.equal(await icon.getAttribute("aria-hidden"), "true");
+      await assertRenderedSymbol(icon, "Material Symbols Login");
+    };
+    await checkSymbol("lock");
+    await checkSymbol("mail");
+    await checkSymbol("visibility");
+    assert.equal(await field.getAttribute("type"), "password");
+    await page.getByRole("button", { name: "Show password", exact: true }).click();
+    await checkSymbol("visibility_off");
+    assert.equal(await field.getAttribute("type"), "text");
+    await page.getByRole("button", { name: "Hide password", exact: true }).click();
+    assert.equal(await field.getAttribute("type"), "password");
+    assert.deepEqual(writes, []);
+    assert.deepEqual([...fonts], [LOGIN_ICON_FONT]);
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.equal(await illustration.isVisible(), width >= 768);
+    assert.equal(requests.length, width >= 768 ? 1 : 0, "illustration requests at width " + width);
+    if (width >= 768) {
+      const asset = await illustration.evaluate(node => ({ width: node.naturalWidth, height: node.naturalHeight, url: node.currentSrc }));
+      assert.deepEqual([asset.width, asset.height], [541, 461]);
+      assert.ok(illustrationPath.test(new URL(asset.url).pathname));
+    }
+    if (width === 767) {
+      const loadAfterResize = page.waitForResponse(response =>
+        illustrationPath.test(new URL(response.url()).pathname) && response.ok());
+      await page.setViewportSize({ width: 768, height: 844 });
+      await (await loadAfterResize).finished();
+      await illustration.waitFor();
+      assert.equal(requests.length, 1);
+      assert.ok(await email.isVisible());
+    }
+  }
 });

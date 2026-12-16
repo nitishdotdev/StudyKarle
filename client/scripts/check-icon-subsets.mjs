@@ -20,12 +20,15 @@ for (const name of [...publicSymbolNames, "visibility_off", "unknown_runtime_val
   assert.equal(materialSymbolClass(name), publicSymbolNames.includes(name)
     ? "material-symbols-outlined material-symbols-public" : "material-symbols-outlined");
 }
-const selector = css.match(/\[data-explore-icons="subset"\] \.material-symbols-outlined:is\(([^)]*)\)\s*\{/);
-assert.ok(selector, "keep the catalog CSS scoped to the opted-in wrapper");
-const catalogNames = selector[1].trim().split(",").map((name) => {
-  const match = name.trim().match(/^\[data-catalog-symbol="([a-z0-9_]+)"\]$/);
-  assert.ok(match, "each catalog CSS arm must match an exact name");
-  return match[1];
-});
-assert.deepEqual(catalogNames, manifest.scopes.catalog.names);
+for (const [scope, wrapper, attribute] of [
+  ["catalog", 'data-explore-icons="subset"', "data-catalog-symbol"],
+  ["search", 'data-explore-icons="search"', "data-catalog-symbol"],
+  ["login", 'data-form-icons="login"', "data-input-symbol"],
+]) {
+  const start = "[" + wrapper + "] .material-symbols-outlined:is(";
+  const sections = css.split(start);
+  assert.equal(sections.length, 2, scope + " requires one exact scoped rule");
+  const arms = sections[1].split(")")[0].trim().split(",").map((part) => part.trim());
+  assert.deepEqual(arms, manifest.scopes[scope].names.map((name) => "[" + attribute + '="' + name + '"]'));
+}
 console.log("Icon manifest, fonts, exact scoped selectors and original-font fallback verified");

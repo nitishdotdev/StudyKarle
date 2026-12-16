@@ -68,7 +68,7 @@ export default function Sidebar() {
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-4 py-3 text-status-danger hover:bg-error-container/20 rounded-lg transition-all font-label-md text-label-md"
           >
-            <span className="material-symbols-outlined" aria-hidden="true">
+            <span className="material-symbols-outlined" data-catalog-symbol="logout" aria-hidden="true">
               logout
             </span>
             Logout

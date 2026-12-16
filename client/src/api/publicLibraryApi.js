@@ -1,7 +1,17 @@
 import axiosClient, { API_URL } from "./axiosClient";
 export const publicRoot = () => axiosClient.get("/public/library", { skipCache: true }).then((r) => r.data.data);
-export const publicFolder = (id) => axiosClient.get("/public/library/nodes/" + encodeURIComponent(id), { skipCache: true }).then((r) => r.data.data);
-export const publicFile = (id) => axiosClient.get("/public/library/files/" + encodeURIComponent(id), { skipCache: true }).then((r) => r.data.data);
+function catalogResult(endpoint) {
+  const boot = window.__studykarlePublicCatalogBoot;
+  if (boot?.state === "enhance" && boot.path === window.location.pathname && boot.endpoint === endpoint) {
+    // React's first mount can ask twice in one pass. Do not keep this as an
+    // API cache or reuse it after navigation/reload, and never store a session.
+    queueMicrotask(() => { if (window.__studykarlePublicCatalogBoot === boot) delete window.__studykarlePublicCatalogBoot; });
+    return Promise.resolve(boot.data);
+  }
+  return axiosClient.get(endpoint, { skipCache: true }).then((r) => r.data.data);
+}
+export const publicFolder = (id) => catalogResult("/public/library/nodes/" + encodeURIComponent(id));
+export const publicFile = (id) => catalogResult("/public/library/files/" + encodeURIComponent(id));
 export const publicSearch = (q, { signal } = {}) => axiosClient.get("/public/library/search", { params: { q }, signal, skipCache: true }).then((r) => r.data.data.items || []);
 // A public card may show the same raster thumbnail as a student card, never PDF bytes.
 export const publicThumbnailUrl = (id) => API_URL + "/public/library/files/" + encodeURIComponent(id) + "/thumbnail";

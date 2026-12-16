@@ -126,9 +126,15 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.equal(message.subject, "Your StudyKarle access is ready");
   const approvedCopy = "Hi Synthetic,\n\nYour StudyKarle access is approved. Select Set up your password to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.\n\nNext time, sign in with this email address and the password you set.\n\nAll the best with your studies!\nStudyKarle";
   assert.equal(message.text.replace(link.href + "\n\n", ""), approvedCopy);
-  assert.equal(message.html.replace(/<\/p><p>/g, "\n\n").replace("<br>", "\n").replace(/<[^>]+>/g, ""), approvedCopy);
-  assert.equal(message.html.split('href="').length, 2);
-  assert.ok(message.html.includes('href="' + link.href + '"'));
+  // Compare the exact markup, not text extracted by stripping arbitrary tags.
+  const approvedHtml = [
+    "<p>Hi Synthetic,</p><p>Your StudyKarle access is approved. Select ",
+    `<a href="${link.href}" style="display:inline-block;background:#2144a2;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Set up your password</a>`,
+    " to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.</p>",
+    "<p>Next time, sign in with this email address and the password you set.</p>",
+    "<p>All the best with your studies!<br>StudyKarle</p>",
+  ].join("");
+  assert.ok(message.html === approvedHtml, "Expected only the approved HTML and its one setup link");
   assert.doesNotMatch(message.text, /\b\d{6}\b|temporary password/i);
   assert.match(delivery.nonce, /^v2:[A-Za-z0-9_-]{43}$/);
   assert.equal(delivery.token_hash, createHash("sha256").update(token).digest("hex"));

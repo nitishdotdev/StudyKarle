@@ -18,6 +18,7 @@ const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
 const STATIC_PUBLIC_PATHS = [
   "/",
   "/explore",
+  "/tools/aktu-subject-code-finder",
   "/features",
   "/how-it-works",
   "/about",

@@ -94,6 +94,28 @@ class TriageTests(unittest.TestCase):
         prior["records"][0]["schemeHints"] = ["NEVER-PRINT-NAME"]
         self.assertNotIn("NEVER-PRINT-NAME", json.dumps(self.run_review([], prior)))
 
+    def test_office_uninspected_parts_cannot_pass_privacy_triage(self):
+        cases = {
+            "docx": ("word/document.xml", [
+                "word/header1.xml", "word/footer1.xml", "word/endnotes.xml",
+                "word/footnotes.xml", "customXml/item1.xml", "docProps/custom.xml",
+            ]),
+            "pptx": ("ppt/slides/slide1.xml", [
+                "ppt/notesSlides/notesSlide1.xml", "ppt/notesMasters/notesMaster1.xml",
+                "ppt/slideLayouts/slideLayout1.xml", "ppt/slideMasters/slideMaster1.xml",
+            ]),
+        }
+        for fmt, (primary, extras) in cases.items():
+            for extra in extras:
+                with self.subTest(extra=extra):
+                    f = self.root / ("uninspected." + fmt)
+                    with zipfile.ZipFile(f, "w") as z:
+                        z.writestr(primary, '<r xmlns="urn:test"><p><t>Data Structures question bank</t></p></r>')
+                        z.writestr(extra, '<r xmlns="urn:test"><p><t>Roll Number: 123456789</t></p></r>')
+                    finding = m.classify(f, False)
+                    self.assertEqual(finding["privacy"], "manual-review-required")
+                    self.assertNotIn("123456789", json.dumps(finding))
+
     def test_unsafe_office_format_or_missing_pdf_forces_review(self):
         x = self.root / "bad.docx"
         with zipfile.ZipFile(x,"w") as z:

@@ -15,7 +15,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 
-ENGINE = 1
+ENGINE = 2
 MAX_BYTES = 64 * 1024**2
 MAX_TEXT = 8 * 1024**2
 MAX_PAGES = 36
@@ -131,8 +131,13 @@ def office_pages(path, fmt):
                 pages.append("\n".join(" ".join(e.text or "" for e in p.iter()
                                                if e.tag.endswith("}t"))
                                        for p in root.iter() if p.tag.endswith("}p")))
-            extra = any("/media/" in n or "/embeddings/" in n or "/comments" in n.lower()
-                        or n.endswith("vbaProject.bin") for n in all_names)
+            # Any auxiliary package part may carry identity data, including
+            # headers, footnotes, notes masters, metadata and external link targets.
+            # Do not parse or resolve it. The academic hints come from the
+            # primary parts only; a human must review the rest of the package.
+            inspected = set(names[:MAX_PAGES])
+            extra = any(not entry.is_dir() and entry.filename not in inspected
+                        for entry in z.infolist())
     except (OSError, KeyError, RuntimeError, ValueError, zipfile.BadZipFile, ET.ParseError):
         return [], "unavailable", True
     incomplete = len(names) > MAX_PAGES or not any(x.strip() for x in pages)

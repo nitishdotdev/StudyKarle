@@ -15,6 +15,7 @@ const unit4 = folder("1hq-W7MBW9MEocUAoH706_G_LPoMRhr9i", "unit-4", notes);
 const unit5 = folder("1OTgth3Q8qYcmkfFE0IgcvC6FsmcSEILM", "unit-5", notes);
 const coaQuestions = folder("1VbGYlHd-4qZqSuejA4ypnwonQz1TXtRW", "quesn", coa);
 const ds = folder("1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7", "ds", sem3);
+const dsNotes = folder("1LuDeRVAaj2CHOv29zowfJSmkCAMP8pCL", "notes", ds);
 const dsQuestions = folder("11nTiupTAjO10IvyO4oJL039VWDjGzK2h", "quesn", ds);
 const dstl = folder("1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9", "dstl", sem3);
 const dstlQuestions = folder("1TUD6BcJyd7a6fJCTgL_UVNSiUBEP97OU", "quesn", dstl);
@@ -62,6 +63,17 @@ const records = [
       },
     ],
   }],
+  [ds, {
+    sections: [{
+      heading: "BCS301 revision roadmap",
+      source: scheme(4),
+      text: "For Semester 3 under the 2023–24 scheme, begin with complexity, arrays and linked lists. Then trace stacks, queues and recursion in C. Work through searching, hashing and sorting before moving on to trees and graphs. After tracing a small example for each topic, pick a paper that matches your syllabus.",
+      links: [
+        [dsNotes, "Data Structures notes by topic"],
+        [dsQuestions, "Choose a Data Structures exam paper by code and session"],
+      ],
+    }],
+  }],
   [dsQuestions, {
     sections: [
       {
@@ -76,7 +88,7 @@ const records = [
       {
         heading: "Extra practice, not exam papers",
         links: [
-          [folder("1LuDeRVAaj2CHOv29zowfJSmkCAMP8pCL", "notes", ds), "Data Structures notes"],
+          [dsNotes, "Data Structures notes"],
           [pdf("1FdN9HkooGAcn7ZPmF-oTFBgQ5md1n1Nf", "important-numericals-and-programs-pdf", dsQuestions, "2026-12-02T06:32:47.300Z"), "Numericals and programs"],
           [{ id: "1-tRGaVcOP4qbe1fplf0gjs9azaDRmxFK", slug: "question-bank", parent: dsQuestions, kind: "file", modified: "2026-12-02T06:32:48.565Z", format: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, "DS question bank"],
         ],

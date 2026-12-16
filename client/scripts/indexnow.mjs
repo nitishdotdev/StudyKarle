@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { subjectCodeFinderPath } from "../src/content/aktu-subject-codes.mjs";
 
 const site = "https://www.studykarle.me";
 const key = process.env.INDEXNOW_KEY;
@@ -13,7 +14,7 @@ if (mode === "--build-key" && key) {
 } else if (mode === "--dry-run" || mode === "--submit") {
   const notifyRetiredGuide = paths.includes("--retired-guide");
   const publicPaths = paths.filter((path) => path !== "--retired-guide");
-  if ((!publicPaths.length && !notifyRetiredGuide) || publicPaths.some((path) => !publicPage.test(path))) {
+  if ((!publicPaths.length && !notifyRetiredGuide) || publicPaths.some((path) => path !== subjectCodeFinderPath && !publicPage.test(path))) {
     throw new Error("Pass changed canonical public paths without query strings or fragments");
   }
   const urlList = [...new Set(publicPaths)].map((path) => site + path);

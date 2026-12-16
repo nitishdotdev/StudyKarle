@@ -56,9 +56,15 @@ python3 server/scripts/triage-academic-inventory.py \
 
 Use `--prior "$PRIVATE/queue-old.json"` for incremental batches. An exact-version unseen record can be carried forward from a previous private run; a present file must match the new source checksum. Source mismatch, new revision, or missing content remains in the queue. SHA-256 groups identical file bytes, not lookalike documents. A hold signal propagates to exact-byte matches seen in the same durable queue.
 
-- Optional `--ocr` uses local English Tesseract and Poppler; it samples at most four image/low-text pages per PDF. Text analysis is bounded to the first 36 PDF pages/slides and 64 MiB per source. DOCX and PPTX extraction skips media, comments, macros and external relationships. Unreadable, partial, scanned, embedded-media or form documents require privacy review even when no readable field is flagged. Never infer absence of identity data from an automated result.
+- Optional `--ocr` uses local English Tesseract and Poppler; it samples at most four image/low-text pages per PDF. Text analysis is bounded to the first 36 PDF pages/slides and 64 MiB per source. DOCX and PPTX extraction reads primary body/slide text only. Any uninspected package part (including headers, notes, document properties, relationships or media) requires manual privacy review. Old classifier outputs must be rerun after an engine change; this does not release existing holds. Unreadable, partial, scanned, embedded-media or form documents require privacy review even when no readable field is flagged. Never infer absence of identity data from an automated result.
 - Examine the hold queue first using the signed-in private review process. Keep the app hold in place until a human has verified a clean version and the owner approves its release. Do not paste identity values, rendered scans or source links into public issues, SEO tools or analytics.
 - `confidence` is for the proposed document category only. A printed exam header and contiguous academic session are hints, not original authenticated records. Every result has `authenticity: unverified` and `rights: unverified`. Only the separate manual inventory workflow can record reviewed evidence. No automated registration, links, indexing, permissions, or releases.
 - Store the queue privately in the existing workspace. Do not upload source copies, local manifests or extracted text to public repositories. Exact IDs, file hashes and extracted hints remain in the owner-only queue. Delete temporary source copies after the private checkpoint has been verified.
 
 Run the synthetic tests with `PYTHONDONTWRITEBYTECODE=1 python3 server/test/academic-triage-test.py -v`.
+
+## AKTU subject code finder
+
+The static finder covers ten verified codes across four Year 2 subjects. Each row records the effective scheme and semester independently of the StudyKarle folder layout, and links to the AKTU scheme page. It does not select a scheme for a student, label papers, or change resource access. Do not combine newer and older codes into a single syllabus.
+
+Extend `client/src/content/aktu-subject-codes.mjs` only after checking the official scheme and matching the catalog URL. Check that the unfiltered indexable page, local filter and lesson links agree. The page does not boot the application, request student information, or collect analytics.

@@ -10,10 +10,16 @@ export default function HowItWorksPage() {
         <p className="text-body-md text-text-secondary">{accessGuide.intro}</p>
       </header>
       <ol className="list-decimal space-y-5 pl-6">
-        {accessGuide.steps.map(({ title, description }) => (
+        {accessGuide.steps.map(({ title, description, helper }) => (
           <li key={title}>
             <h2 className="font-semibold text-text-primary">{title}</h2>
             <p className="mt-1 text-text-secondary">{description}</p>
+            {helper && (
+              <p className="mt-1 text-text-secondary">
+                {helper.question}{" "}
+                <Link className="text-primary underline" to={helper.path} reloadDocument>{helper.label}</Link>.
+              </p>
+            )}
           </li>
         ))}
       </ol>

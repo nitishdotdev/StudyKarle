@@ -12,8 +12,8 @@ export const subjectCodeSchemes = {
   "2026-27": {
     label: "2026–27",
     scope: "Year 1 CSE stream",
-    audience: "selected CSE-stream courses in the AKTU-issued first-year scheme (college-hosted copy)",
-    scheme: "https://gnindia.dronacharya.info/APS/Downloads/Syllabus/1st-Year-Syllabus-Scheme-31072026.pdf",
+    audience: "the CSE-stream first-year scheme, including CSE (AI & ML), IT and other listed branches",
+    scheme: "https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2627/CSE_Stream_AKTU_UG_B_Tech__Course_Structure_Syllabus_Evaluation_Scheme_Hyperlinked.pdf",
   },
   "2023-24": {
     label: "2023–24",
@@ -32,14 +32,16 @@ export const subjectCodeSchemes = {
 };
 
 // The common 2022–23 and both Year 2 schemes list their semesters on
-// pages 2 and 3. Each 2026–27 row cites its exact table or CSE variant.
+// pages 2 and 3. The 2026–27 CSE semester tables span pages 2–3 and 5–6.
 const schemePages = { 1: 2, 2: 3, 3: 2, 4: 3 };
 const slot = (code, scheme, semester, page = schemePages[semester]) => ({ code, scheme, semester, page });
 const sem3 = (b, k) => [slot(b, "2023-24", 3), slot(k, "2019-20", 3)];
 const sem4 = (b, k) => [slot(b, "2023-24", 4), slot(k, "2019-20", 4)];
 const first = (code, semester) => slot(code, "2022-23", semester);
 const commonPair = (sem1, sem2) => [first(sem1, 1), first(sem2, 2)];
-const cse2026 = (code, semester, page) => slot(code, "2026-27", semester, page);
+const cseFirst = (code, semester, continued = false) =>
+  slot(code, "2026-27", semester, (semester === 1 ? 2 : 5) + Number(continued));
+const cseFirstPair = (sem1, sem2, continued) => [cseFirst(sem1, 1, continued), cseFirst(sem2, 2, continued)];
 const yearTwoPair = (sem3, sem4) => [slot(sem3, "2023-24", 3), slot(sem4, "2023-24", 4)];
 
 export const yearCollectionPaths = {
@@ -81,17 +83,49 @@ const yearOne = [
   // Keep the 2026–27 titles separate. The older collection is not a syllabus
   // match merely because the discipline or course number looks similar.
   subject("calculus-and-linear-algebra-cse", "Calculus and Linear Algebra", "applied mathematics i maths 1",
-    [cse2026("AAS103D", 1, 3)]),
+    [cseFirst("AAS103D", 1)]),
   subject("numerical-methods-cse", "Numerical Methods", "applied mathematics ii maths 2",
-    [cse2026("AAS203D", 2, 9)]),
+    [cseFirst("AAS203D", 2)]),
   subject("quantum-physics-and-applications-cse", "Quantum Physics and Applications", "applied physics",
-    [cse2026("AAS101E", 1, 3), cse2026("AAS201E", 2, 9)]),
+    cseFirstPair("AAS101E", "AAS201E")),
   subject("applied-chemistry-for-smart-systems-cse", "Applied Chemistry for Smart Systems", "applied chemistry",
-    [cse2026("AAS102D", 1, 4), cse2026("AAS202D", 2, 9)]),
+    cseFirstPair("AAS102D", "AAS202D")),
   subject("programming-languages-cse", "Programming Languages", "programming",
-    [cse2026("ACS101", 1, 2)]),
+    [cseFirst("ACS101", 1)]),
   subject("essentials-of-data-structure-cse", "Essentials of Data Structure", "data structures ds",
-    [cse2026("ACS201", 2, 7)]),
+    [cseFirst("ACS201", 2)]),
+  subject("electrical-engineering-cse", "Fundamentals of Electrical Engineering", "basic electrical fee",
+    cseFirstPair("AEE101A", "AEE201A")),
+  subject("electronics-engineering-cse", "Fundamentals of Electronics Engineering", "basic electronics",
+    cseFirstPair("AEC101A", "AEC201A")),
+  subject("indian-knowledge-system-cse", "Introduction to Indian Knowledge System", "iks",
+    cseFirstPair("AAS104", "AAS204")),
+  subject("communication-and-writing-cse", "Professional Communication & Technical Writing", "communication writing",
+    cseFirstPair("AAS105", "AAS205")),
+  subject("ai-and-prompt-engineering-cse", "Introduction to AI & Prompt Engineering", "artificial intelligence",
+    cseFirstPair("AAI101", "AAI201")),
+  subject("mechanical-engineering-cse", "Fundamentals of Mechanical Engineering", "mechanics fme",
+    cseFirstPair("AME101A", "AME201A")),
+  // The syllabus heading misspells the Semester 2 physics lab code.
+  // Use the AAS251 code in the schedule, not a separate ASS251 record.
+  subject("physics-lab-cse", "Applied Physics Lab", "quantum physics practical",
+    cseFirstPair("AAS151", "AAS251")),
+  subject("chemistry-lab-cse", "Applied Chemistry for Smart Systems Lab", "chemistry practical",
+    cseFirstPair("AAS152D", "AAS252D")),
+  subject("electrical-lab-cse", "Electrical Engineering Lab", "electrical practical",
+    cseFirstPair("AEE151A", "AEE251A")),
+  subject("electronics-lab-cse", "Electronics Engineering Lab", "electronics practical",
+    cseFirstPair("AEC151A", "AEC251A")),
+  subject("engineering-drawing-lab-cse", "Computer-Aided Engineering Drawing Lab", "caed practical",
+    cseFirstPair("ACE151E", "ACE251E", true)),
+  subject("design-thinking-lab-cse", "Innovation & Design Thinking Lab", "practical",
+    cseFirstPair("AID151", "AID251", true)),
+  subject("language-lab-cse", "Language Lab", "communication practical non-credit",
+    cseFirstPair("AAS153", "AAS253", true)),
+  subject("environment-and-sustainability-cse", "Environment & Sustainability", "environment studies non-credit",
+    cseFirstPair("AAC101", "AAC201", true)),
+  subject("general-proficiency-cse", "General Proficiency", "non-credit",
+    cseFirstPair("AGP151", "AGP251", true)),
 ];
 
 const yearTwo = [

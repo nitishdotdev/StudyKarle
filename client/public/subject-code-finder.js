@@ -4,7 +4,19 @@
   const scheme = document.getElementById("finder-scheme");
   const status = document.getElementById("finder-status");
   const years = Array.from(document.querySelectorAll("#finder-results [data-year]"), (year) => ({
-    year, groups: year.querySelectorAll("[data-subject]"),
+    year,
+    groups: Array.from(year.querySelectorAll("[data-subject]"), (group) => {
+      const subject = `${group.querySelector("h3").textContent} ${group.dataset.subject}`.toLowerCase();
+      return {
+        group,
+        rows: Array.from(group.querySelectorAll("[data-code]"), (row) => {
+          const code = row.querySelector("strong").textContent.toLowerCase();
+          const { scheme, semester } = row.dataset;
+          const words = `${subject} ${scheme} semester ${semester}`.split(" ");
+          return { row, code, scheme, words };
+        }),
+      };
+    }),
   }));
 
   function update() {
@@ -14,12 +26,10 @@
     let count = 0;
     for (const { year, groups } of years) {
       let yearCount = 0;
-      for (const group of groups) {
+      for (const { group, rows } of groups) {
         let matches = 0;
-        for (const row of group.querySelectorAll("[data-code]")) {
-          const { code, terms: keywords } = row.dataset;
-          const words = keywords.split(" ");
-          const show = (!scheme.value || scheme.value === row.dataset.scheme) && terms.every((term) => {
+        for (const { row, code, scheme: rowScheme, words } of rows) {
+          const show = (!scheme.value || scheme.value === rowScheme) && terms.every((term) => {
             if (/^[a-z]{3}\d{3}[a-z]*$/.test(term)) return code === term;
             if (/^\d+$/.test(term)) return code.slice(3) === term || words.includes(term);
             return code.startsWith(term) || words.some((word) => word.startsWith(term));

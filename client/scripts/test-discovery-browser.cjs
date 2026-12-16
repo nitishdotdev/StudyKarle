@@ -178,6 +178,7 @@ test("catalog opens the standalone Finder, where lab filtering stays on the devi
   await page.getByRole("heading", { level: 1, name: "AKTU Subject Code Finder" }).waitFor();
   const input = page.getByRole("searchbox", { name: "Filter by code or subject" });
   await input.waitFor();
+  assert.equal(await page.locator("[data-code]:visible").count(), 104);
   const requests = [];
   page.on("request", request => requests.push(request.resourceType()));
   for (const [term, title] of [
@@ -185,12 +186,23 @@ test("catalog opens the standalone Finder, where lab filtering stays on the devi
     ["COA lab", "Computer Organization and Architecture Lab"],
     ["KCS403", "Microprocessor"],
     ["BCS403", "Object Oriented Programming with Java"],
+    ["AAS251", "Applied Physics Lab"],
+    ["AEE 151A", "Electrical Engineering Lab"],
+    ["AAI201", "Introduction to AI & Prompt Engineering"],
+    ["ACE251E", "Computer-Aided Engineering Drawing Lab"],
+    ["AID251", "Innovation & Design Thinking Lab"],
   ]) {
     await input.fill(term);
     assert.deepEqual(await page.locator("[data-subject]:visible h3").allTextContents(), [title]);
     assert.equal(await page.locator("[data-code]:visible").count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   }
+  await input.fill("AAS251");
+  const source = await page.locator("[data-code]:visible a").getAttribute("href");
+  assert.equal(new URL(source).hostname, "fms.aktu.ac.in");
+  assert.equal(new URL(source).hash, "#page=5");
+  await input.fill("ASS251");
+  assert.equal(await page.locator("[data-code]:visible").count(), 0);
   assert.equal(page.url(), finder);
   assert.deepEqual(requests, []);
   assert.deepEqual(writes, []);

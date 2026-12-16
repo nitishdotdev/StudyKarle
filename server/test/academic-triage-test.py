@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 p = Path(__file__).resolve().parents[1] / "scripts" / "triage-academic-inventory.py"
 spec = importlib.util.spec_from_file_location("triage", p)
@@ -115,6 +116,61 @@ class TriageTests(unittest.TestCase):
                     finding = m.classify(f, False)
                     self.assertEqual(finding["privacy"], "manual-review-required")
                     self.assertNotIn("123456789", json.dumps(finding))
+
+    def jpeg_fixture(self, width=600, height=500, suffix=".jpg"):
+        f = self.root / ("image" + suffix)
+        sof = b"\xff\xd8\xff\xc0\x00\x0b\x08"
+        f.write_bytes(sof + height.to_bytes(2, "big") + width.to_bytes(2, "big")
+                      + b"\x01\x01\x11\x00\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00\x07\xff\xd9")
+        return f
+
+    def test_jpeg_never_clears_even_if_ocr_reads_clean_text(self):
+        f = self.jpeg_fixture()
+        with patch.object(m, "capture", return_value="BCS301 Data Structures question bank"), \
+             patch.object(m.shutil, "which", return_value="/synthetic/tesseract"):
+            finding = m.classify(f, True)
+        self.assertEqual(finding["format"], "jpeg")
+        self.assertEqual(finding["kind"], "practice-or-question-bank")
+        self.assertEqual(finding["privacy"], "manual-review-required")
+        self.assertEqual(finding["extraction"], "incomplete")
+        self.assertEqual(m.classify(f, False)["privacy"], "manual-review-required")
+
+    def test_jpeg_strict_bounds_before_ocr(self):
+        for width, height in [(6001, 200), (5000, 5000), (0, 100)]:
+            f = self.jpeg_fixture(width, height, ".jpeg")
+            with patch.object(m, "capture") as call:
+                finding = m.classify(f, True)
+                call.assert_not_called()
+            self.assertEqual(finding["extraction"], "unavailable")
+        f = self.jpeg_fixture(suffix=".jpeg")
+        payload = f.read_bytes()
+        second_frame = payload[2:15]
+        f.write_bytes(payload[:15] + second_frame + payload[15:])
+        with patch.object(m, "capture") as call:
+            self.assertEqual(m.classify(f, True)["extraction"], "unavailable")
+            call.assert_not_called()
+        f.write_bytes(b"not a JPEG")
+        with patch.object(m, "capture") as call:
+            self.assertEqual(m.classify(f, True)["extraction"], "unavailable")
+            call.assert_not_called()
+        f = self.jpeg_fixture(suffix=".jpeg")
+        with patch.object(m, "JPEG_FILE_BYTES", 4), patch.object(m, "capture") as call:
+            self.assertEqual(m.classify(f, True)["extraction"], "unavailable")
+            call.assert_not_called()
+
+    def test_jpeg_ocr_flags_but_never_emits_identity_or_clears_on_timeout(self):
+        f = self.jpeg_fixture()
+        checksum = hashlib.md5(f.read_bytes(), usedforsecurity=False).hexdigest()
+        record = self.rec(path=f.name, checksum=checksum)
+        with patch.object(m, "capture", side_effect=["Roll Number: 123456789", None]), \
+             patch.object(m.shutil, "which", return_value="/synthetic/tesseract"):
+            first = m.review(self.inventory, [record], self.root, {}, True)
+            queue = first["records"][0]
+            self.assertEqual(queue["queue"], "hold-pending-human-review")
+            self.assertNotIn("123456789", json.dumps(first))
+            timed_out = m.review(self.inventory, [record], self.root, first, True)["records"][0]
+            self.assertEqual(timed_out["extraction"], "unavailable")
+            self.assertEqual(timed_out["queue"], "hold-pending-human-review")
 
     def test_unsafe_office_format_or_missing_pdf_forces_review(self):
         x = self.root / "bad.docx"

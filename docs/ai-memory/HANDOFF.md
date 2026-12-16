@@ -6,6 +6,11 @@
 
 ---
 
+## Public catalog rendering (2026-12-16)
+
+- A successful direct catalog response must stay readable if the later metadata request fails. Keep the API crawler exclusion intact. Test startup with requests both allowed and blocked, then check that real denials/removals and different paths never reuse the initial snapshot.
+- No change to file access or payment gates. Do not infer search indexing from an HTTP 200 or a successful local render. Recheck a materially changed page with the live inspection tool.
+
 ## Academic sources and privacy (2026-12-16)
 
 - #85 shipped the reviewed guides at `75b8c63` on both hosts. Preserve their canonical paths and access controls. #84’s [dual-engine operating guide](../seo-growth-operations.md) applies to further work.

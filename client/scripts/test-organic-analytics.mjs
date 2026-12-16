@@ -96,7 +96,8 @@ test("production only, explicit opt-in, no tracking on sensitive or parameterize
   visit(site);
   window.navigator = {};
   for (const path of ["/?token=private-sample", "/explore#private-sample", "/admin", "/access/guest?resource=private-sample",
-    "/login", "/dashboard", "/drive/file/private-sample", "/resource/sample/notes", "/explore/search?q=private-sample"]) {
+    "/login", "/dashboard", "/drive/file/private-sample", "/resource/sample/notes", "/explore/search?q=private-sample",
+    "/tools/aktu-subject-code-finder"]) {
     visit(site + path);
   }
   assert.equal(scripts.length, 0);

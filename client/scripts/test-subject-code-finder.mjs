@@ -14,14 +14,17 @@ const html = await read(`dist${subjectCodeFinderPath}/index.html`);
 const allRows = subjectsByCode.flatMap(({ year, rows }) => rows.map((row) => ({ year, ...row })));
 
 const verifiedSlots = {
-  "2019-20": { 3: "KCS301 KCS302 KCS303 KAS302", 4: "KAS402" },
+  "2019-20": {
+    3: "KCS301 KCS302 KCS303 KAS302 KCS351 KCS352 KCS353",
+    4: "KAS402 KCS401 KCS402 KCS403 KCS451 KCS452 KCS453",
+  },
   "2022-23": {
-    1: "BAS101 BAS102 BAS103 BAS104 BAS105 BEE101 BEC101 BCS101 BME101",
-    2: "BAS201 BAS202 BAS203 BAS204 BAS205 BEE201 BEC201 BCS201 BME201",
+    1: "BAS101 BAS102 BAS103 BAS104 BAS105 BEE101 BEC101 BCS101 BME101 BAS151 BAS152 BEE151 BEC151 BCS151 BAS155",
+    2: "BAS201 BAS202 BAS203 BAS204 BAS205 BEE201 BEC201 BCS201 BME201 BAS251 BAS252 BEE251 BEC251 BCS251 BAS255",
   },
   "2023-24": {
-    3: "BCS301 BCS302 BCS303 BAS303 BAS301 BVE301 BCC301 BCC302 BCS353",
-    4: "BAS403 BAS401 BVE401 BCC401 BCC402",
+    3: "BCS301 BCS302 BCS303 BAS303 BAS301 BVE301 BCC301 BCC302 BCS351 BCS352 BCS353",
+    4: "BAS403 BAS401 BVE401 BCC401 BCC402 BCS401 BCS402 BCS403 BCS451 BCS452 BCS453",
   },
   "2026-27": {
     1: "AAS103D AAS101E AAS102D ACS101",
@@ -29,8 +32,10 @@ const verifiedSlots = {
   },
 };
 
-test("All 45 verified records retain their exact scheme, semester, year and source", () => {
-  assert.equal(allRows.length, 45);
+test("All 74 verified records retain their exact scheme, semester, year and source", () => {
+  assert.equal(allRows.length, 74);
+  assert.equal(new Set(allRows.map(row => row.code)).size, allRows.length);
+  assert.equal(new Set(subjectsByCode.map(subject => subject.id)).size, subjectsByCode.length);
   for (const [scheme, slots] of Object.entries(verifiedSlots)) {
     for (const [sem, codes] of Object.entries(slots)) {
       const semester = Number(sem);
@@ -61,6 +66,25 @@ test("All 45 verified records retain their exact scheme, semester, year and sour
   }
 });
 
+test("lab records are not aliases or unverified study-material links", () => {
+  const find = code => subjectsByCode.find(({ rows }) => rows.some(row => row.code === code));
+  for (const [theory, practical] of [
+    ["BAS101", "BAS151"], ["BAS202", "BAS252"], ["BCS101", "BCS151"], ["BCS201", "BCS251"],
+    ["BCS301", "BCS351"], ["BCS302", "BCS352"], ["BCS401", "BCS451"], ["BCS403", "BCS452"],
+    ["KCS301", "KCS351"], ["KCS302", "KCS352"], ["KCS303", "KCS353"], ["KCS403", "KCS452"],
+  ]) {
+    assert.notEqual(find(theory).id, find(practical).id);
+    assert.match(find(practical).name, /Lab$/);
+    assert.equal(find(practical).path, undefined);
+  }
+  assert.equal(find("BCS403").name, "Object Oriented Programming with Java");
+  assert.equal(find("KCS403").name, "Microprocessor");
+  assert.equal(find("BCS353").name, "Web Designing Workshop");
+  assert.equal(find("KCS353").name, "Discrete Structure and Logic Lab");
+  assert.equal(find("BCS453").name, "Cyber Security Workshop");
+  assert.equal(find("KCS453").name, "Python Language Programming Lab");
+});
+
 test("the canonical page works without JS, preserves local-only behavior and stays lightweight", async () => {
   assert.equal((html.match(/<h1\b/g) || []).length, 1);
   assert.equal((html.match(/rel="canonical"/g) || []).length, 1);
@@ -69,7 +93,11 @@ test("the canonical page works without JS, preserves local-only behavior and sta
   assert.equal((html.match(/<li data-code=/g) || []).length, allRows.length);
   assert.match(html, /id="finder-filter" hidden/);
   assert.match(html, /<label for="finder-scheme">Academic scheme<\/label>/);
-  assert.match(html, /<h2>Year 1<\/h2>[\s\S]+<h2>Year 2<\/h2>/);
+  assert.match(html, /<h2 id="year-1">Year 1<\/h2>[\s\S]+<h2 id="year-2">Year 2<\/h2>/);
+  assert.match(html, /<noscript>.*href="#year-1".*href="#year-2".*<\/noscript>/);
+  assert.match(html, /BCS302 is Computer Organization and Architecture\. BCS352 is its lab/);
+  const catalog = await read("dist/explore/index.html");
+  assert.ok(catalog.includes(`href="${subjectCodeFinderPath}">Find your AKTU theory or lab code</a>`));
   const guide = await read("dist/how-it-works/index.html");
   assert.ok(guide.includes(`href="${subjectCodeFinderPath}">Check your AKTU subject code</a>`));
   assert.deepEqual([...html.matchAll(/<script\s+src="([^"]+)"/g)].map((m) => m[1]), ["/subject-code-finder.js"]);
@@ -105,7 +133,7 @@ function testUI() {
   const elements = { "finder-filter": controls, "finder-status": status, "subject-query": input, "finder-scheme": scheme };
   runInNewContext(toolScript, { document: { getElementById: (id) => elements[id], querySelectorAll: () => years } });
   assert.equal(controls.hidden, false);
-  assert.equal(status.textContent, "45 matching codes.");
+  assert.equal(status.textContent, "74 matching codes.");
   return (value, schemeValue = "") => {
     input.value = value;
     if (schemeValue !== scheme.value) {
@@ -132,14 +160,21 @@ test("exact codes keep suffixes and both the text and scheme filters work", () =
   assert.deepEqual(filter("BAS303H").codes, []);
   assert.deepEqual(filter("aas 103d").codes, ["aas103d"]);
   assert.deepEqual(filter("aas103", "2026-27").codes, []);
-  assert.deepEqual(filter("physics", "2022-23").codes, ["bas101", "bas201"]);
+  assert.deepEqual(filter("physics", "2022-23").codes, ["bas101", "bas201", "bas151", "bas251"]);
   assert.deepEqual(filter("physics", "2026-27").codes, ["aas101e", "aas201e"]);
   assert.deepEqual(filter("data structure", "2026-27").codes, ["acs201"]);
-  assert.deepEqual(filter("data structure", "2023-24").codes, ["bcs301"]);
+  assert.deepEqual(filter("data structure", "2023-24").codes, ["bcs301", "bcs351"]);
+  assert.deepEqual(filter("DS lab", "2023-24").codes, ["bcs351"]);
+  assert.deepEqual(filter("COA practical").codes, ["bcs352"]);
+  assert.deepEqual(filter("PPS lab").codes, ["bcs151", "bcs251"]);
+  assert.deepEqual(filter("Java lab").codes, ["bcs452"]);
+  assert.deepEqual(filter("KCS-403", "2023-24").codes, []);
+  assert.deepEqual(filter("KCS-403", "2019-20").codes, ["kcs403"]);
+  assert.deepEqual(filter("tafl").codes, ["bcs402", "kcs402"]);
   assert.deepEqual(filter("2026–27").codes, ["aas103d", "aas203d", "aas101e", "aas201e", "aas102d", "aas202d", "acs101", "acs201"]);
   assert.deepEqual(filter("semester 2", "2026-27").codes, ["aas203d", "aas201e", "aas202d", "acs201"]);
   assert.deepEqual(filter("maths 4").codes, ["bas303", "bas403", "kas302", "kas402"]);
-  assert.deepEqual(filter("DSTL").codes, ["bcs303", "kcs303"]);
+  assert.deepEqual(filter("DSTL").codes, ["bcs303", "kcs303", "kcs353"]);
   assert.match(filter("XYZ000").status, /^No matching codes in this guide/);
-  assert.equal(filter("").codes.length, 45);
+  assert.equal(filter("").codes.length, 74);
 });

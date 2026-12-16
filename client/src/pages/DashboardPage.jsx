@@ -98,8 +98,8 @@ function LibraryDashboard({ isGuest, year, userId }) {
         {isGuest && !year ? (
           <nav aria-label="Academic collections" className="mb-6">
             <ul className="flex flex-wrap gap-x-5 gap-y-2">
-              {academicDiscoveryLinks.map(({ path, label }) => (
-                <li key={path}><Link className="text-primary underline" to={path}>{label}</Link></li>
+              {academicDiscoveryLinks.map(({ path, label, reloadDocument }) => (
+                <li key={path}><Link className="text-primary underline" to={path} reloadDocument={reloadDocument}>{label}</Link></li>
               ))}
             </ul>
           </nav>

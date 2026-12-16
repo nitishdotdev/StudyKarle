@@ -29,7 +29,7 @@ ${list}
 }
 
 const years = Object.entries(yearCollectionPaths).map(([year, path]) => `  <div data-year>
-    <h2>Year ${year}</h2>
+    <h2 id="year-${year}">Year ${year}</h2>
     <p><a href="${escape(path)}">Browse the existing Year ${year} collection</a>. Check the code and scheme before using any notes or papers.</p>
 ${subjectsByCode.filter((item) => item.year === Number(year)).map(subjectSection).join("\n")}
   </div>`).join("\n");
@@ -64,6 +64,7 @@ const document = `<!doctype html>
     <h1>AKTU Subject Code Finder</h1>
     <p>Match a code to its subject, semester and syllabus scheme. This guide covers selected B.Tech Year 1 and Year 2 courses, not all AKTU programs or batches.</p>
     <p>Start with the code on your exam registration. A shared subject name does not mean the older and newer papers follow the same syllabus.</p>
+    <p><strong>Theory or lab?</strong> In the 2023–24 CSE scheme, BCS302 is Computer Organization and Architecture. BCS352 is its lab. For Data Structure, compare BCS301 with BCS351. Search for the full code or add “lab” to the subject name.</p>
 
     <div id="finder-filter" hidden>
       <div class="finder-fields">
@@ -81,9 +82,13 @@ ${options}
       </div>
       <p id="finder-status" role="status" aria-atomic="true"></p>
     </div>
+    <noscript><nav aria-label="Jump to year"><a href="#year-1">Year 1</a> · <a href="#year-2">Year 2</a></nav></noscript>
     <div id="finder-results">
 ${years}
     </div>
+
+    <h2>Are BCS403 and KCS403 the same subject?</h2>
+    <p>No. In Semester 4, BCS403 covers object oriented programming with Java under the 2023–24 scheme. KCS403 is Microprocessor under the 2019–20 scheme. The prefix matters even when the digits match.</p>
 
     <h2>Why can a subject have two semester codes?</h2>
     <p>The 2022–23 Year 1 common scheme lists alternative courses in some slots, including Engineering Physics or Engineering Chemistry. Mathematics I is BAS103 in Semester 1 and Mathematics II is BAS203 in Semester 2. Match the other courses to your allocated group rather than assuming every option is compulsory.</p>

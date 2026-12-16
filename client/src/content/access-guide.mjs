@@ -1,4 +1,4 @@
-import { subjectCodeFinderPath } from "./aktu-subject-codes.mjs";
+import { subjectCodeFinderPath } from "./academic-collections.mjs";
 
 export const accessGuide = {
   heading: "How StudyKarle Access Works",

@@ -9,7 +9,7 @@ Keep each subject on its existing URL. A subject guide explains how to choose a 
 - [A · computer-organization-and-architecture-quantum-pdf](https://www.studykarle.me/resource/1-UhI7-SMfUlSLBy3XZYSOg01HUlhqHgh/computer-organization-and-architecture-quantum-pdf): Quantum Series: older KCS302 edition; not the BCS302 syllabus. No reproduction or licensing claim.
 - [B · quesn](https://www.studykarle.me/explore/f/11nTiupTAjO10IvyO4oJL039VWDjGzK2h/quesn): Data Structures: two session/code pairs; keep practice sets and bank separate.
 - [C · coa](https://www.studykarle.me/explore/f/1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi/coa): COA: one BCS302 syllabus and practice hub. No dated 2025 paper verified in the subject collection.
-- [D · dstl](https://www.studykarle.me/explore/f/1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9/dstl): DSTL: distinguish BCS303 theory papers from revision sets. No inferred Unit IV ordering.
+- [D · dstl](https://www.studykarle.me/explore/f/1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9/dstl): DSTL: distinguish BCS303 theory papers from revision sets. Use the corrected BCS303 Unit IV in the university’s v3 PDF.
 - [E · unit-1-introduction-bitwise-learning-pdf](https://www.studykarle.me/resource/1estzQUfJYkz0I4HCxUfDFk3ZmzfKZmAh/unit-1-introduction-bitwise-learning-pdf): Bitwise Learning: Unit I summary, retain existing URL and title.
 - [F · unit-2-notes-pdf](https://www.studykarle.me/resource/1dBjTxpPqdgLf6mYrdvKkBEgYo-55UQ1a/unit-2-notes-pdf): COA arithmetic: distinguish the lecture deck from the combined notes.
 - [G · m4](https://www.studykarle.me/explore/f/13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX/m4): Mathematics IV: qualify BAS303/BAS403 by semester; no solved-paper claim. Update the Semester 3 link label.
@@ -20,9 +20,9 @@ The old Bitwise path ending in `coa-unit-01-pdf` and the old Unit 2 path ending 
 
 ## Sources and limits
 
-- AKTU-issued [CSE and allied B.Tech second-year scheme, effective 2023–24](https://gnindia.dronacharya.info/Downloads/Syllabus/CSE-CSIT-IT-CSEAIML-2nd-Year-2023-24-01092023.pdf#page=2), pp. 2–7: semester alternatives, BCS301, BCS302 and BCS303. Check the applicable branch and year; the repeated logic text in the DSTL copy is not evidence of a distinct fourth unit.
-- AKTU [older second-year scheme](https://www.united.ac.in/ucer/download/2020-21-2nd-year.pdf#page=4) for KCS301. The older and newer codes are not a guarantee that papers are interchangeable.
-- AKTU [Mathematics IV course outline](https://www.aimt.edu.in/wp-content/uploads/2025/10/Mathematics-III_Mathematics_IV_Mathematics_V-1.pdf#page=3). Exam headers establish the sessions and codes actually available in this collection, not the student’s branch.
+- AKTU-issued [CSE and allied B.Tech second-year scheme, effective 2023–24](https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2324/B.Tech_2nd_Yr_CSE_v3.pdf#page=2), pp. 2–7: semester alternatives, BCS301, BCS302 and BCS303. The university’s v3, p. 7, puts algebraic structures in Unit IV. Do not use earlier copies that repeat Unit III logic. Check the applicable branch and year.
+- AKTU [older second-year scheme](https://aktu.ac.in/pdf/syllabus/syllabus1920/B.Tech%202nd%20Year%20CSE%20&%20CSIT%20AICTE%20Model%20Curriculum%202019-20.pdf#page=3) for KCS301. The older and newer codes are not a guarantee that papers are interchangeable.
+- AKTU [Mathematics IV course outline](https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2324/Mathematics-III_Mathematics_IV_Mathematics_V.pdf#page=3). Exam headers establish the sessions and codes actually available in this collection, not the student’s branch.
 - Topic lists are original summaries from the reviewed resources, not transcriptions. Review the rights register separately before expanding distribution.
 
 ## Updating safely

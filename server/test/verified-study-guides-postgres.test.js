@@ -67,7 +67,13 @@ test("all nine guides agree in public HTML and metadata, with canonical gated li
     assert.ok(sitemap.includes("<loc>" + site + seo.path + "</loc>"));
     assert.match(html, /content="index, follow/);
     assert.doesNotMatch(html, /drive\.google\.com|googleusercontent\.com|\/api\/drive|\/drive\/file/);
+    assert.equal(seo.studySections.filter(s => s.source).length, target.kind === "folder" ? 1 : 0);
     for (const section of seo.studySections) {
+      if (section.source) {
+        const { href, label } = section.source;
+        assert.match(href, /^https:\/\/fms\.aktu\.ac\.in\/Resources\/aktu\/pdf\/syllabus\/Syllabus2324\/(?:B\.Tech_2nd_Yr_CSE_v3\.pdf#page=[2367]|Mathematics-III_Mathematics_IV_Mathematics_V\.pdf#page=3)$/);
+        assert.ok(html.includes('<a rel="noreferrer" href="' + href + '">' + label + '</a>'));
+      }
       assert.ok(html.includes("<h2>" + section.heading + "</h2>"));
       for (const { path, label } of section.links) {
         assert.ok(html.includes('href="' + path + '">' + label + '</a>'), path);
@@ -91,6 +97,8 @@ test("all nine guides agree in public HTML and metadata, with canonical gated li
     }
     if (target.slug === "quesn") assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
     if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
+    if (target.slug === "dstl") assert.match(html, /groups and rings in Unit 4/);
+    if (target.slug === "m4") assert.match(html, /Fourier transforms in Module 2/);
     if (target.slug === "tc") assert.match(html, /not past university papers/);
     if (target.slug === "dstl") assert.match(html, /2025–26 · BCS303[\s\S]+2024–25 · BCS303/);
     if (target.slug.includes("quantum")) assert.match(html, /older AKTU KCS302/);

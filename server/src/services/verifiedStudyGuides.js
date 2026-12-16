@@ -34,11 +34,19 @@ const syllabus = [
   [unit5, "Unit 5 · Input/output: interrupts, DMA and serial communication"],
 ];
 
+// Public university syllabi only. Do not embed, copy or deep-link to student files.
+const university = "https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2324/";
+const scheme = (page) => ({
+  href: university + "B.Tech_2nd_Yr_CSE_v3.pdf#page=" + page,
+  label: "AKTU CSE and allied scheme · 2023–24 (PDF)",
+});
+
 const records = [
   [coa, {
     sections: [
       {
         heading: "AKTU COA syllabus and unit notes",
+        source: scheme(6),
         text: "BCS302 is a B.Tech second-year subject in Semester 3 of the AKTU CSE and allied scheme effective from 2023–24. For Bitwise Learning notes, start with Unit 1. Compare MultiAtoms or older Quantum Series editions with this syllabus before revising.",
         links: syllabus,
       },
@@ -58,6 +66,7 @@ const records = [
     sections: [
       {
         heading: "DS PYQs by exam session",
+        source: scheme(2),
         text: "KCS301 and BCS301 both refer to Data Structures in Semester 3. For the AKTU CSE scheme effective from 2023–24, start with BCS301. Check the syllabus before using an older KCS301 paper.",
         links: [
           [pdf("1wXzboRYbkBCuJEt0r-auVJzUI4SkTzFF", "march-2024-data-structures-question-paper-bcs-301-pdf", dsQuestions, "2026-12-02T06:32:52.793Z"), "2023–24 · BCS301"],
@@ -86,7 +95,8 @@ const records = [
       },
       {
         heading: "Revision by topic",
-        text: "Check sets and relations, functions and Boolean algebra, logic, graphs and counting against your branch syllabus.",
+        text: "Under the 2023–24 BCS303 scheme, Unit 1 covers sets, relations and lattices; Unit 2 covers functions and Boolean algebra. Study logic in Unit 3, algebraic structures such as groups and rings in Unit 4, and graphs and counting in Unit 5.",
+        source: scheme(7),
         links: [
           [folder("1egbPBeYLUzlwR5kMMC1khiOXrFI11qGo", "notes", dstl), "DSTL notes by unit"],
           [dstlQuestions, "Practice questions and question bank"],
@@ -106,7 +116,11 @@ const records = [
       },
       {
         heading: "Plan your revision",
-        text: "Review partial differential equations, probability and statistics. Check the formula you need, then try an assignment before looking at practice solutions.",
+        text: "For BAS303 or BAS403, start with partial differential equations in Module 1 and their applications and Fourier transforms in Module 2. Then review statistical methods, probability distributions and hypothesis testing in Modules 3–5. Check the syllabus before using a KAS402 paper.",
+        source: {
+          href: university + "Mathematics-III_Mathematics_IV_Mathematics_V.pdf#page=3",
+          label: "AKTU Mathematics IV syllabus · 2023–24 (PDF)",
+        },
         links: [
           [folder("1QepyXDM3WOUWKhETTOqti-kyIbHno5pE", "notes", maths), "Unit-wise Mathematics IV notes"],
           [pdf("1ry3v8P6JtY0vSrdsAoaA-r6ErK1I3W1I", "mathematics-iv-formulae-pdf", maths, "2026-12-02T06:31:08.819Z"), "Formula sheet"],
@@ -119,6 +133,7 @@ const records = [
   [tc, {
     sections: [{
       heading: "Technical Communication exam practice",
+      source: scheme(3),
       text: "These are revision questions, not past university papers. For a short answer, define a communication barrier. For a longer one, explain how you would overcome it in a team meeting.",
       links: [
         [folder("1nFzd_gO2j1yqrfL-7v09ciHdpqHBuLZg", "notes", tc), "Technical Communication notes"],

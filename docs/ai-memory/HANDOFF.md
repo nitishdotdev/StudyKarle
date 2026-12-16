@@ -6,6 +6,13 @@
 
 ---
 
+## Academic sources and privacy (2026-12-16)
+
+- #85 shipped the reviewed guides at `75b8c63` on both hosts. Preserve their canonical paths and access controls. #84’s [dual-engine operating guide](../seo-growth-operations.md) applies to further work.
+- See [the private review input contract and official source references](../seo/study-guides.md). Reporting is offline: no production DB or Google credentials. Keep full records out of git. The university’s v3 resolves the older repeated DSTL logic unit.
+- Optional GA4 is limited to six clean public routes and confirmed, consenting guests. No checkout hooks, query strings, files or signed-in pages. Keep Enhanced Measurement, signals and ads personalization off. Test with an intercepted tag, then verify real collection separately. Never count intercepted QA as live events.
+- Retain the separate Year 1 draft (#83). Review preserved performance work and free build allowance separately. Do not request indexing for held files or duplicate existing requests.
+
 ## Reviewed catalog guides (2026-12-16)
 
 - Candidate on `feat/verified-study-guides`, based on `2695dc0`. See [scope, verification and release checks](../seo/study-guides.md).

@@ -55,3 +55,7 @@ Never claim remote memory succeeded without a successful tool call.
 On conflict, trust current source and CI over any memory note.
 
 See `docs/ai-memory/` for architecture, decisions, and issue history.
+
+## Organic growth workflows
+
+For SEO, AEO, GEO and search analytics tasks, read `docs/seo-growth-operations.md` before execution. Reuse existing monitoring, protect private analytics, and honor the approval boundaries above.

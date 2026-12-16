@@ -225,6 +225,24 @@ test("the public question bank shows its unit guide without opening the protecte
   assert.deepEqual(writes, []);
 });
 
+test("reviewed file guides keep the mobile access action above topics and link only to catalog pages", async (t) => {
+  const path = "/resource/" + file.nodeId + "/" + file.slug;
+  const related = "/explore/f/fixture-unit/notes";
+  const { page, writes } = await fixture(t, { mobile: true, resource: { node: file, ancestors: [],
+    seo: { path, heading: file.name, title: file.name + " | StudyKarle", description: "Example",
+      fileSummary: { intro: "Fixture revision material.", topics: ["Bus connections.", "Addressing modes."] },
+      studySections: [{ heading: "Continue with COA", links: [{ path: related, label: "Unit notes" }] }],
+      accessNotice: "Protected files require approved StudyKarle access." } } });
+  await page.goto(origin + path);
+  const open = page.getByRole("link", { name: "Open File", exact: true });
+  const topics = page.getByRole("heading", { name: "What’s inside" });
+  await topics.waitFor();
+  assert.ok((await open.boundingBox()).y < (await topics.boundingBox()).y);
+  assert.equal(await open.getAttribute("href"), "/access/guest?resource=" + file.nodeId);
+  assert.equal(await page.getByRole("link", { name: "Unit notes", exact: true }).getAttribute("href"), related);
+  assert.deepEqual(writes, []);
+});
+
 const GUEST_DESKTOP = ["Dashboard", "Search", "Get Access", "Help & Support"];
 const GUEST_MOBILE = ["Dashboard", "Search", "Get Access", "Settings"];
 const STUDENT_DESKTOP = ["Dashboard", "Search", "Saved Notes", "Community Upload", "Feedback", "Help & Support", "Settings"];

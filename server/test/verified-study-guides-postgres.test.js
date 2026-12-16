@@ -1,0 +1,139 @@
+const assert = require("node:assert/strict");
+const { before, after, test } = require("node:test");
+
+if (process.env.DATABASE_URL || !/^studykarle_course_test_[a-z0-9_]+$/i.test(process.env.DB_NAME || "")) {
+  throw new Error("Run against a dedicated studykarle_course_test_ database");
+}
+process.env.NODE_ENV = "test";
+process.env.JWT_SECRET = "verified_catalog_fixture";
+process.env.GOOGLE_DRIVE_FOLDER_ID = "study-guide-root-fixture";
+
+const db = require("../src/config/db");
+const app = require("../src/app");
+const guides = require("../src/services/verifiedStudyGuides");
+const site = "https://www.studykarle.me";
+const names = {
+  "year-2": "Year 2", "sem-3": "Sem 3", "sem-4": "Sem 4", "coa": "COA", "tc": "TC", "ds": "DS", "m4": "M4", "dstl": "DSTL",
+  "computer-organization-and-architecture-quantum-pdf": "Computer Organization and Architecture - Quantum.pdf",
+  "unit-1-introduction-bitwise-learning-pdf": "Unit 1 - Introduction (Bitwise Learning).pdf",
+  "unit-2-notes-pdf": "Unit 2 - Notes.pdf",
+  "coa-all-units-multiatoms-pdf": "COA All Units - MultiAtoms.pdf",
+};
+const fixtures = new Map();
+function register(ref) {
+  if (!ref || fixtures.has(ref.id)) return;
+  register(ref.parent);
+  fixtures.set(ref.id, {
+    drive_id: ref.id, parent_drive_id: ref.parent?.id || process.env.GOOGLE_DRIVE_FOLDER_ID,
+    name: names[ref.slug] || ref.slug, kind: ref.kind,
+    mime_type: ref.kind === "folder" ? "application/vnd.google-apps.folder" : ref.format || "application/pdf",
+    modified_time: ref.modified || null,
+  });
+}
+for (const { target, sections } of guides.values()) {
+  register(target);
+  for (const section of sections) for (const [ref] of section.links) register(ref);
+}
+let server, origin, seeded = false;
+before(async () => {
+  await db("drive_nodes").insert([...fixtures.values()]);
+  seeded = true;
+  server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
+  origin = "http://127.0.0.1:" + server.address().port;
+});
+after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  try {
+    if (seeded) await db("drive_nodes").whereIn("drive_id", [...fixtures.keys()]).del();
+  } finally {
+    await db.destroy();
+  }
+});
+const route = (ref) => "/seo/" + ref.kind.replace("file", "resource") + "/" + ref.id + "/" + ref.slug;
+
+test("all nine guides agree in public HTML and metadata, with canonical gated links", async () => {
+  assert.equal(guides.size, 9);
+  const sitemap = await (await fetch(origin + "/seo/sitemap.xml")).text();
+  for (const { target, sections, summary } of guides.values()) {
+    const response = await fetch(origin + route(target));
+    assert.equal(response.status, 200, target.slug);
+    const html = await response.text();
+    const url = origin + "/api/public/library/" + (target.kind === "folder" ? "nodes/" : "files/") + target.id;
+    const { data: { seo } } = await (await fetch(url)).json();
+    assert.equal(seo.studySections?.length, sections.length, target.slug);
+    assert.equal((html.match(/<h1>/g) || []).length, 1);
+    assert.ok(html.includes('<link rel="canonical" href="' + site + seo.path + '"'));
+    assert.ok(sitemap.includes("<loc>" + site + seo.path + "</loc>"));
+    assert.match(html, /content="index, follow/);
+    assert.doesNotMatch(html, /drive\.google\.com|googleusercontent\.com|\/api\/drive|\/drive\/file/);
+    for (const section of seo.studySections) {
+      assert.ok(html.includes("<h2>" + section.heading + "</h2>"));
+      for (const { path, label } of section.links) {
+        assert.ok(html.includes('href="' + path + '">' + label + '</a>'), path);
+        assert.ok(sitemap.includes("<loc>" + site + path + "</loc>"), path);
+      }
+    }
+    if (summary) {
+      assert.ok(html.includes(summary.intro));
+      assert.equal((html.match(/>Open File<\/a>/g) || []).length, 1);
+      assert.ok(html.indexOf(">Open File<") < html.indexOf('id="file-topics"'));
+      assert.equal(seo.extraGraph.find(n => n["@type"] === "LearningResource").description, summary.intro);
+      assert.ok(html.includes('/access/guest?resource=' + target.id + '">Open File</a>'));
+    }
+    if (target.kind === "folder") {
+      assert.match(html, /href="#folder-contents"[\s\S]+id="folder-contents"/);
+    }
+    if (target.slug === "coa") {
+      assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);
+      assert.equal(seo.studySections[0].links.length, 5);
+      assert.doesNotMatch(html, /2025/);
+    }
+    if (target.slug === "quesn") assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
+    if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
+    if (target.slug === "tc") assert.match(html, /not past university papers/);
+    if (target.slug === "dstl") assert.match(html, /2025–26 · BCS303[\s\S]+2024–25 · BCS303/);
+    if (target.slug.includes("quantum")) assert.match(html, /older AKTU KCS302/);
+  }
+});
+
+test("old slugs still redirect once, and replaced or moved files cannot inherit a guide", async () => {
+  for (const [id, oldSlug, expected] of [
+    ["1estzQUfJYkz0I4HCxUfDFk3ZmzfKZmAh", "coa-unit-01-pdf", "unit-1-introduction-bitwise-learning-pdf"],
+    ["1dBjTxpPqdgLf6mYrdvKkBEgYo-55UQ1a", "coa-unit-2-notes-pdf", "unit-2-notes-pdf"],
+  ]) {
+    const res = await fetch(origin + "/seo/resource/" + id + "/" + oldSlug, { redirect: "manual" });
+    assert.equal(res.status, 301);
+    assert.equal(res.headers.get("location"), "/resource/" + id + "/" + expected);
+    const file = () => db("drive_nodes").where("drive_id", id);
+    const original = fixtures.get(id);
+    try {
+      for (const changed of [{ modified_time: null }, { mime_type: "text/plain" }, { parent_drive_id: "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9" }]) {
+        await file().update({ ...original, ...changed });
+        const html = await (await fetch(origin + "/seo/resource/" + id + "/" + expected)).text();
+        assert.doesNotMatch(html, /<div data-study-guide|id="file-topics"/);
+        assert.match(html, /Open File/);
+      }
+    } finally { await file().update(original); }
+  }
+});
+
+test("a moved exam paper cannot stay linked under the old subject", async () => {
+  const id = "1E900jjD6CU-2hcOeCEDjc0jcIyLZkiGv";
+  const file = () => db("drive_nodes").where("drive_id", id);
+  try {
+    await file().update({ parent_drive_id: "1Cm35XzybZTvWEv1MVezxxnHDtq4e4QLo" });
+    const html = await (await fetch(origin + "/seo/folder/1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9/dstl")).text();
+    assert.doesNotMatch(html, /2025–26 · BCS303|<h2>DSTL previous-year/);
+    assert.match(html, /<h2>Revision by topic/);
+  } finally { await file().update(fixtures.get(id)); }
+});
+
+
+test("a related-items lookup failure leaves the existing public catalog available", async (t) => {
+  const model = require("../src/models/driveNodeModel");
+  const seo = require("../src/services/resourceSeoService");
+  const data = await seo.lookup("folder", "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9");
+  t.mock.method(model, "findByIds", async () => { throw new Error("synthetic read error"); });
+  assert.deepEqual(await seo.metadataForPage(data), seo.pageMetadata(data));
+});

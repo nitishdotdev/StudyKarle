@@ -73,4 +73,4 @@ async function findFile(id) {
   return node;
 }
 
-module.exports = { slug, root, folder, file, search, findFile };
+module.exports = { slug, publicNode, root, folder, file, search, findFile };

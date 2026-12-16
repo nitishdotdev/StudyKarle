@@ -16,7 +16,7 @@ const sections = [
   },
   {
     title: "Cookies & Sessions",
-    body: "StudyKarle uses a secure, HTTP-only session cookie to keep you signed in. If you allow optional Google Analytics, Google may use analytics cookies to measure activity on public pages and guest checkout milestones. You can change your choice here at any time.",
+    body: "StudyKarle uses a secure, HTTP-only session cookie to keep you signed in. If you allow optional Google Analytics, Google may use analytics cookies to measure activity on selected public pages when you’re signed out. We exclude checkout, accounts, files and searches. You can change your choice here at any time.",
   },
   {
     title: "Data Security",
@@ -53,10 +53,11 @@ export default function PrivacyPage() {
         <SectionHeading
           eyebrow="Legal"
           title="Privacy Policy"
-          description="Last updated: July 2026. This page explains what information StudyKarle collects and how it is used."
+          description="Last updated: December 2026. This page explains what information StudyKarle collects and how it is used."
         />
 
         <div className="mx-auto max-w-3xl space-y-8">
+          <AnalyticsPreference />
           {sections.map((section) => (
             <article
               key={section.title}
@@ -70,7 +71,6 @@ export default function PrivacyPage() {
               </p>
             </article>
           ))}
-          <AnalyticsPreference />
         </div>
       </section>
     </main>

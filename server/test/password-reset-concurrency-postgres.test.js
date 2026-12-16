@@ -25,6 +25,7 @@ const userIds = [];
 
 after(async function () {
   if (userIds.length) {
+    await db("pdf_activity").whereIn("user_id", userIds).del();
     await db("password_reset_authorizations").whereIn("user_id", userIds).del();
     await db("users").whereIn("id", userIds).del();
   }
@@ -75,8 +76,9 @@ test("two concurrent resets with the same token: exactly one succeeds", async fu
 });
 
 test("a consumed token cannot be used again sequentially", async function () {
-  const { token } = await newUserWithResetToken();
+  const { user, token } = await newUserWithResetToken();
   await passwordResetService.resetPassword(token, "SequentialOne!123");
+  assert.equal((await db("pdf_activity").where({ user_id: user.id })).length, 0);
   await assert.rejects(
     passwordResetService.resetPassword(token, "SequentialTwo!123"),
     /invalid or expired/i
@@ -139,12 +141,15 @@ test("a late database failure rolls back a temporary-password reset and allows r
     assert.ok(await resetAuthModel.findValidByHash(remaining.token_hash));
     assert.equal((await db("otp_verifications").where({ id: otp.id }).first()).consumed_at, null);
     assert.equal(sent, 0);
+    assert.equal((await db("pdf_activity").where({ user_id: user.id })).length, 0);
 
     await passwordResetService.resetPassword(token, "RollbackThenRetry!123");
     const updated = await userModel.findById(user.id);
     assert.equal(await bcrypt.compare("RollbackThenRetry!123", updated.password_hash), true);
     assert.equal(updated.temporary_password_expires_at, null);
     assert.equal(sent, 1);
+    const events = await db("pdf_activity").where({ user_id: user.id });
+    assert.deepEqual(events.map(event => event.activity_type), ["first_password_set"]);
   } finally {
     await db("otp_verifications").where({ id: otp.id }).del();
   }

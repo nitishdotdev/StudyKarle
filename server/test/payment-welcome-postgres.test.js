@@ -103,6 +103,7 @@ after(async () => {
   try {
     await db("semester_access").whereIn("payment_request_id", ids).del();
     await db("payment_requests").whereIn("id", ids).del();
+    await db("pdf_activity").whereIn("user_id", db("users").select("id").whereLike("email", prefix + "%")).del();
     await db("users").whereLike("email", prefix + "%").del();
   } finally {
     await db.destroy();
@@ -122,8 +123,20 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.equal(link.origin, "https://www.studykarle.me");
   assert.equal(link.search, "");
   assert.match(token, /^[0-9a-f]{64}$/);
-  assert.match(message.text, /All the best with your studies/);
-  assert.doesNotMatch(message.text, /OTP|temporary password/i);
+  assert.equal(message.subject, "Your StudyKarle access is ready");
+  const approvedCopy = "Hi Synthetic,\n\nYour StudyKarle access is approved. Select Set up your password to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.\n\nNext time, sign in with this email address and the password you set.\n\nAll the best with your studies!\nStudyKarle";
+  assert.equal(message.text.replace(link.href + "\n\n", ""), approvedCopy);
+  // Compare the exact markup, not text extracted by stripping arbitrary tags.
+  const approvedHtml = [
+    "<p>Hi Synthetic,</p><p>Your StudyKarle access is approved. Select ",
+    `<a href="${link.href}" style="display:inline-block;background:#2144a2;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Set up your password</a>`,
+    " to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.</p>",
+    "<p>Next time, sign in with this email address and the password you set.</p>",
+    "<p>All the best with your studies!<br>StudyKarle</p>",
+  ].join("");
+  assert.ok(message.html === approvedHtml, "Expected only the approved HTML and its one setup link");
+  assert.doesNotMatch(message.text, /\b\d{6}\b|temporary password/i);
+  assert.match(delivery.nonce, /^v2:[A-Za-z0-9_-]{43}$/);
   assert.equal(delivery.token_hash, createHash("sha256").update(token).digest("hex"));
   assert.notEqual(delivery.nonce, token);
   assert.notEqual(delivery.token_hash, token);
@@ -141,6 +154,8 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.equal((await request(setupPath, { body: { ...setupBody(token), confirmPassword: "wrong" } })).status, 400);
   assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
 
+  const events = () => db("pdf_activity").where({ user_id: account.id }).orderBy("id");
+  assert.equal((await events()).length, 0);
   const replies = await Promise.all([request(setupPath, { body: setupBody(token) }), request(setupPath, { body: setupBody(token) })]);
   assert.deepEqual(replies.map((response) => response.status).sort(), [200, 400]);
   for (const response of replies) {
@@ -151,6 +166,25 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.ok(afterUse.consumed_at);
   assert.equal(afterUse.token_hash, null);
   assert.equal(afterUse.nonce, null);
+  const [event] = await events();
+  assert.equal((await events()).length, 1);
+  assert.equal(event.activity_type, "welcome_password_set");
+  assert.equal(event.pdf_id, null);
+  assert.equal(event.pdf_name, null);
+  assert.equal(event.resource_type, null);
+  assert.ok(!JSON.stringify(event).includes(token));
+  assert.ok(!JSON.stringify(event).includes(password));
+  assert.ok(!JSON.stringify(event).includes(row.guest_email));
+  const feed = await request("/api/admin/pdf-activity", { method: "GET", session: cookie(admin) });
+  assert.equal(feed.status, 200);
+  const entry = (await feed.json()).data.find(item => item.id === event.id);
+  assert.equal(entry.userName, row.guest_name);
+  assert.equal(entry.userEmail, null);
+  assert.ok(entry.createdAt);
+
+  const login = await request("/api/auth/login", { body: { email: row.guest_email, password } });
+  assert.equal(login.status, 200);
+  assert.deepEqual((await events()).map(item => item.activity_type), ["welcome_password_set", "user_login"]);
   const loggedIn = await auth.login(row.guest_email, password);
   assert.equal(loggedIn.must_change_password, false);
   assert.equal(loggedIn.token_version, account.token_version + 1);
@@ -205,6 +239,8 @@ test("email failure preserves payment; retry is admin-only and uses the same pro
   assert.equal(mail.filter((message) => message.to === row.guest_email).length, 2);
   const retry = linkFor(row.guest_email);
   assert.equal(retry.message.idempotencyKey, original.message.idempotencyKey);
+  assert.ok(retry.message.text === original.message.text);
+  assert.ok(retry.message.html === original.message.html);
   assert.equal(retry.token, original.token);
   assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).status, "sent");
   assert.equal((await db("users").where({ id: account.id }).first()).password_hash, account.password_hash);
@@ -220,6 +256,71 @@ test("expired invitation and rotated account credentials cannot set a password",
   await db("users").where({ id: rotatedApproved.payment.user_id }).increment("token_version");
   for (const row of [expired, rotated]) {
     assert.equal((await request(setupPath, { body: setupBody(linkFor(row.guest_email).token) })).status, 400);
-    assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
+    const delivery = await db(TABLE).where({ payment_id: row.id }).first();
+    assert.equal(delivery.consumed_at, null);
+    assert.equal((await db("pdf_activity").where({ user_id: delivery.user_id })).length, 0);
   }
+});
+
+test("a rolled-back setup creates no event, and activity failure cannot undo a successful setup", async (t) => {
+  const row = await payment("retry-activity");
+  const { payment: approved } = await payments.approve(admin, row.id);
+  const body = setupBody(linkFor(row.guest_email).token);
+  const events = () => db("pdf_activity").where({ user_id: approved.user_id });
+  const rollback = t.mock.method(require("../src/services/otpService"), "invalidatePasswordResetOtps", async () => {
+    throw new Error("synthetic rollback");
+  });
+  assert.equal((await request(setupPath, { body })).status, 503);
+  assert.equal((await events()).length, 0);
+  assert.equal((await db(TABLE).where({ payment_id: row.id }).first()).consumed_at, null);
+  rollback.mock.restore();
+
+  let committed = false;
+  t.mock.method(require("../src/models/pdfActivityModel"), "record", async () => {
+    const saved = await db(TABLE).where({ payment_id: row.id }).first();
+    committed = !!saved.consumed_at;
+    throw new Error("synthetic dashboard failure");
+  });
+  assert.equal((await request(setupPath, { body })).status, 200);
+  assert.ok(committed);
+  assert.equal((await events()).length, 0);
+  assert.equal((await auth.login(row.guest_email, password)).must_change_password, false);
+  assert.equal((await request(setupPath, { body })).status, 400);
+});
+
+test("setup greeting uses only a safe first name or neutral fallback", async () => {
+  for (const [key, name, text, html] of [
+    ["apostrophe", "D'Souza Kumar", "Hi D'Souza,", "Hi D&#39;Souza,"],
+    ["unicode", "आर्या सिंह", "Hi आर्या,", "Hi आर्या,"],
+    ["markup", "<b>Test</b> Student", "Hi,", "Hi,"],
+    ["address", "someone@example.invalid", "Hi,", "Hi,"],
+  ]) {
+    const row = await payment(key);
+    await db("payment_requests").where({ id: row.id }).update({ guest_name: name });
+    await payments.approve(admin, row.id);
+    const { message } = linkFor(row.guest_email);
+    assert.ok(message.text.startsWith(text + "\n\n"));
+    assert.ok(message.html.startsWith("<p>" + html + "</p>"));
+    assert.ok(!message.html.includes(name));
+    assert.ok(!message.text.includes(name));
+  }
+});
+
+test("retry keeps previously issued setup links and provider payload valid", async () => {
+  const row = await payment("previous-template");
+  failNext = true;
+  await payments.approve(admin, row.id);
+  const nonce = randomBytes(32).toString("hex");
+  const { sha256, hmacSha256 } = require("../src/utils/cryptoHash");
+  const token = hmacSha256("payment-welcome/v1:" + nonce, require("../src/config/env").otpSecret);
+  await db(TABLE).where({ payment_id: row.id }).update({
+    nonce, token_hash: sha256(token), last_attempt_at: new Date(0),
+  });
+  await require("../src/services/paymentWelcomeService").deliver(row.id);
+  const retry = linkFor(row.guest_email);
+  assert.ok(retry.token === token);
+  assert.equal(retry.message.subject, "Welcome to StudyKarle! Set up your password");
+  assert.match(retry.message.text, /Set up my password:/);
+  assert.equal(retry.message.idempotencyKey, "payment-welcome/v1/" + row.id + "/" + sha256(nonce));
+  assert.equal((await request(setupPath, { body: setupBody(token) })).status, 200);
 });

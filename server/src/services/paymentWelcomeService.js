@@ -4,15 +4,17 @@ const db = require("../config/db");
 const env = require("../config/env");
 const userModel = require("../models/userModel");
 const paymentModel = require("../models/paymentRequestModel");
+const pdfActivityService = require("./pdfActivityService");
 const resetAuthorizations = require("../models/passwordResetAuthorizationModel");
 const ApiError = require("../utils/ApiError");
 const logger = require("../utils/logger");
-const { randomToken, hmacSha256, sha256 } = require("../utils/cryptoHash");
+const { hmacSha256, sha256 } = require("../utils/cryptoHash");
 const { isPlausibleEmail, hasKnownPaymentEmailTypo } = require("../utils/paymentEmail");
 
 const TABLE = "payment_welcome_deliveries";
 const WEBSITE = "https://www.studykarle.me";
 const SETUP_TTL_MS = 12 * 60 * 60 * 1000;
+const PERSONALIZED_SETUP_PREFIX = "v2:";
 const DELIVERY_LEASE_MS = 2 * 60 * 1000;
 const INVALID_LINK = "This setup link is invalid, expired, or already used. Use Forgot password to set a password.";
 const TOKEN_FORMAT = /^[a-f0-9]{64}$/;
@@ -35,11 +37,38 @@ function setupToken(nonce) {
   return hmacSha256("payment-welcome/v1:" + nonce, env.otpSecret);
 }
 
-function welcomeEmail(address, delivery) {
+function setupGreeting(guestName) {
+  // Only a first name from the original checkout, never a mutable profile,
+  // address, URL, or markup. Use the same greeting on provider retries.
+  const first = String(guestName || "").trim().split(/\s+/, 1)[0];
+  return /^\p{L}[\p{L}\p{M}'’-]{0,39}$/u.test(first) ? `Hi ${first},` : "Hi,";
+}
+
+function welcomeEmail(address, delivery, guestName) {
   const setup = delivery.kind === "setup";
   const href = setup
     ? WEBSITE + "/auth/setup-password#token=" + setupToken(delivery.nonce)
     : WEBSITE + "/login";
+  const idempotencyKey = "payment-welcome/v1/" + delivery.payment_id + "/" + (delivery.nonce ? sha256(delivery.nonce) : "existing");
+  if (setup && delivery.nonce.startsWith(PERSONALIZED_SETUP_PREFIX)) {
+    const greeting = setupGreeting(guestName);
+    const escaped = greeting.replace(/'/g, "&#39;");
+    const intro = "Your StudyKarle access is approved. Select ";
+    const label = "Set up your password";
+    const details = " to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.";
+    const next = "Next time, sign in with this email address and the password you set.";
+    const wishes = "All the best with your studies!";
+    const button = `<a href="${href}" style="display:inline-block;background:#2144a2;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">${label}</a>`;
+    return {
+      to: address,
+      subject: "Your StudyKarle access is ready",
+      html: `<p>${escaped}</p><p>${intro}${button}${details}</p><p>${next}</p><p>${wishes}<br>StudyKarle</p>`,
+      text: `${greeting}\n\n${intro}${label}${details}\n\n${href}\n\n${next}\n\n${wishes}\nStudyKarle`,
+      idempotencyKey,
+    };
+  }
+  // Preserve both the existing-account sign-in and the exact provider payload
+  // for retries of unexpired invitations issued before the template upgrade.
   const details = setup
     ? "This link works once and expires in 12 hours. Next time, sign in with this email and your new password."
     : "You can sign in with your existing StudyKarle account.";
@@ -49,7 +78,7 @@ function welcomeEmail(address, delivery) {
     subject: setup ? "Welcome to StudyKarle! Set up your password" : "Your StudyKarle access is approved",
     html: `<p>Hi,</p><p>Your StudyKarle access is approved.</p><p>${details}</p><p><a href="${href}">${label}</a></p><p>All the best with your studies!</p><p>StudyKarle</p>`,
     text: `Hi,\n\nYour StudyKarle access is approved.\n\n${details}\n\n${label}: ${href}\n\nAll the best with your studies!\n\nStudyKarle`,
-    idempotencyKey: "payment-welcome/v1/" + delivery.payment_id + "/" + (delivery.nonce ? sha256(delivery.nonce) : "existing"),
+    idempotencyKey,
   };
 }
 
@@ -101,12 +130,14 @@ async function claim(paymentId) {
     const now = new Date();
     const update = { status: "sending", attempt_id: crypto.randomUUID(), last_attempt_at: now };
     if (row.kind === "setup" && (!row.expires_at || new Date(row.expires_at) <= now)) {
-      update.nonce = randomToken();
+      // Version the message while keeping all 256 random bits in the existing
+      // 64-character column. The bearer token and its verification are unchanged.
+      update.nonce = PERSONALIZED_SETUP_PREFIX + crypto.randomBytes(32).toString("base64url");
       update.token_hash = sha256(setupToken(update.nonce));
       update.expires_at = new Date(now.getTime() + SETUP_TTL_MS);
     }
     const [claimed] = await trx(TABLE).where({ payment_id: paymentId }).update(update).returning("*");
-    return { row: claimed, address };
+    return { row: claimed, address, guestName: payment.guest_name };
   });
 }
 
@@ -122,11 +153,11 @@ async function deliver(paymentId) {
     logger.warn("Could not claim a payment welcome email.");
     throw unavailable();
   }
-  const { row, address } = claimed;
+  const { row, address, guestName } = claimed;
   if (!address) return summary(row);
   let sentAt = null;
   try {
-    await require("./emailService").sendEmail(welcomeEmail(address, row));
+    await require("./emailService").sendEmail(welcomeEmail(address, row, guestName));
     sentAt = new Date();
   } catch {
     // Only fixed status labels. Provider errors may contain recipient or URL.
@@ -185,6 +216,7 @@ async function complete(token, password, confirmPassword) {
       await resetAuthorizations.consumeAllForUser(user.id, trx);
       await require("./otpService").invalidatePasswordResetOtps(user.email, trx);
     });
+    await pdfActivityService.recordFirstPasswordSet(candidate.user_id, { viaWelcomeLink: true });
   } catch (err) {
     if (err.isOperational) throw err;
     logger.warn("Could not complete payment password setup.");

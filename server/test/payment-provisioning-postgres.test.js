@@ -76,6 +76,7 @@ after(async () => {
     if (admin) await db("admin_activity").where({ admin_id: admin.id }).del();
     await db("semester_access").whereIn("payment_request_id", paymentIds).del();
     await db("payment_requests").whereIn("id", paymentIds).del();
+    await db("pdf_activity").whereIn("user_id", db("users").select("id").whereLike("email", prefix + "%")).del();
     await db("users").whereLike("email", prefix + "%").del();
     await db("drive_nodes").whereLike("drive_id", prefix + "%").del();
   } finally {
@@ -180,6 +181,9 @@ test("reissue is admin-only, expires old credentials and rotates sessions throug
     method: "PATCH", session: cookie(loggedIn), body: { currentPassword: temporaryPassword, newPassword },
   });
   assert.equal(changed.status, 200);
+  const events = await db("pdf_activity").where({ user_id: account.id });
+  assert.deepEqual(events.map(event => event.activity_type), ["first_password_set"]);
+  assert.ok(!JSON.stringify(events).includes(temporaryPassword));
   assert.equal((await request("/api/auth/me", { session: cookie(loggedIn) })).status, 401);
   const complete = await auth.login(account.email, newPassword);
   assert.equal(complete.must_change_password, false);

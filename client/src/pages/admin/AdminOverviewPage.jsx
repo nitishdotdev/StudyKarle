@@ -257,6 +257,8 @@ export default function AdminOverviewPage() {
                   {pdfActivity.map(function (activity) {
                     const isLogin = activity.activityType === 'user_login';
                     const isResetRequest = activity.activityType === 'password_reset_requested';
+                    const viaWelcome = activity.activityType === 'welcome_password_set';
+                    const isFirstSetup = viaWelcome || activity.activityType === 'first_password_set';
                     const verb =
                       ACTIVITY_VERBS[activity.activityType] ||
                       activity.activityType;
@@ -266,9 +268,12 @@ export default function AdminOverviewPage() {
                         key={activity.id}
                         className="text-body-sm text-text-secondary border-b border-border-subtle last:border-0 pb-3 last:pb-0"
                       >
-                        {isResetRequest ? (
+                        {isResetRequest || isFirstSetup ? (
                           <div>
-                            <Badge variant="neutral">Password reset requested</Badge>
+                            <Badge variant={isFirstSetup ? 'success' : 'neutral'}>
+                              {isFirstSetup ? 'First password set' : 'Password reset requested'}
+                            </Badge>
+                            {viaWelcome && <span className="ml-1.5">via welcome link</span>}
                             <p className="mt-1.5 break-words">
                               {activity.userId ? 'Account #' + activity.userId : 'Unknown account'}
                               {activity.userName ? ' · ' + activity.userName : null}

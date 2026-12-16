@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { exclude } = require("../services/academicReviewHold");
 
 const TABLE = "notes";
 
@@ -19,6 +20,7 @@ const BASE_COLUMNS = [
 module.exports = {
   async findBySubjectId(subjectId, params) {
     const query = db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .select(BASE_COLUMNS)
       .where("subject_id", subjectId)
       .andWhere("status", "published")
@@ -35,6 +37,7 @@ module.exports = {
 
   async findByUnitId(unitId, params) {
     const query = db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .select(BASE_COLUMNS)
       .where("unit_id", unitId)
       .andWhere("status", "published")
@@ -48,6 +51,7 @@ module.exports = {
 
   async countBySubjectId(subjectId, params) {
     const query = db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .where("subject_id", subjectId)
       .andWhere("status", "published");
     if (params && params.noUnit) {
@@ -59,6 +63,7 @@ module.exports = {
 
   async countByUnitId(unitId) {
     const result = await db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .where("unit_id", unitId)
       .andWhere("status", "published")
       .count("id as count")
@@ -68,6 +73,7 @@ module.exports = {
 
   async findRecent(limit) {
     return db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .join("subjects", "subjects.id", "notes.subject_id")
       .select(BASE_COLUMNS.concat(["subjects.name as subject_name"]))
       .where("notes.status", "published")
@@ -77,6 +83,7 @@ module.exports = {
 
   async findById(id) {
     return db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .join("subjects", "subjects.id", "notes.subject_id")
       .join("semesters", "semesters.id", "subjects.semester_id")
       .join("years", "years.id", "semesters.year_id")
@@ -102,6 +109,7 @@ module.exports = {
   async search(query, params) {
     const like = "%" + String(query || "").replace(/[%_]/g, " ") + "%";
     const builder = db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .join("subjects", "subjects.id", "notes.subject_id")
       .join("semesters", "semesters.id", "subjects.semester_id")
       .join("years", "years.id", "semesters.year_id")
@@ -131,6 +139,7 @@ module.exports = {
   async countSearch(query) {
     const like = "%" + query + "%";
     const result = await db(TABLE)
+      .modify(exclude, "notes.drive_file_id")
       .join("subjects", "subjects.id", "notes.subject_id")
       .where("notes.status", "published")
       .andWhere(function () {

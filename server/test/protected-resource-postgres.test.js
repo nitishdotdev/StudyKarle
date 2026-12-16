@@ -10,13 +10,20 @@ process.env.JWT_SECRET = "protected_resource_test_secret";
 process.env.GOOGLE_DRIVE_FOLDER_ID = "protected-test-root";
 process.env.GUEST_SUBMIT_RATE_LIMIT_MAX = "500";
 
+const prefix = "protected-" + randomUUID();
+const heldFile = prefix + "-review-hold";
+const holdFolder = prefix + "-review-folder";
+process.env.ACADEMIC_REVIEW_HOLD_IDS = heldFile;
+process.env.PAYMENT_UPI_ID = "test@upi";
+process.env.PAYMENT_PAYEE_NAME = "Fixture";
+process.env.PAYMENT_ACCESS_ENDS_AT = "2099-12-31T18:30:00.000Z";
+
 const db = require("../src/config/db");
 const token = require("../src/services/tokenService");
 const shares = require("../src/services/driveShareService");
 const app = require("../src/app");
 const thumbnailService = require("../src/services/thumbnailService");
 
-const prefix = "protected-" + randomUUID();
 const address = (purpose) => prefix + "-" + purpose + "@example.com";
 const ROOT = "protected-test-root";
 const year3Folder = prefix + "-year3";
@@ -29,8 +36,8 @@ function cookie(user) {
   return "studykarle_token=" + token.signToken(user.id, user.token_version || 0);
 }
 
-async function request(path, { method = "GET", session, body } = {}) {
-  const headers = {};
+async function request(path, { method = "GET", session, body, extraHeaders } = {}) {
+  const headers = { ...extraHeaders };
   if (session) headers.cookie = session;
   if (method !== "GET") {
     const csrfResponse = await fetch(origin + "/api/csrf-token");
@@ -49,6 +56,8 @@ before(async () => {
   await db("drive_nodes").insert([
     { drive_id: year3Folder, parent_drive_id: ROOT, name: "Year 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Year 3" },
     { drive_id: year3File, parent_drive_id: year3Folder, name: "Protected.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Year 3/Protected.pdf", size_bytes: 1200 },
+    { drive_id: holdFolder, parent_drive_id: ROOT, name: "Semester 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Semester 3" },
+    { drive_id: heldFile, parent_drive_id: holdFolder, name: "Private Review Fixture.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Semester 3/Private Review Fixture.pdf" },
     { drive_id: referenceFolder, parent_drive_id: ROOT, name: "Reference", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Reference" },
     { drive_id: referenceFile, parent_drive_id: referenceFolder, name: "Guide.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Reference/Guide.pdf", size_bytes: 800 },
   ]);
@@ -168,4 +177,58 @@ test("guest and student listings preserve identical Drive positions and reflect 
   const after = await compare();
   assert.ok(after.files.some((item) => item.name === "Renamed notes.pdf"));
   assert.ok(!after.files.some((item) => item.nodeId === ordered[3].drive_id));
+});
+
+// A temporary editorial privacy hold is stronger than entitlement, admin role,
+// an old share, pending checkout or already-cached delivery. The source and
+// saved records must remain so the owner can reverse a verified false alarm.
+test("academic review hold contains a file across catalog, APIs and previous access", async (t) => {
+  const stream = t.mock.method(require("../src/services/driveService"), "streamFile", async () => {
+    assert.fail("held PDF must never reach the Drive stream");
+  });
+  const raster = t.mock.method(thumbnailService, "getThumbnail", async () => {
+    assert.fail("held PDF must never reach the thumbnail cache or provider");
+  });
+  const share = await shares.createShare({ driveId: heldFile, createdBy: admin.id, permission: "preview", expiresInDays: 1 });
+  await db("saved_files").insert({ user_id: student.id, drive_id: heldFile });
+  const publicPaths = [
+    "/api/public/library/files/" + heldFile,
+    "/api/public/library/files/" + heldFile + "/thumbnail",
+    "/api/drive/shares/" + share.token,
+    "/api/drive/shares/" + share.token + "/preview",
+  ];
+  for (const path of publicPaths) assert.equal((await request(path)).status, 404, path.replace(share.token, "[share]"));
+  for (const session of [cookie(admin), cookie(student)]) {
+    for (const action of ["", "/preview", "/thumbnail", "/download", "/share"]) {
+      const response = await request("/api/drive/files/" + heldFile + action, {
+        session, extraHeaders: { range: "bytes=0-1", "if-none-match": '"' + heldFile + ':v"' },
+      });
+      assert.equal(response.status, 404, action);
+    }
+  }
+  const removed = await request("/seo/resource/" + heldFile + "/private-review-fixture-pdf");
+  assert.equal(removed.status, 404);
+  assert.equal(removed.headers.get("cache-control"), "no-store");
+  assert.equal(removed.headers.get("x-robots-tag"), "noindex, nofollow");
+  for (const [path, session] of [
+    ["/seo/folder/" + holdFolder + "/semester-3"],
+    ["/seo/sitemap.xml"],
+    ["/api/public/library/nodes/" + holdFolder],
+    ["/api/public/library/search?q=review%20fixture"],
+    ["/api/search?q=review%20fixture", cookie(student)],
+    ["/api/drive/nodes/" + holdFolder, cookie(student)],
+    ["/api/saved", cookie(student)],
+  ]) {
+    const response = await request(path, { session });
+    assert.equal(response.status, 200, path);
+    assert.ok(!(await response.text()).includes(heldFile), path);
+  }
+  const deniedCheckout = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: heldFile } });
+  assert.equal(deniedCheckout.status, 400);
+  assert.match(await deniedCheckout.text(), /Choose a valid resource/);
+  assert.equal((await request("/api/public/library/files/" + referenceFile)).status, 200);
+  assert.equal((await db("drive_nodes").where({ drive_id: heldFile }).first("drive_id")).drive_id, heldFile);
+  assert.equal((await db("saved_files").where({ drive_id: heldFile }).first("drive_id")).drive_id, heldFile);
+  assert.equal(stream.mock.callCount(), 0);
+  assert.equal(raster.mock.callCount(), 0);
 });

@@ -6,6 +6,7 @@ const materialGate = require('../services/materialGateService');
 const asyncHandler = require('../middleware/asyncHandler');
 const ApiResponse = require('../utils/ApiResponse');
 const ApiError = require('../utils/ApiError');
+const { isHeld } = require('../services/academicReviewHold');
 
 function applyDecision(row, decision) {
   row.protected = decision.protected;
@@ -65,7 +66,7 @@ module.exports = {
 
   save: asyncHandler(async function (req, res) {
     const note = await noteModel.findRawById(req.params.noteId);
-    if (!note || note.status !== 'published') {
+    if (!note || note.status !== 'published' || isHeld(note.drive_file_id)) {
       throw ApiError.notFound('Note not found');
     }
     await savedNoteModel.create(req.user.id, req.params.noteId);

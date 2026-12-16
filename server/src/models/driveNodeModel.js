@@ -6,6 +6,7 @@
  */
 
 const db = require("../config/db");
+const { exclude } = require("../services/academicReviewHold");
 
 const TABLE = "drive_nodes";
 
@@ -14,12 +15,14 @@ function libraryRows(root) {
     query.select("drive_id", "parent_drive_id", "name", "kind", "modified_time")
       .from(TABLE)
       .where("parent_drive_id", root)
+      .modify(exclude, "drive_id")
       .whereNot("drive_id", root)
       .union((child) => {
         child.select("node.drive_id", "node.parent_drive_id", "node.name", "node.kind", "node.modified_time")
           .from({ node: TABLE })
           .join({ parent: "public_library" }, "node.parent_drive_id", "parent.drive_id")
           .where("parent.kind", "folder")
+          .modify(exclude, "node.drive_id")
           .whereNot("node.drive_id", root);
       });
   }).from("public_library");
@@ -28,21 +31,21 @@ function libraryRows(root) {
 module.exports = {
   libraryRows,
   async findById(nodeId) {
-    return db(TABLE).where({ drive_id: nodeId }).first();
+    return db(TABLE).modify(exclude, "drive_id").where({ drive_id: nodeId }).first();
   },
 
   async findFolderById(nodeId) {
-    return db(TABLE).where({ drive_id: nodeId, kind: "folder" }).first();
+    return db(TABLE).modify(exclude, "drive_id").where({ drive_id: nodeId, kind: "folder" }).first();
   },
 
   async findFileById(nodeId) {
-    return db(TABLE).where({ drive_id: nodeId, kind: "file" }).first();
+    return db(TABLE).modify(exclude, "drive_id").where({ drive_id: nodeId, kind: "file" }).first();
   },
 
   async findFilesByIds(ids) {
     const list = (ids || []).filter(Boolean);
     if (!list.length) return [];
-    return db(TABLE).whereIn("drive_id", list).andWhere({ kind: "file" });
+    return db(TABLE).modify(exclude, "drive_id").whereIn("drive_id", list).andWhere({ kind: "file" });
   },
 
   // Batch lookup of nodes of any kind (folders and files) by Drive id, so list
@@ -50,7 +53,7 @@ module.exports = {
   async findByIds(ids) {
     const list = (ids || []).filter(Boolean);
     if (!list.length) return [];
-    return db(TABLE).whereIn("drive_id", list);
+    return db(TABLE).modify(exclude, "drive_id").whereIn("drive_id", list);
   },
 
   // Direct children of a Drive folder, in the order Drive returned them
@@ -58,6 +61,7 @@ module.exports = {
   async findChildren(parentDriveId) {
     return db(TABLE)
       .where({ parent_drive_id: parentDriveId })
+      .modify(exclude, "drive_id")
       .orderBy("position", "asc")
       .orderBy("name", "asc");
   },
@@ -129,6 +133,7 @@ module.exports = {
   async search(query, params) {
     const like = "%" + String(query || "").replace(/[%_]/g, " ") + "%";
     const builder = db(TABLE)
+      .modify(exclude, "drive_id")
       .select(
         "drive_id",
         "parent_drive_id",

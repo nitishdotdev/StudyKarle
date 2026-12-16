@@ -1037,3 +1037,37 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     }
   }
 });
+
+test("Forgot Password sends a request only when the student submits", async (t) => {
+  const { page, writes } = await fixture(t, { mobile: true });
+  await page.goto(origin + "/forgot-password");
+  await page.locator("#email").fill("example@example.com");
+  assert.equal(writes.length, 0);
+  await page.getByRole("button", { name: "Send reset code" }).click();
+  await page.getByRole("button", { name: "Verify code" }).waitFor();
+  assert.deepEqual(writes.map(([path]) => path), ["/auth/forgot-password"]);
+});
+
+test("mobile Admin Recent Activity identifies the reset target without implying a login or password change", async (t) => {
+  const { page } = await fixture(t, { mobile: true, viewerRole: "admin" });
+  const createdAt = "2026-12-16T10:00:00Z";
+  await page.route("**/api/admin/stats", route => route.fulfill({ json: { success: true, data: {
+    totalNotes: 1, totalUsers: 2, totalViews: 0, totalSizeBytes: 42, recentUploads: [],
+    pdfActivity: [
+      { id: 1, activityType: "password_reset_requested", userId: 11, userName: "Fixture Student", userEmail: "not-for-display@example.invalid", createdAt },
+      { id: 2, activityType: "user_login", userId: 12, userName: "Another account", createdAt },
+      { id: 3, activityType: "pdf_opened", userId: 12, userName: "Another account", pdfName: "Preview notes", createdAt },
+    ],
+  } } }));
+  await page.goto(origin + "/admin");
+  await page.getByRole("heading", { name: "Recent Activity" }).waitFor();
+  const event = page.getByRole("listitem").filter({ hasText: "Password reset requested" });
+  await event.waitFor();
+  assert.match(await event.textContent(), /Account #11 · Fixture Student/);
+  assert.doesNotMatch(await event.textContent(), /@|logged in|password changed|code sent|password_reset_requested/i);
+  assert.equal(await event.getByRole("link").count(), 0);
+  assert.equal(await event.locator("span[title]").count(), 1);
+  await page.getByText("User Login", { exact: true }).waitFor();
+  await page.getByText("Preview notes", { exact: true }).waitFor();
+  assert.ok(await event.evaluate(el => el.scrollWidth <= el.clientWidth));
+});

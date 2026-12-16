@@ -1,4 +1,4 @@
-// Login events in Admin → Overview → Recent Activity.
+// Login and reset-request events in Admin → Overview → Recent Activity.
 //
 // No Postgres: the pdf_activity model is an in-memory double. Auth, CSRF,
 // JWT cookies, admin authorization, and pdfActivityService run for real.
@@ -110,16 +110,17 @@ const ACTIVITY_TYPES = [
   "pdf_downloaded",
   "pdf_shared",
   "user_login",
+  "password_reset_requested",
 ];
 const RESOURCE_TYPES = ["drive", "note"];
 const DEFAULT_OPEN_DEDUP_WINDOW_MINUTES = 60;
-const DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES = 1;
+const DEFAULT_ACCOUNT_DEDUP_WINDOW_MINUTES = 1;
 
 const pdfActivityModel = {
   ACTIVITY_TYPES: ACTIVITY_TYPES.slice(),
   RESOURCE_TYPES: RESOURCE_TYPES.slice(),
   DEFAULT_OPEN_DEDUP_WINDOW_MINUTES: DEFAULT_OPEN_DEDUP_WINDOW_MINUTES,
-  DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES: DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES,
+  DEFAULT_ACCOUNT_DEDUP_WINDOW_MINUTES: DEFAULT_ACCOUNT_DEDUP_WINDOW_MINUTES,
 
   async record(data) {
     if (modelShouldThrow) throw new Error("db down");
@@ -127,25 +128,25 @@ const pdfActivityModel = {
     if (ACTIVITY_TYPES.indexOf(activityType) === -1) return false;
     if (!data.userId) return false;
 
-    if (activityType === "user_login") {
+    if (activityType === "user_login" || activityType === "password_reset_requested") {
       const rawWindow = data.dedupWindowMinutes;
       const windowMinutes =
         rawWindow === undefined || rawWindow === null
-          ? DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES
+          ? DEFAULT_ACCOUNT_DEDUP_WINDOW_MINUTES
           : Number(rawWindow);
       const cutoff = new Date(Date.now() - windowMinutes * 60 * 1000);
-      const recentLogin = activityRows.find(function (row) {
+      const recentAccountEvent = activityRows.find(function (row) {
         return (
           row.user_id === data.userId &&
-          row.activity_type === "user_login" &&
+          row.activity_type === activityType &&
           row.created_at > cutoff
         );
       });
-      if (recentLogin) return false;
+      if (recentAccountEvent) return false;
       activityRows.push({
         id: nextActivityId++,
         user_id: data.userId,
-        activity_type: "user_login",
+        activity_type: activityType,
         resource_type: null,
         pdf_id: null,
         pdf_name: null,
@@ -184,7 +185,7 @@ const pdfActivityModel = {
         id: row.id,
         userId: row.user_id,
         userName: user ? user.name : null,
-        userEmail: user ? user.email : null,
+        userEmail: user && row.activity_type !== "password_reset_requested" ? user.email : null,
         activityType: row.activity_type,
         resourceType: row.resource_type,
         pdfId: row.pdf_id,
@@ -600,4 +601,67 @@ test("admin stats include login events; student cannot read them", async functio
 
   const anon = await request("GET", "/api/admin/pdf-activity", {});
   assert.equal(anon.status, 401);
+});
+
+test("Forgot Password only records accepted requests for eligible accounts in the admin feed", async (t) => {
+  const otp = require("../src/services/otpService");
+  const dispatch = t.mock.method(otp, "requestPasswordResetOtp", async () => ({}));
+  t.mock.method(otp, "resendPasswordResetOtp", async () => ({}));
+  const student = await seedStudent("Example Student", "eligible@example.com", "LocalTest42");
+  const google = await userModel.create({ name: "Google only", email: "google@example.com", googleSub: "fixture" });
+  const path = "/api/auth/forgot-password";
+  const post = email => request("POST", path, { body: { email } });
+
+  assert.equal((await request("GET", path)).status, 404);
+  assert.equal((await post("invalid")).status, 400);
+  const unknown = await post("missing@example.com");
+  assert.equal(unknown.status, 200);
+  assert.deepEqual((await post(google.email)).json, unknown.json);
+  assert.equal(dispatch.mock.callCount(), 0);
+  assert.equal(activityRows.length, 0);
+
+  const accepted = await post(student.email);
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(accepted.json, unknown.json);
+  assert.deepEqual(Object.keys(accepted.json.data), ["message"]);
+  assert.equal(dispatch.mock.callCount(), 1);
+  assert.equal(activityRows.length, 1);
+  const event = activityRows[0];
+  assert.equal(event.activity_type, "password_reset_requested");
+  assert.equal(event.user_id, student.id);
+  assert.ok(event.created_at instanceof Date);
+  assert.equal(event.pdf_id, null);
+  assert.equal(event.pdf_name, null);
+  assert.equal(event.resource_type, null);
+  assert.ok(!JSON.stringify(event).includes(student.email));
+
+  const admin = await seedAdmin();
+  const stats = await request("GET", "/api/admin/stats", { cookie: authCookie(admin) });
+  assert.equal(stats.status, 200);
+  const [row] = stats.json.data.pdfActivity;
+  assert.equal(row.activityType, "password_reset_requested");
+  assert.equal(row.userName, student.name);
+  assert.equal(row.userEmail, null);
+  assert.equal((await request("GET", "/api/admin/stats", { cookie: authCookie(student) })).status, 403);
+  assert.equal((await request("GET", "/api/admin/pdf-activity")).status, 401);
+
+  activityRows.length = 0;
+  assert.equal((await request("POST", path + "/resend", { body: { email: student.email } })).status, 200);
+  assert.equal(activityRows.length, 0);
+});
+
+test("dispatch failure creates no reset activity; activity failure never blocks recovery", async (t) => {
+  const otp = require("../src/services/otpService");
+  const ApiError = require("../src/utils/ApiError");
+  const student = await seedStudent("Example Student", "fixture@example.com", "LocalTest42");
+  const send = () => request("POST", "/api/auth/forgot-password", { body: { email: student.email } });
+  const dispatch = t.mock.method(otp, "requestPasswordResetOtp", async () => ({}));
+  dispatch.mock.mockImplementationOnce(async () => { throw new ApiError(503, "Unavailable"); });
+  assert.equal((await send()).status, 503);
+  assert.equal(activityRows.length, 0);
+  modelShouldThrow = true;
+  const accepted = await send();
+  assert.equal(accepted.status, 200);
+  assert.match(accepted.json.data.message, /if an eligible account exists/i);
+  assert.equal(activityRows.length, 0);
 });

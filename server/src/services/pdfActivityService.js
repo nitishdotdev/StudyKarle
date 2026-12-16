@@ -1,6 +1,6 @@
 // Facade over pdf_activity for the user actions StudyKarle surfaces in
 // Admin → Overview → Recent Activity: PDF open / download / share, and
-// successful logins.
+// successful logins and password reset requests.
 //
 // Every record call is guaranteed never to reject: activity tracking is a
 // secondary concern and must never break the core auth or PDF flows.
@@ -65,8 +65,15 @@ module.exports = {
       pdfActivityModel.record({
         userId: userId,
         activityType: "user_login",
-        dedupWindowMinutes: pdfActivityModel.DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES,
       })
+    );
+  },
+
+  // The account is the target, not a verified actor. Never store the input
+  // email, code, reset credentials, or request metadata in Recent Activity.
+  recordPasswordResetRequest(userId) {
+    return safeRecord(
+      pdfActivityModel.record({ userId, activityType: "password_reset_requested" })
     );
   },
 

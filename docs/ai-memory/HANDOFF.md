@@ -13,6 +13,8 @@
 
 ## Public catalog rendering (2026-12-16)
 
+- The direct document loader verifies the one public metadata request before loading React. If the response is unavailable or not from the API schema, the public HTML remains readable. A structured authority denial clears the snapshot independently of styles. This is progressive enhancement, not a crawler-specific exception. Never include user data in the staged result.
+
 - A successful direct catalog response must stay readable if the later metadata request fails. Keep the API crawler exclusion intact. Test startup with requests both allowed and blocked, then check that real denials/removals and different paths never reuse the initial snapshot.
 - No change to file access or payment gates. Do not infer search indexing from an HTTP 200 or a successful local render. Recheck a materially changed page with the live inspection tool.
 

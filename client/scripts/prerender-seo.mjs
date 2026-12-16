@@ -1,3 +1,4 @@
+import { checkPublicCatalog } from "../src/utils/catalogBootstrap.mjs";
 import { accessGuide } from "../src/content/access-guide.mjs";
 import { academicDiscoveryLinks } from "../src/content/academic-collections.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -199,7 +200,8 @@ const entry = base.match(/<script\b[^>]*type="module"[^>]*src="(\/assets\/[^"]+)
 if (!entry) throw new Error("Missing Vite entry for resource pages");
 const styles = Array.from(base.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="(\/assets\/[^"]+)"/g), (match) => match[1]);
 if (!styles.length) throw new Error("Missing Vite styles for resource pages");
-await writeFile(new URL("resource-app.js", root), `
+const resourceBootstrap = `
+${checkPublicCatalog.toString()}
 const preload = document.createElement("link");
 preload.rel = "modulepreload";
 preload.href = ${JSON.stringify(entry)};
@@ -214,6 +216,33 @@ const stylesReady = ${JSON.stringify(styles)}.map((href) => new Promise((resolve
   document.head.appendChild(stylesheet);
 }));
 
-// Keep the readable server HTML on screen until the app can render with CSS.
-Promise.all(stylesReady).then(() => import(${JSON.stringify(entry)}));
-`);
+// Preserve public HTML when a reader cannot fetch the catalog API.
+checkPublicCatalog(document, window.location, window.fetch.bind(window))
+  .then(async (result) => {
+    if (result.state === "keep-server") return;
+    if (result.state === "enhance") {
+      if (window.location.pathname !== result.path) return;
+      window.__studykarlePublicCatalogBoot = result;
+      setTimeout(() => { delete window.__studykarlePublicCatalogBoot; }, 15_000);
+    }
+    if (result.state === "unavailable") {
+      const root = document.getElementById("root");
+      const notice = document.createElement("main");
+      const heading = document.createElement("h1");
+      const link = document.createElement("a");
+      heading.textContent = "Resource not found";
+      link.href = "/explore";
+      link.textContent = "Browse Resources";
+      notice.append(heading, link);
+      root.replaceChildren(notice);
+      document.querySelector('meta[name="robots"]')?.setAttribute("content", "noindex, nofollow");
+      document.querySelector('link[rel="canonical"]')?.remove();
+      document.title = "Resource not found | StudyKarle";
+      return;
+    }
+    await Promise.all(stylesReady);
+    return import(${JSON.stringify(entry)});
+  });
+`;
+await Promise.all(["resource-app-v2.js", "resource-app.js"].map((name) =>
+  writeFile(new URL(name, root), resourceBootstrap)));

@@ -180,7 +180,7 @@ test("catalog fallback remains visible until the application stylesheet is ready
   t.after(releaseStyles);
   await page.route("**/stylesheet-wait-check", (route) => route.fulfill({
     contentType: "text/html",
-    body: '<!doctype html><h1 id="catalog-fallback">Server catalog</h1><script type="module" src="/resource-app.js"></script>',
+    body: '<!doctype html><h1 id="catalog-fallback">Server catalog</h1><script type="module" src="/resource-app-v2.js"></script>',
   }));
   await page.route("**/assets/*.css", async (route) => {
     await stylesDelayed;
@@ -732,7 +732,7 @@ async function directCatalog(t, { resource = false, response = 0, mismatch = fal
   const destination = resource ? "/access/guest?resource=" + file.nodeId : "/resource/" + file.nodeId + "/" + file.slug;
   const markup = '<!doctype html><html lang="en"><head><title>Verified public guide</title>' +
     '<link rel="canonical" href="https://www.studykarle.me' + path + '">' +
-    '<meta name="robots" content="index, follow"><script type="module" src="/resource-app.js"></script></head>' +
+    '<meta name="robots" content="index, follow"><script type="module" src="/resource-app-v2.js"></script></head>' +
     '<body><div id="root" data-catalog-path="' + (mismatch ? path + "-old" : path) + '">' +
     '<div class="catalog-fallback"><main><h1>Verified public guide</h1><p>Checked academic context.</p>' +
     '<a href="' + destination + '">' + (resource ? "Open File" : "Related public resource") + '</a></main></div></div></body></html>';
@@ -795,7 +795,7 @@ test("the new Year 1 collection keeps its headings and group links without API a
     ' | StudyKarle</title><meta name="robots" content="index, follow">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<link rel="canonical" href="' + canonical + '">' +
-    '<script type="module" src="/resource-app.js"></script></head>' +
+    '<script type="module" src="/resource-app-v2.js"></script></head>' +
     '<body><div id="root" data-catalog-path="' + hub.path + '"><div class="catalog-fallback">' +
     '<main><h1>' + headline + '</h1><p>Find your first-year subject group.</p><ul>' +
     groups.map(({ path, label }) => '<li><a href="' + path + '">' + label + '</a></li>').join("") +
@@ -814,5 +814,34 @@ test("the new Year 1 collection keeps its headings and group links without API a
   assert.equal(await page.locator("[data-study-guide]").count(), 0);
   assert.deepEqual(await page.locator("main a").evaluateAll(links => links.map(a => a.getAttribute("href"))), groups.map(g => g.path));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(writes, []);
+});
+
+// A crawler that blocks metadata must never enter the application, even if
+// the intermediary presents a generic HTTP error rather than a failed XHR.
+test("public catalog never boots user code on an intermediary denial", async (t) => {
+  const { page, writes } = await fixture(t, { mobile: true });
+  const path = "/explore/f/" + folders[0].nodeId + "/" + folders[0].slug;
+  const payload = '<!doctype html><html><head><title>Public catalog</title>' +
+    '<script type="module" src="/resource-app-v2.js"></script></head><body><div id="root" data-catalog-path="' +
+    path + '"><div class="catalog-fallback"><main><h1>Public catalog</h1>' +
+    '<a href="/explore">Browse Resources</a></main></div></div></body></html>';
+  let reads = 0;
+  let sessions = 0;
+  await page.route(origin + path, (r) => r.fulfill({ body: payload, contentType: "text/html" }));
+  await page.route(origin + "/api/public/library/nodes/" + folders[0].nodeId, (r) => {
+    reads++;
+    return r.fulfill({ status: 403, body: "Blocked by intermediary", contentType: "text/plain" });
+  });
+  await page.route(origin + "/api/auth/me", (r) => {
+    sessions++;
+    return r.abort();
+  });
+  await page.goto(origin + path);
+  await page.waitForLoadState("networkidle");
+  assert.equal(reads, 1);
+  assert.equal(sessions, 0);
+  assert.equal(await page.locator("#root > .catalog-fallback h1").textContent(), "Public catalog");
+  assert.equal(await page.locator("main a").getAttribute("href"), "/explore");
   assert.deepEqual(writes, []);
 });

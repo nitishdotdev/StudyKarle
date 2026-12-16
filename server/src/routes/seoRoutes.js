@@ -102,7 +102,7 @@ function renderHtmlShell(opts) {
     ".catalog-fallback .cta{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600}" +
     ".catalog-fallback ul.items{list-style:none;margin:0;padding:0;display:grid;gap:10px}" +
     "</style>\n" +
-    '<script type="module" src="/resource-app.js"></script>\n' +
+    '<script type="module" src="/resource-app-v2.js"></script>\n' +
     "</head>\n" +
     '<body><div id="root" data-catalog-path="' + escapeHtml(opts.path) +
     '" data-catalog-heading="' + escapeHtml(opts.heading) +

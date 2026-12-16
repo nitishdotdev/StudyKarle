@@ -16,6 +16,7 @@ export default function Input({ label, id, error, icon, className, required, ...
         {icon ? (
           <span
             className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-text-muted text-[20px]"
+            data-input-symbol={icon}
             aria-hidden="true"
           >
             {icon}

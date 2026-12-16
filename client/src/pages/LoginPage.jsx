@@ -73,13 +73,14 @@ export default function LoginPage() {
                 Welcome back!
               </h2>
 
-              <div className="mt-8 flex flex-col items-center">
+              <picture className="mt-8 flex flex-col items-center">
+                <source media="(min-width: 768px)" srcSet={LoginImage} />
                 <img
-                  src={LoginImage}
+                  src="/studykarle-logo.svg"
                   alt="Book catalogue illustration"
                   className="max-h-[260px] w-full max-w-[360px] object-contain drop-shadow-[0_16px_30px_rgba(15,23,42,0.12)]"
                 />
-              </div>
+              </picture>
             </div>
           </section>
 

@@ -49,6 +49,41 @@
         "settings",
         "wifi_off"
       ]
+    },
+    "search": {
+      "file": "material-symbols-search-v1.woff2",
+      "sha256": "35b3a6dd481229b63673a74af4ec224545e8cf5373801db5302c32301a8a7aa5",
+      "preserveVariants": true,
+      "names": [
+        "analytics",
+        "bookmark",
+        "category",
+        "cloud_upload",
+        "dashboard",
+        "description",
+        "feedback",
+        "group",
+        "help",
+        "history",
+        "login",
+        "logout",
+        "payments",
+        "person_add",
+        "search",
+        "settings",
+        "upload_file"
+      ]
+    },
+    "login": {
+      "file": "material-symbols-login-v1.woff2",
+      "sha256": "aacc911c428d7ae4dcce966dfcbe07b4afdf10cf775d70a543c5bdbdc09d13a5",
+      "preserveVariants": true,
+      "names": [
+        "lock",
+        "mail",
+        "visibility",
+        "visibility_off"
+      ]
     }
   }
 }

@@ -49,7 +49,7 @@ export default function PublicSearchPage() {
   }
 
   return (
-    <AppShell>
+    <AppShell iconScope="search">
       <Seo path="/explore/search" title="Search Academic Resources | StudyKarle"
         description="Search StudyKarle for academic notes, subjects, and folders." noindex omitCanonical />
       <h1 className="font-headline-lg">Search resources</h1>

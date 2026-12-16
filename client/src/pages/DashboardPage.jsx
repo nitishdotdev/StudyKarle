@@ -87,7 +87,7 @@ function LibraryDashboard({ isGuest, year, userId }) {
   const searchPath = isGuest ? "/explore/search" : "/search";
 
   return (
-    <AppShell catalogIcons={isGuest && pathname === "/explore"}>
+    <AppShell iconScope={isGuest && pathname === "/explore" ? "subset" : undefined}>
       {isGuest
         ? <Seo {...GUEST_SEO_ROOT} />
         : <Seo path="/dashboard" title="Dashboard | StudyKarle" noindex omitCanonical />}

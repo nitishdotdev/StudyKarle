@@ -6,6 +6,11 @@
 
 ---
 
+## Public search and sign-in transfer checks (2026-12-16)
+
+- Test cold `/explore/search` before and after delayed guest/student/admin session discovery. `/search` and signed-in dashboards are separate routes. Retain the unknown-icon fallback; see [font maintenance](../../client/scripts/icon-subsets.md).
+- Check `/login` at 767 and 768 CSS pixels, including resize, password visibility and no form submission. The desktop illustration must not download on mobile. Asset sizes and isolated browser results are not field Web Vitals.
+
 ## Academic privacy holds (2026-12-16)
 
 - Use private backend `ACADEMIC_REVIEW_HOLD_IDS` for exact, reversible safety holds, not a public list or catalog-wide ACL change. The hold removes serving, thumbnails, metadata, new quotes, share resolution, search and sitemap eligibility without deleting originals, shares or saves. Existing payment proofs must remain reconcilable.

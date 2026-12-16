@@ -129,3 +129,50 @@
 ) {
   font-family: 'Material Symbols Catalog';
 }
+
+@font-face {
+  font-family: 'Material Symbols Search';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url('/fonts/material-symbols-search-v1.woff2') format('woff2');
+}
+
+[data-explore-icons="search"] .material-symbols-outlined:is(
+  [data-catalog-symbol="analytics"],
+  [data-catalog-symbol="bookmark"],
+  [data-catalog-symbol="category"],
+  [data-catalog-symbol="cloud_upload"],
+  [data-catalog-symbol="dashboard"],
+  [data-catalog-symbol="description"],
+  [data-catalog-symbol="feedback"],
+  [data-catalog-symbol="group"],
+  [data-catalog-symbol="help"],
+  [data-catalog-symbol="history"],
+  [data-catalog-symbol="login"],
+  [data-catalog-symbol="logout"],
+  [data-catalog-symbol="payments"],
+  [data-catalog-symbol="person_add"],
+  [data-catalog-symbol="search"],
+  [data-catalog-symbol="settings"],
+  [data-catalog-symbol="upload_file"]
+) {
+  font-family: 'Material Symbols Search';
+}
+
+@font-face {
+  font-family: 'Material Symbols Login';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url('/fonts/material-symbols-login-v1.woff2') format('woff2');
+}
+
+[data-form-icons="login"] .material-symbols-outlined:is(
+  [data-input-symbol="lock"],
+  [data-input-symbol="mail"],
+  [data-input-symbol="visibility"],
+  [data-input-symbol="visibility_off"]
+) {
+  font-family: 'Material Symbols Login';
+}

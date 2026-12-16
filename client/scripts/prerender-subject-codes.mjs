@@ -1,35 +1,43 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { schemePages, subjectCodeFinderPath, subjectCodeSchemes, subjectsByCode } from "../src/content/aktu-subject-codes.mjs";
+import { subjectCodeFinderPath, subjectCodeSchemes, subjectsByCode, yearCollectionPaths } from "../src/content/aktu-subject-codes.mjs";
 
 const dir = new URL(`../dist${subjectCodeFinderPath}/`, import.meta.url);
-const title = "AKTU Subject Code Finder: B.Tech Year 2 | StudyKarle";
-const description = "Look up ten AKTU Year 2 subject codes for Data Structures, COA, DSTL and Mathematics IV. Compare the 2023–24 and 2019–20 schemes before choosing notes.";
+const title = "AKTU Subject Code Finder: B.Tech Years 1 and 2 | StudyKarle";
+const description = "Look up selected AKTU Year 1 and Year 2 subject codes. Compare semesters and academic schemes, check official syllabus tables, and find related StudyKarle notes.";
 const canonical = "https://www.studykarle.me" + subjectCodeFinderPath;
 const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 function subjectSection({ id, name, aliases, path, rows }) {
-  const list = rows.map(({ code, scheme, semester }) => {
+  const list = rows.map(({ code, scheme, semester, page }) => {
     const source = subjectCodeSchemes[scheme];
-    const page = schemePages[semester];
+    const scope = source.scope.replace(/^Year [12] /, "");
     const keywords = `${name} ${aliases} ${scheme} semester ${semester}`.toLowerCase();
-    return `      <li data-code="${escape(code.toLowerCase())}" data-terms="${escape(keywords)}">
-        <strong>${escape(code)}</strong>
-        <span>Semester ${semester} · ${source.label}</span>
-        <a rel="noreferrer" href="${escape(source.scheme + "#page=" + page)}" aria-label="AKTU ${source.label} scheme for ${escape(name)}, page ${page} (PDF)">AKTU scheme, p. ${page}</a>
-      </li>`;
+    return `        <li data-code="${escape(code.toLowerCase())}" data-scheme="${scheme}" data-terms="${escape(keywords)}">
+          <strong>${escape(code)}</strong>
+          <span>Semester ${semester} · ${source.label} ${escape(scope)}</span>
+          <a rel="noreferrer" href="${escape(source.scheme + "#page=" + page)}" aria-label="AKTU ${source.label} scheme for ${escape(name)}, page ${page} (PDF)">AKTU scheme, p. ${page}</a>
+        </li>`;
   }).join("\n");
 
+  const resourceLink = path ? `\n      <p><a href="${escape(path)}">Browse ${escape(name)} resources</a></p>` : "";
   return `    <section data-subject aria-labelledby="${id}">
-      <h2 id="${id}">${escape(name)}</h2>
-      <p><a href="${path}">Browse ${escape(name)} resources</a></p>
+      <h3 id="${id}">${escape(name)}</h3>${resourceLink}
       <ul>
 ${list}
       </ul>
     </section>`;
 }
 
-const sources = Object.values(subjectCodeSchemes).map(({ label, audience, scheme }) =>
-  `      <li><a rel="noreferrer" href="${escape(scheme + "#page=1")}">${label} AKTU scheme (PDF)</a>: ${escape(audience)}.</li>`).join("\n");
+const years = Object.entries(yearCollectionPaths).map(([year, path]) => `  <div data-year>
+    <h2>Year ${year}</h2>
+    <p><a href="${escape(path)}">Browse the existing Year ${year} collection</a>. Check the code and scheme before using any notes or papers.</p>
+${subjectsByCode.filter((item) => item.year === Number(year)).map(subjectSection).join("\n")}
+  </div>`).join("\n");
+
+const sources = Object.values(subjectCodeSchemes).map(({ label, scope, audience, scheme }) =>
+  `      <li><a rel="noreferrer" href="${escape(scheme + "#page=1")}">${label} AKTU ${escape(scope)} scheme (PDF)</a>: ${escape(audience)}.</li>`).join("\n");
+const options = Object.entries(subjectCodeSchemes).map(([scheme, { label, scope }]) =>
+  `          <option value="${scheme}">${label} · ${escape(scope)}</option>`).join("\n");
 
 const document = `<!doctype html>
 <html lang="en-IN">
@@ -54,27 +62,43 @@ const document = `<!doctype html>
   </header>
   <main>
     <h1>AKTU Subject Code Finder</h1>
-    <p>Match a code to its subject, semester and syllabus scheme. This guide covers selected B.Tech Year 2 courses, not all AKTU programs or batches.</p>
+    <p>Match a code to its subject, semester and syllabus scheme. This guide covers selected B.Tech Year 1 and Year 2 courses, not all AKTU programs or batches.</p>
     <p>Start with the code on your exam registration. A shared subject name does not mean the older and newer papers follow the same syllabus.</p>
 
     <div id="finder-filter" hidden>
-      <label for="subject-query">Filter by code or subject</label>
-      <input id="subject-query" type="search" placeholder="e.g. BCS302 or Maths IV" autocomplete="off" maxlength="64">
+      <div class="finder-fields">
+        <div>
+          <label for="subject-query">Filter by code or subject</label>
+          <input id="subject-query" type="search" placeholder="e.g. BAS103, BCS302 or physics" autocomplete="off" maxlength="64">
+        </div>
+        <div>
+          <label for="finder-scheme">Academic scheme</label>
+          <select id="finder-scheme">
+            <option value="">All listed schemes</option>
+${options}
+          </select>
+        </div>
+      </div>
       <p id="finder-status" role="status" aria-atomic="true"></p>
     </div>
     <div id="finder-results">
-${subjectsByCode.map(subjectSection).join("\n")}
+${years}
     </div>
 
+    <h2>Why can a subject have two semester codes?</h2>
+    <p>The 2022–23 Year 1 common scheme lists alternative courses in some slots, including Engineering Physics or Engineering Chemistry. Mathematics I is BAS103 in Semester 1 and Mathematics II is BAS203 in Semester 2. Match the other courses to your allocated group rather than assuming every option is compulsory.</p>
+    <p>The 2026–27 first-year CSE stream lists A-series codes with stream-specific titles. For example, AAS103D is Calculus and Linear Algebra, not the older BAS103 syllabus. ACS201 is a first-year course and is not the second-year BCS301 course.</p>
+    <p>The 2023–24 Year 2 course table pairs Technical Communication with Universal Human Values, and Cyber Security with Python Programming. Check which semester your college assigns to each course.</p>
+
     <h2>Which Mathematics IV semester applies to me?</h2>
-    <p>In these schemes, Mathematics IV and the open elective occupy alternate semester slots. Use BAS303 for Semester 3 or BAS403 for Semester 4 under the 2023–24 scheme, according to your allotted slot. KAS302 and KAS402 are the respective older codes. Do not infer your code from where StudyKarle groups the notes.</p>
+    <p>In these Year 2 schemes, Mathematics IV and the open elective occupy alternate semester slots. Use BAS303 for Semester 3 or BAS403 for Semester 4 under the 2023–24 scheme, according to your allotted slot. KAS302 and KAS402 are the respective older codes. Do not infer your code from where StudyKarle groups the notes.</p>
     <p>Mathematics IV covers partial differential equations, probability and statistics for the branches listed in the <a rel="noreferrer" href="${escape(subjectCodeSchemes["2023-24"].maths)}">2023–24 subject outline (PDF)</a> and <a rel="noreferrer" href="${escape(subjectCodeSchemes["2019-20"].maths)}">older subject outline (PDF)</a>.</p>
 
     <h2>Which schemes are covered?</h2>
     <ul>
 ${sources}
     </ul>
-    <p>These dates identify when the schemes took effect, not the year an exam was held. For honors, other branches or newer intake schemes, check the <a rel="noreferrer" href="https://aktu.ac.in/syllabus.html">official AKTU syllabus index</a> and your college's course allocation.</p>
+    <p>These dates identify when the schemes took effect, not the year an exam was held. For honors, other branches or later revisions, check the <a rel="noreferrer" href="https://aktu.ac.in/syllabus.html">official AKTU syllabus index</a> and your college's course allocation.</p>
   </main>
   <footer>StudyKarle is independent of AKTU. <a href="/privacy">Privacy</a></footer>
 </body>

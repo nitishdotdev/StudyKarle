@@ -3,18 +3,20 @@ html { color: #0f172a; background: #f8fafc; font: 100%/1.6 system-ui, sans-serif
 body { max-width: 48rem; margin: 0 auto; padding: 1rem clamp(1rem, 4vw, 2rem) 2rem; }
 header nav, #finder-results li { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
 a { color: #004ac6; text-underline-offset: .15em; }
-a:focus-visible, input:focus-visible { outline: 3px solid #004ac6; outline-offset: .15em; }
-h1, h2 { line-height: 1.2; }
+a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #004ac6; outline-offset: .15em; }
+h1, h2, h3 { line-height: 1.2; }
 h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); }
-h2 { font-size: 1.25rem; }
+h2, h3 { font-size: 1.25rem; }
 section, #finder-filter { background: white; border: 1px solid #d7e0ec; border-radius: .6rem; padding: 1rem; margin: 1rem 0; }
-section h2 { margin-block: 0 .4rem; }
+section h3 { margin-block: 0 .4rem; }
 section p, section ul { margin-block: .45rem; }
 section ul { list-style: none; padding: 0; }
 #finder-results li { padding-block: .55rem; border-bottom: 1px solid #d7e0ec; }
 #finder-results li:last-child { border: 0; }
 label { display: block; font-weight: 600; }
-input { width: 100%; font: inherit; border: 1px solid #64748b; border-radius: .35rem; padding: .6rem; margin-top: .3rem; }
+input, select { width: 100%; max-width: 100%; min-width: 0; font: inherit; border: 1px solid #64748b; border-radius: .35rem; padding: .6rem; margin-top: .3rem; }
+.finder-fields { display: grid; gap: .65rem 1rem; }
+@media (min-width: 38rem) { .finder-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #finder-status, footer { color: #475569; }
 #finder-status { margin-block: .5rem 0; }
 footer { margin-top: 2rem; border-top: 1px solid #d7e0ec; padding-top: 1rem; }

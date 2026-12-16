@@ -3,59 +3,115 @@ export const subjectCodeFinderPath = "/tools/aktu-subject-code-finder";
 const aktu2023 = "https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2324/";
 
 export const subjectCodeSchemes = {
+  "2022-23": {
+    label: "2022–23",
+    scope: "Year 1 common",
+    audience: "the common B.Tech first-year scheme, excluding Agriculture Engineering and Biotechnology",
+    scheme: "https://aktu.ac.in/pdf/syllabus/syllabus2223/Syllabus_BTech_First_Yr_Common_other_than_AG_%26_BT_effective_from_2022_23_R.pdf",
+  },
+  "2026-27": {
+    label: "2026–27",
+    scope: "Year 1 CSE stream",
+    audience: "selected CSE-stream courses in the AKTU-issued first-year scheme (college-hosted copy)",
+    scheme: "https://gnindia.dronacharya.info/APS/Downloads/Syllabus/1st-Year-Syllabus-Scheme-31072026.pdf",
+  },
   "2023-24": {
     label: "2023–24",
+    scope: "Year 2 CSE and allied",
     audience: "CSE and allied branches, including CSE (AI & ML), in the combined AKTU scheme",
     scheme: aktu2023 + "B.Tech_2nd_Yr_CSE_v3.pdf",
     maths: aktu2023 + "Mathematics-III_Mathematics_IV_Mathematics_V.pdf#page=3",
   },
   "2019-20": {
     label: "2019–20",
+    scope: "Year 2 legacy CSE, CS and CSIT",
     audience: "CSE, CS and CSIT in the older AKTU AICTE-model scheme",
     scheme: "https://aktu.ac.in/pdf/syllabus/syllabus1920/B.Tech%202nd%20Year%20CSE%20&%20CSIT%20AICTE%20Model%20Curriculum%202019-20.pdf",
     maths: "https://aktu.ac.in/pdf/syllabus/syllabus1920/Maths%20IV%20PDE&Prob%20Statistics.pdf#page=1",
   },
 };
 
-// Each code is specific to an effective scheme and semester. Older and newer
-// versions are not interchangeable. Link to catalog pages, not PDF downloads.
-const slot = (code, scheme, semester) => ({ code, scheme, semester });
+// The common 2022–23 and both Year 2 schemes list their semesters on
+// pages 2 and 3. Each 2026–27 row cites its exact table or CSE variant.
+const schemePages = { 1: 2, 2: 3, 3: 2, 4: 3 };
+const slot = (code, scheme, semester, page = schemePages[semester]) => ({ code, scheme, semester, page });
 const sem3 = (b, k) => [slot(b, "2023-24", 3), slot(k, "2019-20", 3)];
+const first = (code, semester) => slot(code, "2022-23", semester);
+const commonPair = (sem1, sem2) => [first(sem1, 1), first(sem2, 2)];
+const cse2026 = (code, semester, page) => slot(code, "2026-27", semester, page);
+const yearTwoPair = (sem3, sem4) => [slot(sem3, "2023-24", 3), slot(sem4, "2023-24", 4)];
 
-export const subjectsByCode = [
-  {
-    id: "data-structures",
-    name: "Data Structures",
-    aliases: "data structure ds",
-    path: "/explore/f/1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7/ds",
-    rows: sem3("BCS301", "KCS301"),
-  },
-  {
-    id: "computer-organization-and-architecture",
-    name: "Computer Organization and Architecture",
-    aliases: "computer organisation and architecture coa",
-    path: "/explore/f/1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi/coa",
-    rows: sem3("BCS302", "KCS302"),
-  },
-  {
-    id: "discrete-structures-and-theory-of-logic",
-    name: "Discrete Structures and Theory of Logic",
-    aliases: "discrete structures discrete maths dstl",
-    path: "/explore/f/1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9/dstl",
-    rows: sem3("BCS303", "KCS303"),
-  },
-  {
-    id: "mathematics-iv",
-    name: "Mathematics IV",
-    aliases: "maths iv mathematics 4 maths 4 m4",
-    path: "/explore/f/13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX/m4",
-    rows: [
-      slot("BAS303", "2023-24", 3),
-      slot("BAS403", "2023-24", 4),
-      slot("KAS302", "2019-20", 3),
-      slot("KAS402", "2019-20", 4),
-    ],
-  },
+export const yearCollectionPaths = {
+  1: "/explore/f/1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7/year-1",
+  2: "/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2",
+};
+
+const folder = (id, slug) => "/explore/f/" + id + "/" + slug;
+const subject = (id, name, aliases, rows, path) => ({ id, name, aliases, rows, path });
+
+const yearOne = [
+  subject("engineering-mathematics-i", "Engineering Mathematics I", "maths i math 1 maths 1 mathematics 1 m1",
+    [first("BAS103", 1)], folder("18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU", "maths-1")),
+  subject("engineering-mathematics-ii", "Engineering Mathematics II", "maths ii math 2 maths 2 mathematics 2 m2",
+    [first("BAS203", 2)], folder("1cbg9KOHXg6SWstncShOXhcqrNEeT9v-H", "math-2")),
+  subject("engineering-physics", "Engineering Physics", "physics",
+    commonPair("BAS101", "BAS201"), folder("1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP", "physics")),
+  subject("engineering-chemistry", "Engineering Chemistry", "chemistry",
+    commonPair("BAS102", "BAS202"), folder("15jQZmEl0nisTkLSN2ZC88NglfkBldO1L", "chemistry")),
+  subject("fundamentals-of-electrical-engineering", "Fundamentals of Electrical Engineering", "basic electrical fee",
+    commonPair("BEE101", "BEE201"), folder("19uPdobmNPyoZMViJiU36IrUZj0I7Y366", "electrical")),
+  subject("fundamentals-of-electronics-engineering", "Fundamentals of Electronics Engineering", "basic electronics",
+    commonPair("BEC101", "BEC201"), folder("1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe", "electronics")),
+  subject("programming-for-problem-solving", "Programming for Problem Solving", "pps",
+    commonPair("BCS101", "BCS201"), folder("1DpzoABTobW-4CHbdckLyeAAJJp5Ly0zt", "pps")),
+  subject("fundamentals-of-mechanical-engineering", "Fundamentals of Mechanical Engineering", "mechanics fme",
+    commonPair("BME101", "BME201"), folder("1E5yM68xuur9E2ZfuoQd9YIFy-Djc-VQ1", "mechanics")),
+  subject("environment-and-ecology", "Environment and Ecology", "evs environment studies",
+    commonPair("BAS104", "BAS204"), folder("1vDjpp9dOEf4kOzjWOcqUs9t27gnLFT8y", "evs")),
+  subject("soft-skills", "Soft Skills", "soft skill",
+    commonPair("BAS105", "BAS205"), folder("1LRoooDid1l6tO1a05tYhCkSu-pElJzBK", "soft-skills")),
+  // Keep the 2026–27 titles separate. The older collection is not a syllabus
+  // match merely because the discipline or course number looks similar.
+  subject("calculus-and-linear-algebra-cse", "Calculus and Linear Algebra", "applied mathematics i maths 1",
+    [cse2026("AAS103D", 1, 3)]),
+  subject("numerical-methods-cse", "Numerical Methods", "applied mathematics ii maths 2",
+    [cse2026("AAS203D", 2, 9)]),
+  subject("quantum-physics-and-applications-cse", "Quantum Physics and Applications", "applied physics",
+    [cse2026("AAS101E", 1, 3), cse2026("AAS201E", 2, 9)]),
+  subject("applied-chemistry-for-smart-systems-cse", "Applied Chemistry for Smart Systems", "applied chemistry",
+    [cse2026("AAS102D", 1, 4), cse2026("AAS202D", 2, 9)]),
+  subject("programming-languages-cse", "Programming Languages", "programming",
+    [cse2026("ACS101", 1, 2)]),
+  subject("essentials-of-data-structure-cse", "Essentials of Data Structure", "data structures ds",
+    [cse2026("ACS201", 2, 7)]),
 ];
 
-export const schemePages = { 3: 2, 4: 3 };
+const yearTwo = [
+  subject("data-structures", "Data Structures", "data structure ds",
+    sem3("BCS301", "KCS301"), folder("1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7", "ds")),
+  subject("computer-organization-and-architecture", "Computer Organization and Architecture", "computer organisation and architecture coa",
+    sem3("BCS302", "KCS302"), folder("1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi", "coa")),
+  subject("discrete-structures-and-theory-of-logic", "Discrete Structures and Theory of Logic", "discrete structures discrete maths dstl",
+    sem3("BCS303", "KCS303"), folder("1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9", "dstl")),
+  subject("mathematics-iv", "Mathematics IV", "maths iv mathematics 4 maths 4 m4", [
+    slot("BAS303", "2023-24", 3), slot("BAS403", "2023-24", 4),
+    slot("KAS302", "2019-20", 3), slot("KAS402", "2019-20", 4),
+  ], folder("13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX", "m4")),
+  subject("technical-communication", "Technical Communication", "tc",
+    yearTwoPair("BAS301", "BAS401"), folder("17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL", "tc")),
+  subject("universal-human-values-and-professional-ethics", "Universal Human Values and Professional Ethics", "uhv",
+    yearTwoPair("BVE301", "BVE401"), folder("1rohugsK83exC5W9gprCo9iaf5r3ySxBE", "uhv")),
+  subject("cyber-security", "Cyber Security", "cybersecurity",
+    yearTwoPair("BCC301", "BCC401"), folder("18FebVpWpdxpbog3IV_gJfNAuJQtfM-CL", "cs")),
+  subject("python-programming", "Python Programming", "python",
+    yearTwoPair("BCC302", "BCC402"), folder("18yYQVCZELq0rpBS-Q8tSyyaQ9qKqq6Eb", "python")),
+  subject("web-designing-workshop", "Web Designing Workshop", "web design lab",
+    [slot("BCS353", "2023-24", 3)], folder("1zfpt6CtOVJs8-DtnciJFh1-VBzOcq3IA", "wd")),
+];
+
+// One subject group per label in a year; rows preserve the semester and scheme
+// even when StudyKarle stores the matching material under one likely semester.
+export const subjectsByCode = [
+  ...yearOne.map((item) => ({ ...item, year: 1 })),
+  ...yearTwo.map((item) => ({ ...item, year: 2 })),
+];

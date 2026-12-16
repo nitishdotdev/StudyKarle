@@ -65,6 +65,8 @@ Run the synthetic tests with `PYTHONDONTWRITEBYTECODE=1 python3 server/test/acad
 
 ## AKTU subject code finder
 
-The static finder covers ten verified codes across four Year 2 subjects. Each row records the effective scheme and semester independently of the StudyKarle folder layout, and links to the AKTU scheme page. It does not select a scheme for a student, label papers, or change resource access. Do not combine newer and older codes into a single syllabus.
+The static finder covers 45 verified codes across 25 Year 1 and Year 2 subject titles. It distinguishes the 2022–23 Year 1 common scheme, selected 2026–27 CSE-stream courses and two Year 2 CSE schemes. Each row records the effective scheme and semester independently of the StudyKarle folder layout, and links to the AKTU scheme page. It does not select a scheme for a student, label papers, or change resource access. Do not combine newer and older codes into a single syllabus.
+
+The new slot evidence comes from AKTU’s [2022–23 Year 1 common scheme, pp. 2–3](https://aktu.ac.in/pdf/syllabus/syllabus2223/Syllabus_BTech_First_Yr_Common_other_than_AG_%26_BT_effective_from_2022_23_R.pdf#page=2), [2023–24 Year 2 CSE and allied scheme, pp. 2–3](https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2324/B.Tech_2nd_Yr_CSE_v3.pdf#page=2) and [2026–27 AKTU first-year scheme, pp. 2–4, 7 and 9](https://gnindia.dronacharya.info/APS/Downloads/Syllabus/1st-Year-Syllabus-Scheme-31072026.pdf#page=2) hosted by Dronacharya. The 2026–27 CSE labels remain separate instead of assuming equivalence to B-series resources. Scheme labels identify effective sessions; paired course slots depend on college allocation.
 
 Extend `client/src/content/aktu-subject-codes.mjs` only after checking the official scheme and matching the catalog URL. Check that the unfiltered indexable page, local filter and lesson links agree. The page does not boot the application, request student information, or collect analytics.

@@ -6,6 +6,12 @@
 
 ---
 
+## Reviewed catalog guides (2026-12-16)
+
+- Candidate on `feat/verified-study-guides`, based on `2695dc0`. See [scope, verification and release checks](../seo/study-guides.md).
+- Four file summaries and five catalog guides share one checked source across server HTML and React. No migration or file-access policy change. Preserve the existing COA question-bank pilot, both old redirects and the separate first-year work in #83.
+- Do not treat the branch as a production release. Verify CI, hosting allowance, exact deployments and distribution rights before expanding coverage.
+
 ## Dead-code cleanup and audit (2026-12-02)
 
 - Local branch `chore/remove-unused-client-exports` from `main` `043ab18`. Not pushed. Removed 58 lines of client code with no references anywhere in the repo: `SUBJECT_COLORS`, four admin subject and PDF-activity wrappers in `adminApi.js`, and two drive-share wrappers in `driveApi.js`.

@@ -3,6 +3,7 @@ const nodeModel = require("../models/driveNodeModel");
 const library = require("./publicLibraryService");
 const aktuCatalogContent = require("./aktuCatalogContent");
 const ApiError = require("../utils/ApiError");
+const guides = require("./verifiedStudyGuides");
 const SITE_URL = "https://www.studykarle.me";
 const FILE_ACCESS_NOTICE = "You can browse the resource catalog before paying. Protected files require approved StudyKarle access.";
 const GENERIC_FILE_SLUG = /^(?:units?-\d|assignments?-\d|combined-notes|question-bank|notes-pdf|important-questions)/;
@@ -120,7 +121,8 @@ function pageMetadata(data) {
     });
   }
   const folderLabels = Object.fromEntries((data.folders || []).flatMap((child) => {
-    const label = editorialFolder(child, node.nodeId)?.label;
+    const item = editorialFolder(child, node.nodeId);
+    const label = item?.listingLabel || item?.label;
     return label ? [[child.nodeId, label]] : [];
   }));
   return {
@@ -132,6 +134,69 @@ function pageMetadata(data) {
     ...(!folder && { heading: fileHeading || node.name, accessNotice: FILE_ACCESS_NOTICE }),
     ...(fileEditorial && { fileSummary: fileEditorial.summary }),
   };
+}
+
+// Build guides only for HTML and public metadata responses, not thumbnail reads.
+// A cross-folder link must still belong to the exact reviewed subject tree.
+async function metadataForPage(data) {
+  const meta = pageMetadata(data);
+  const guide = guides.get(data.node.nodeId);
+  if (!guide) return meta;
+
+  const current = new Map();
+  let parent;
+  for (const ancestor of data.ancestors) {
+    current.set(ancestor.nodeId, { ...ancestor, parent, kind: "folder" });
+    parent = ancestor.nodeId;
+  }
+  current.set(data.node.nodeId, { ...data.node, parent });
+  for (const child of [...(data.folders || []), ...(data.files || [])]) {
+    current.set(child.nodeId, { ...child, parent: data.node.nodeId });
+  }
+
+  function matches(ref) {
+    const node = current.get(ref.id);
+    if (!node || node.kind !== ref.kind || node.slug !== ref.slug || node.parent !== ref.parent?.id) return false;
+    if (ref.kind === "file" && (node.mimeType !== (ref.format || "application/pdf") ||
+      new Date(node.modifiedTime).getTime() !== Date.parse(ref.modified))) return false;
+    return !ref.parent || matches(ref.parent);
+  }
+  if (!matches(guide.target)) return meta;
+
+  // One bounded metadata lookup at most; no storage or PDF fetch on page load.
+  const ids = new Set();
+  for (const { links } of guide.sections) {
+    for (const [target] of links) {
+      for (let ref = target; ref && !current.has(ref.id); ref = ref.parent) ids.add(ref.id);
+    }
+  }
+  if (ids.size) {
+    let rows;
+    try {
+      rows = await nodeModel.findByIds([...ids]);
+    } catch {
+      // An optional related-items query must not break the original catalog.
+      return meta;
+    }
+    for (const row of rows) {
+      current.set(row.drive_id, { ...library.publicNode(row), parent: row.parent_drive_id });
+    }
+  }
+
+  if (guide.summary) {
+    meta.fileSummary = guide.summary;
+    meta.description = guide.summary.intro;
+    const resource = meta.extraGraph.find((item) => item["@type"] === "LearningResource");
+    if (resource) resource.description = meta.description;
+  }
+  // Hide a section whose wording depends on missing or replaced sources.
+  const sections = guide.sections.filter(({ links }) => links.every(([ref]) => matches(ref)));
+  if (sections.length) {
+    meta.studySections = sections.map(({ heading, text, links }) => ({
+      heading, text, links: links.map(([ref, label]) => ({ path: resourcePath(current.get(ref.id)), label })),
+    }));
+  }
+  return meta;
 }
 
 async function sitemapResources() {
@@ -168,4 +233,4 @@ async function sitemapResources() {
   return entries;
 }
 
-module.exports = { lookup, pageMetadata, resourcePath, sitemapResources };
+module.exports = { lookup, pageMetadata, metadataForPage, resourcePath, sitemapResources };

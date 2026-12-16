@@ -65,6 +65,7 @@ jobs:
           node --test test/community-orphan-postgres.test.js
           node --test test/protected-resource-postgres.test.js
           node --test test/resource-seo-postgres.test.js
+          node --test test/verified-study-guides-postgres.test.js
           node --test test/checkout-refresh-postgres.test.js
           node --test test/password-change-revocation-postgres.test.js
           node --test test/password-reset-concurrency-postgres.test.js

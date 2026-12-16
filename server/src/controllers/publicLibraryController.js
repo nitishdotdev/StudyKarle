@@ -1,7 +1,7 @@
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiResponse = require("../utils/ApiResponse");
 const library = require("../services/publicLibraryService");
-const { pageMetadata, lookup } = require("../services/resourceSeoService");
+const { metadataForPage, lookup } = require("../services/resourceSeoService");
 const thumbnailService = require("../services/thumbnailService");
 
 // Public card art is intentionally visible, but only raster thumbnail bytes
@@ -22,11 +22,11 @@ module.exports = {
   folder: asyncHandler(async function (req, res) {
     res.set("Cache-Control", "no-store");
     const data = await lookup("folder", req.params.nodeId);
-    return ApiResponse.ok(res, { ...data, seo: pageMetadata(data) });
+    return ApiResponse.ok(res, { ...data, seo: await metadataForPage(data) });
   }),
   file: asyncHandler(async function (req, res) {
     const data = await lookup("file", req.params.nodeId);
-    return ApiResponse.ok(res, { ...data, seo: pageMetadata(data) });
+    return ApiResponse.ok(res, { ...data, seo: await metadataForPage(data) });
   }),
   search: asyncHandler(async function (req, res) { return ApiResponse.ok(res, { items: await library.search(req.query.q) }); }),
   thumbnail: asyncHandler(async function (req, res) {

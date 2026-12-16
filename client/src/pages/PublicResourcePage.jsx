@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import AppShell from "../components/layout/AppShell";
 import Seo from "../components/seo/Seo";
+import StudySections from "../components/seo/StudySections";
 import { publicFile, publicThumbnailUrl } from "../api/publicLibraryApi";
 export default function PublicResourcePage() {
   const { nodeId } = useParams();
@@ -23,6 +24,14 @@ export default function PublicResourcePage() {
   if (error) return <AppShell><Seo path="/resource" noindex omitCanonical /><h1>Resource not found</h1><p>{error}</p></AppShell>;
   if (!data) return <AppShell><p>Loading resource…</p></AppShell>;
   const { node: file, seo, ancestors } = data;
+  const topics = seo?.fileSummary && (
+    <section className="mt-3 space-y-2 text-sm" aria-labelledby="file-topics">
+      <h2 id="file-topics" className="text-base font-semibold">What’s inside</h2>
+      <ul className="list-disc space-y-1 pl-5">
+        {seo.fileSummary.topics.map((topic) => <li key={topic}>{topic}</li>)}
+      </ul>
+    </section>
+  );
   const filePath = (user ? "/drive/file/" : "/access/guest?resource=") + encodeURIComponent(file.nodeId);
   return (
     <AppShell>
@@ -37,21 +46,15 @@ export default function PublicResourcePage() {
       </nav>
       <article className="grid max-w-3xl items-start gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
         <div>
-          <h1 className="font-headline-lg text-text-primary">{seo?.heading || file.name}</h1>
-          {seo?.fileSummary && (
-            <section className="mt-4 space-y-3 text-sm" aria-labelledby="file-topics">
-              <p>{seo.fileSummary.intro}</p>
-              <h2 id="file-topics" className="text-base font-semibold">What’s inside</h2>
-              <ul className="list-disc space-y-1 pl-5">
-                {seo.fileSummary.topics.map((topic) => <li key={topic}>{topic}</li>)}
-              </ul>
-            </section>
-          )}
+          <h1 className="font-headline-lg text-lg font-semibold text-text-primary">{seo?.heading || file.name}</h1>
+          {seo?.fileSummary && <p className="mt-4 text-sm">{seo.fileSummary.intro}</p>}
+          {!seo?.studySections && topics}
           <dl className="mt-5 text-sm">
             <div><dt className="inline font-semibold">Format: </dt><dd className="inline">{file.mimeType || "File"}</dd></div>
           </dl>
           {seo?.accessNotice && <p className="mt-3 text-sm">{seo.accessNotice}</p>}
           <Link to={filePath} className="mt-6 inline-block rounded-lg bg-primary px-5 py-3 text-white">Open File</Link>
+          {seo?.studySections && topics}
         </div>
         <img
           className="aspect-[3/4] w-full max-w-[220px] rounded-xl border bg-surface-low object-contain md:order-first"
@@ -63,6 +66,7 @@ export default function PublicResourcePage() {
           alt=""
         />
       </article>
+      <StudySections sections={seo?.studySections} />
     </AppShell>
   );
 }

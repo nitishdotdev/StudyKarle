@@ -6,7 +6,7 @@ export default function StudySections({ sections }) {
   if (!sections?.length) return null;
   return (
     <div className="mt-5 max-w-3xl space-y-5 text-body-md" data-study-guide="">
-      {sections.map(({ heading, text, links }) => (
+      {sections.map(({ heading, text, source, links }) => (
         <section key={heading}>
           <h2 className="mb-1 text-lg font-semibold text-text-primary">{heading}</h2>
           {text && <p className="text-text-secondary">{text}</p>}
@@ -17,6 +17,11 @@ export default function StudySections({ sections }) {
               </li>
             ))}
           </ul>
+          {source?.href?.startsWith("https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/") && (
+            <a className="inline-block py-1 text-primary underline underline-offset-2" href={source.href} rel="noreferrer">
+              {source.label}
+            </a>
+          )}
         </section>
       ))}
     </div>

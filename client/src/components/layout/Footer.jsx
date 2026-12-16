@@ -146,7 +146,7 @@ export default function Footer() {
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5">
-              <FooterLink to="/privacy">Privacy</FooterLink>
+              <FooterLink to="/privacy">Privacy &amp; analytics choices</FooterLink>
               <FooterLink to="/terms">Terms</FooterLink>
               <FooterLink to="/contact">Contact</FooterLink>
             </div>

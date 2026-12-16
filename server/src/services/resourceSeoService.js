@@ -192,8 +192,8 @@ async function metadataForPage(data) {
   // Hide a section whose wording depends on missing or replaced sources.
   const sections = guide.sections.filter(({ links }) => links.every(([ref]) => matches(ref)));
   if (sections.length) {
-    meta.studySections = sections.map(({ heading, text, links }) => ({
-      heading, text, links: links.map(([ref, label]) => ({ path: resourcePath(current.get(ref.id)), label })),
+    meta.studySections = sections.map(({ heading, text, source, links }) => ({
+      heading, text, ...(source && { source }), links: links.map(([ref, label]) => ({ path: resourcePath(current.get(ref.id)), label })),
     }));
   }
   return meta;

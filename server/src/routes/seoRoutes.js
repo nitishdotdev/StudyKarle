@@ -197,11 +197,12 @@ function renderResource(kind) {
         meta.fileSummary.topics.map((topic) => "<li>" + escapeHtml(topic) + "</li>").join("") + "</ul></section>"
       : "";
     const guide = meta.studySections?.length ? '<div data-study-guide>' +
-      meta.studySections.map(({ heading, text, links }) =>
+      meta.studySections.map(({ heading, text, source, links }) =>
         "<section><h2>" + escapeHtml(heading) + "</h2>" +
         (text ? "<p>" + escapeHtml(text) + "</p>" : "") +
         "<ul>" + links.map(({ path, label }) => "<li>" + internalLink(path, label) + "</li>").join("") +
-        "</ul></section>"
+        "</ul>" + (source ? '<a rel="noreferrer" href="' + escapeHtml(source.href) + '">' +
+          escapeHtml(source.label) + '</a>' : "") + "</section>"
       ).join("") + "</div>" : "";
     const answer = meta.answer ? "<p>" + escapeHtml(meta.answer) + "</p>" : "";
     const bodyHtml = '<nav aria-label="Academic location">' + crumbs.join(" / ") + "</nav>" +

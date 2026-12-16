@@ -11,16 +11,15 @@ function subjectSection({ id, name, aliases, path, rows }) {
   const list = rows.map(({ code, scheme, semester, page }) => {
     const source = subjectCodeSchemes[scheme];
     const scope = source.scope.replace(/^Year [12] /, "");
-    const keywords = `${name} ${aliases} ${scheme} semester ${semester}`.toLowerCase();
-    return `        <li data-code="${escape(code.toLowerCase())}" data-scheme="${scheme}" data-terms="${escape(keywords)}">
+    return `        <li data-code data-scheme="${scheme}" data-semester="${semester}">
           <strong>${escape(code)}</strong>
           <span>Semester ${semester} · ${source.label} ${escape(scope)}</span>
-          <a rel="noreferrer" href="${escape(source.scheme + "#page=" + page)}" aria-label="AKTU ${source.label} scheme for ${escape(name)}, page ${page} (PDF)">AKTU scheme, p. ${page}</a>
+          <a rel="noreferrer" href="${escape(source.scheme + "#page=" + page)}">${source.label} AKTU scheme, p. ${page} (PDF)</a>
         </li>`;
   }).join("\n");
 
   const resourceLink = path ? `\n      <p><a href="${escape(path)}">Browse ${escape(name)} resources</a></p>` : "";
-  return `    <section data-subject aria-labelledby="${id}">
+  return `    <section data-subject="${escape(aliases)}">
       <h3 id="${id}">${escape(name)}</h3>${resourceLink}
       <ul>
 ${list}
@@ -92,7 +91,8 @@ ${years}
 
     <h2>Why can a subject have two semester codes?</h2>
     <p>The 2022–23 Year 1 common scheme lists alternative courses in some slots, including Engineering Physics or Engineering Chemistry. Mathematics I is BAS103 in Semester 1 and Mathematics II is BAS203 in Semester 2. Match the other courses to your allocated group rather than assuming every option is compulsory.</p>
-    <p>The 2026–27 first-year CSE stream lists A-series codes with stream-specific titles. For example, AAS103D is Calculus and Linear Algebra, not the older BAS103 syllabus. ACS201 is a first-year course and is not the second-year BCS301 course.</p>
+    <p>The 2026–27 first-year CSE stream lists A-series codes with stream-specific titles. AAS103D is Calculus and Linear Algebra, not the older BAS103 syllabus. ACS201 is a first-year course, not the second-year BCS301 course.</p>
+    <p>In the 2026–27 CSE tables, AAS251 is the Semester 2 Applied Physics Lab. Language Lab and Environment &amp; Sustainability are non-credit alternatives, not two names for the same course. General Proficiency is separately listed as non-credit. Check your timetable and registration for your group.</p>
     <p>The 2023–24 Year 2 course table pairs Technical Communication with Universal Human Values, and Cyber Security with Python Programming. Check which semester your college assigns to each course.</p>
 
     <h2>Which Mathematics IV semester applies to me?</h2>

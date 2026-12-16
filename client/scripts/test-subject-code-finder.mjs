@@ -27,13 +27,13 @@ const verifiedSlots = {
     4: "BAS403 BAS401 BVE401 BCC401 BCC402 BCS401 BCS402 BCS403 BCS451 BCS452 BCS453",
   },
   "2026-27": {
-    1: "AAS103D AAS101E AAS102D ACS101",
-    2: "AAS203D AAS201E AAS202D ACS201",
+    1: "AAS101E AAS102D AAS103D AEE101A AEC101A ACS101 AAS104 AAS105 AAI101 AME101A AAS151 AAS152D AEE151A AEC151A ACE151E AID151 AAS153 AAC101 AGP151",
+    2: "AAS201E AAS202D AAS203D AEE201A AEC201A ACS201 AAS204 AAS205 AAI201 AME201A AAS251 AAS252D AEE251A AEC251A ACE251E AID251 AAS253 AAC201 AGP251",
   },
 };
 
-test("All 74 verified records retain their exact scheme, semester, year and source", () => {
-  assert.equal(allRows.length, 74);
+test("All 104 verified records retain their exact scheme, semester, year and source", () => {
+  assert.equal(allRows.length, 104);
   assert.equal(new Set(allRows.map(row => row.code)).size, allRows.length);
   assert.equal(new Set(subjectsByCode.map(subject => subject.id)).size, subjectsByCode.length);
   for (const [scheme, slots] of Object.entries(verifiedSlots)) {
@@ -46,15 +46,25 @@ test("All 74 verified records retain their exact scheme, semester, year and sour
     }
   }
 
-  const cited2026Pages = { AAS103D: 3, AAS203D: 9, AAS101E: 3, AAS201E: 9, AAS102D: 4, AAS202D: 9, ACS101: 2, ACS201: 7 };
+  const officialCse = subjectCodeSchemes["2026-27"];
+  assert.equal(new URL(officialCse.scheme).hostname, "fms.aktu.ac.in");
+  const cseContinued = {
+    1: "ACE151E AID151 AAS153 AAC101 AGP151",
+    2: "ACE251E AID251 AAS253 AAC201 AGP251",
+  };
+  const htmlByCode = Object.fromEntries([...html.matchAll(/<li data-code ([^>]*)>\s*<strong>([A-Z0-9]+)<\/strong>([\s\S]+?)<\/li>/g)]
+    .map(([, attributes, code, content]) => [code, { attributes, content }]));
+  assert.equal(Object.keys(htmlByCode).length, allRows.length);
   for (const { code, scheme, semester, page } of allRows) {
     const source = subjectCodeSchemes[scheme];
     const href = (source.scheme + "#page=" + page).replaceAll("&", "&amp;");
-    const record = html.match(new RegExp(`<li data-code="${code.toLowerCase()}"[^>]*>([\\s\\S]+?)</li>`))?.[1];
-    assert.ok(record?.includes(`<strong>${code}</strong>`), code);
-    assert.ok(record.includes(`Semester ${semester} · ${source.label}`), code);
-    assert.ok(record.includes(`href="${href}"`), code);
-    assert.equal(page, scheme === "2026-27" ? cited2026Pages[code] : (semester % 2 === 1 ? 2 : 3), code);
+    const { attributes, content } = htmlByCode[code];
+    assert.ok(attributes.includes(`data-scheme="${scheme}" data-semester="${semester}"`), code);
+    assert.ok(content.includes(`Semester ${semester} · ${source.label}`), code);
+    assert.ok(content.includes(`href="${href}"`), code);
+    assert.equal(page, scheme === "2026-27"
+      ? (semester === 1 ? 2 : 5) + Number(cseContinued[semester].split(" ").includes(code))
+      : (semester % 2 === 1 ? 2 : 3), code);
   }
 
   // A similar title or numeric suffix must not turn a newer course into
@@ -64,6 +74,9 @@ test("All 74 verified records retain their exact scheme, semester, year and sour
     assert.notEqual(subjectFor(oldCode).id, subjectFor(newCode).id);
     assert.equal(subjectFor(newCode).path, undefined);
   }
+  assert.ok(subjectsByCode.filter(({ rows }) => rows.some(({ scheme }) => scheme === "2026-27"))
+    .every(({ path, rows }) => !path && rows.every(({ scheme }) => scheme === "2026-27")));
+  assert.equal(subjectFor("ASS251"), undefined);
 });
 
 test("lab records are not aliases or unverified study-material links", () => {
@@ -72,6 +85,7 @@ test("lab records are not aliases or unverified study-material links", () => {
     ["BAS101", "BAS151"], ["BAS202", "BAS252"], ["BCS101", "BCS151"], ["BCS201", "BCS251"],
     ["BCS301", "BCS351"], ["BCS302", "BCS352"], ["BCS401", "BCS451"], ["BCS403", "BCS452"],
     ["KCS301", "KCS351"], ["KCS302", "KCS352"], ["KCS303", "KCS353"], ["KCS403", "KCS452"],
+    ["AAS201E", "AAS251"], ["AAS102D", "AAS152D"], ["AEE201A", "AEE251A"], ["AEC101A", "AEC151A"],
   ]) {
     assert.notEqual(find(theory).id, find(practical).id);
     assert.match(find(practical).name, /Lab$/);
@@ -83,6 +97,10 @@ test("lab records are not aliases or unverified study-material links", () => {
   assert.equal(find("KCS353").name, "Discrete Structure and Logic Lab");
   assert.equal(find("BCS453").name, "Cyber Security Workshop");
   assert.equal(find("KCS453").name, "Python Language Programming Lab");
+  assert.notEqual(find("ACE251E").id, find("AID251").id);
+  assert.equal(find("AAS253").name, "Language Lab");
+  assert.equal(find("AAC201").name, "Environment & Sustainability");
+  assert.equal(find("AGP251").name, "General Proficiency");
 });
 
 test("the canonical page works without JS, preserves local-only behavior and stays lightweight", async () => {
@@ -90,7 +108,7 @@ test("the canonical page works without JS, preserves local-only behavior and sta
   assert.equal((html.match(/rel="canonical"/g) || []).length, 1);
   assert.ok(html.includes(`rel="canonical" href="${site}${subjectCodeFinderPath}"`));
   assert.match(html, /name="robots" content="index, follow/);
-  assert.equal((html.match(/<li data-code=/g) || []).length, allRows.length);
+  assert.equal((html.match(/<li data-code /g) || []).length, allRows.length);
   assert.match(html, /id="finder-filter" hidden/);
   assert.match(html, /<label for="finder-scheme">Academic scheme<\/label>/);
   assert.match(html, /<h2 id="year-1">Year 1<\/h2>[\s\S]+<h2 id="year-2">Year 2<\/h2>/);
@@ -117,9 +135,14 @@ function testUI() {
   const makeGroup = ({ name, aliases, rows }) => {
     const items = rows.map(({ code, scheme, semester }) => ({
       hidden: false,
-      dataset: { code: code.toLowerCase(), scheme, terms: `${name} ${aliases} ${scheme} semester ${semester}`.toLowerCase() },
+      dataset: { scheme, semester },
+      querySelector: () => ({ textContent: code }),
     }));
-    return { hidden: false, items, querySelectorAll: () => items };
+    return {
+      hidden: false, items, dataset: { subject: aliases },
+      querySelector: () => ({ textContent: name }),
+      querySelectorAll: () => items,
+    };
   };
   const years = [1, 2].map((year) => {
     const groups = subjectsByCode.filter((item) => item.year === year).map(makeGroup);
@@ -133,7 +156,7 @@ function testUI() {
   const elements = { "finder-filter": controls, "finder-status": status, "subject-query": input, "finder-scheme": scheme };
   runInNewContext(toolScript, { document: { getElementById: (id) => elements[id], querySelectorAll: () => years } });
   assert.equal(controls.hidden, false);
-  assert.equal(status.textContent, "74 matching codes.");
+  assert.equal(status.textContent, "104 matching codes.");
   return (value, schemeValue = "") => {
     input.value = value;
     if (schemeValue !== scheme.value) {
@@ -146,7 +169,8 @@ function testUI() {
       assert.equal(year.hidden, year.groups.every(({ hidden }) => hidden));
     }
     return {
-      codes: years.flatMap(({ groups }) => groups.flatMap(({ items }) => items.filter(({ hidden }) => !hidden).map(({ dataset }) => dataset.code))),
+      codes: years.flatMap(({ groups }) => groups.flatMap(({ items }) => items.filter(({ hidden }) => !hidden)
+        .map((item) => item.querySelector("strong").textContent.toLowerCase()))),
       status: status.textContent,
     };
   };
@@ -161,7 +185,7 @@ test("exact codes keep suffixes and both the text and scheme filters work", () =
   assert.deepEqual(filter("aas 103d").codes, ["aas103d"]);
   assert.deepEqual(filter("aas103", "2026-27").codes, []);
   assert.deepEqual(filter("physics", "2022-23").codes, ["bas101", "bas201", "bas151", "bas251"]);
-  assert.deepEqual(filter("physics", "2026-27").codes, ["aas101e", "aas201e"]);
+  assert.deepEqual(filter("physics", "2026-27").codes, ["aas101e", "aas201e", "aas151", "aas251"]);
   assert.deepEqual(filter("data structure", "2026-27").codes, ["acs201"]);
   assert.deepEqual(filter("data structure", "2023-24").codes, ["bcs301", "bcs351"]);
   assert.deepEqual(filter("DS lab", "2023-24").codes, ["bcs351"]);
@@ -171,10 +195,17 @@ test("exact codes keep suffixes and both the text and scheme filters work", () =
   assert.deepEqual(filter("KCS-403", "2023-24").codes, []);
   assert.deepEqual(filter("KCS-403", "2019-20").codes, ["kcs403"]);
   assert.deepEqual(filter("tafl").codes, ["bcs402", "kcs402"]);
-  assert.deepEqual(filter("2026–27").codes, ["aas103d", "aas203d", "aas101e", "aas201e", "aas102d", "aas202d", "acs101", "acs201"]);
-  assert.deepEqual(filter("semester 2", "2026-27").codes, ["aas203d", "aas201e", "aas202d", "acs201"]);
+  assert.deepEqual(filter("2026–27").codes.sort(), Object.values(verifiedSlots["2026-27"]).join(" ").toLowerCase().split(" ").sort());
+  assert.deepEqual(filter("semester 2", "2026-27").codes.sort(), verifiedSlots["2026-27"][2].toLowerCase().split(" ").sort());
+  assert.deepEqual(filter("AEE 151A").codes, ["aee151a"]);
+  assert.deepEqual(filter("AEE 151").codes, []);
+  assert.deepEqual(filter("AAS251", "2026-27").codes, ["aas251"]);
+  assert.deepEqual(filter("ASS251").codes, []);
+  assert.deepEqual(filter("drawing lab", "2026-27").codes, ["ace151e", "ace251e"]);
+  assert.deepEqual(filter("prompt engineering", "2026-27").codes, ["aai101", "aai201"]);
+  assert.deepEqual(filter("non-credit", "2026-27").codes, ["aas153", "aas253", "aac101", "aac201", "agp151", "agp251"]);
   assert.deepEqual(filter("maths 4").codes, ["bas303", "bas403", "kas302", "kas402"]);
   assert.deepEqual(filter("DSTL").codes, ["bcs303", "kcs303", "kcs353"]);
   assert.match(filter("XYZ000").status, /^No matching codes in this guide/);
-  assert.equal(filter("").codes.length, 74);
+  assert.equal(filter("").codes.length, 104);
 });

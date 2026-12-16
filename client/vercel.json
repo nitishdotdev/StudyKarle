@@ -256,6 +256,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/tools/aktu-subject-code-finder",
+      "destination": "/tools/aktu-subject-code-finder/index.html"
+    },
+    {
       "source": "/features",
       "destination": "/features/index.html"
     },

@@ -52,9 +52,10 @@ after(async () => {
 });
 const route = (ref) => "/seo/" + ref.kind.replace("file", "resource") + "/" + ref.id + "/" + ref.slug;
 
-test("all nine guides agree in public HTML and metadata, with canonical gated links", async () => {
-  assert.equal(guides.size, 9);
+test("all verified guides agree in public HTML and metadata, with canonical gated links", async () => {
+  assert.equal(guides.size, 10);
   const sitemap = await (await fetch(origin + "/seo/sitemap.xml")).text();
+  assert.equal(sitemap.split("<loc>" + site + "/tools/aktu-subject-code-finder</loc>").length - 1, 1);
   for (const { target, sections, summary } of guides.values()) {
     const response = await fetch(origin + route(target));
     assert.equal(response.status, 200, target.slug);
@@ -71,7 +72,7 @@ test("all nine guides agree in public HTML and metadata, with canonical gated li
     for (const section of seo.studySections) {
       if (section.source) {
         const { href, label } = section.source;
-        assert.match(href, /^https:\/\/fms\.aktu\.ac\.in\/Resources\/aktu\/pdf\/syllabus\/Syllabus2324\/(?:B\.Tech_2nd_Yr_CSE_v3\.pdf#page=[2367]|Mathematics-III_Mathematics_IV_Mathematics_V\.pdf#page=3)$/);
+        assert.match(href, /^https:\/\/fms\.aktu\.ac\.in\/Resources\/aktu\/pdf\/syllabus\/Syllabus2324\/(?:B\.Tech_2nd_Yr_CSE_v3\.pdf#page=[23467]|Mathematics-III_Mathematics_IV_Mathematics_V\.pdf#page=3)$/);
         assert.ok(html.includes('<a rel="noreferrer" href="' + href + '">' + label + '</a>'));
       }
       assert.ok(html.includes("<h2>" + section.heading + "</h2>"));
@@ -94,6 +95,11 @@ test("all nine guides agree in public HTML and metadata, with canonical gated li
       assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);
       assert.equal(seo.studySections[0].links.length, 5);
       assert.doesNotMatch(html, /2025/);
+    }
+    if (target.slug === "ds") {
+      assert.match(html, /BCS301 revision roadmap/);
+      assert.match(html, /href="\/explore\/f\/11nTiupTAjO10IvyO4oJL039VWDjGzK2h\/quesn">Choose a Data Structures exam paper/);
+      assert.doesNotMatch(html, /2022–23/);
     }
     if (target.slug === "quesn") assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
     if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);

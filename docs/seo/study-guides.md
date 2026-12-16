@@ -42,3 +42,9 @@ Run `node server/scripts/review-academic-inventory.js < "$PRIVATE_CATALOG" > "$P
 3. Only inspected university theory papers can have `examHeaders` entries: each needs `header: "university-theory"`, a printed `code`, consecutive `session` such as `2023–24`, numeric `semester` and 1-based `page`. A paper bundle needs distinct headers. Use `mixed` or `unreadable` for ambiguous scans. Practice sets, internal tests, revision guides and banks cannot acquire exam headers. Do not record candidate identifiers. This validates evidence structure, not its truth.
 4. Re-run against fresh public metadata. Exit 2 means gaps in the folder tree, unmatched records, stale evidence or invalid reviews. A file without evidence remains unreviewed even when listed in a sitemap. A missing sitemap entry is not proof that a page should be indexed. Review consent, licence scope and paid access independently. Never treat a source check as clearance to distribute, promote or monetize a file.
 5. Only after human editorial and rights review, update the controlled references in the public guide registry. No private review record is imported into the runtime. Keep the restricted evidence ledger in the existing workspace.
+
+## AKTU subject code finder
+
+The static finder covers ten verified codes across four Year 2 subjects. Each row records the effective scheme and semester independently of the StudyKarle folder layout, and links to the AKTU scheme page. It does not select a scheme for a student, label papers, or change resource access. Do not combine newer and older codes into a single syllabus.
+
+Extend `client/src/content/aktu-subject-codes.mjs` only after checking the official scheme and matching the catalog URL. Check that the unfiltered indexable page, local filter and lesson links agree. The page does not boot the application, request student information, or collect analytics.

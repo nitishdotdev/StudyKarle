@@ -1,3 +1,5 @@
+import { subjectCodeFinderPath } from "./aktu-subject-codes.mjs";
+
 export const accessGuide = {
   heading: "How StudyKarle Access Works",
   intro: "Browse notes and question-paper listings before deciding which protected files you want to open.",
@@ -5,6 +7,11 @@ export const accessGuide = {
     {
       title: "Browse by year and semester",
       description: "Open Browse Resources, choose a folder, and find notes, previous-year papers, assignments or lab material for your subject.",
+      helper: {
+        question: "Not sure which syllabus applies?",
+        path: subjectCodeFinderPath,
+        label: "Check your AKTU subject code",
+      },
     },
     {
       title: "Open the file you need",

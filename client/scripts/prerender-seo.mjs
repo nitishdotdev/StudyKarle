@@ -146,8 +146,10 @@ function renderPage(path, page) {
       `<li><a class="text-primary underline" href="${escapeHtml(path)}">${escapeHtml(label)}</a></li>`).join("") + '</ul></nav>'
     : browseLink;
   const accessSteps = path === "/how-it-works"
-    ? '<ol class="list-decimal space-y-5 pl-6">' + accessGuide.steps.map(({ title, description }) =>
-      `<li><h2 class="font-semibold">${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></li>`).join("") + '</ol>'
+    ? '<ol class="list-decimal space-y-5 pl-6">' + accessGuide.steps.map(({ title, description, helper }) =>
+      `<li><h2 class="font-semibold">${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p>${
+        helper ? `<p>${escapeHtml(helper.question)} <a class="text-primary underline" href="${escapeHtml(helper.path)}">${escapeHtml(helper.label)}</a>.</p>` : ""
+      }</li>`).join("") + '</ol>'
     : "";
   const body = `
     <div id="root">

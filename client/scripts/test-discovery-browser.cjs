@@ -105,15 +105,15 @@ test("the public dashboard links to Year 2 and client navigation applies the cat
   t.after(() => fallback.close());
   const staticPage = await fallback.newPage();
   await staticPage.goto(origin + "/explore/index.html");
-  const { academicCollections } = await import("../src/content/academic-collections.mjs");
-  for (const { label, path: collectionPath } of academicCollections) {
+  const { academicDiscoveryLinks } = await import("../src/content/academic-collections.mjs");
+  for (const { label, path: collectionPath } of academicDiscoveryLinks) {
     assert.equal(await staticPage.getByRole("link", { name: label, exact: true }).getAttribute("href"), collectionPath);
   }
 
   const seo = { path, title: heading + " | StudyKarle", description, heading, answer: description, pageType: "CollectionPage", extraGraph: [breadcrumb], noindex: false };
   const { page } = await fixture(t, { yearTwo: { node, seo, ancestors: [], folders: semesters, files: [] } });
   await page.goto(origin + "/explore");
-  for (const { label, path: collectionPath } of academicCollections) {
+  for (const { label, path: collectionPath } of academicDiscoveryLinks) {
     assert.equal(await page.getByRole("link", { name: label, exact: true }).getAttribute("href"), collectionPath);
   }
   await page.getByRole("link", { name: /^Year 2/ }).click();
@@ -776,4 +776,43 @@ test("public catalog HTML never overrides another path, a real removal or a deni
     }
     await page.close();
   }
+});
+
+// The Year 1 hub has no file summary or curated study sections. Its server
+// collection and ordinary links must still be readable when JS boots but
+// the API is not accessible to the crawler.
+test("the new Year 1 collection keeps its headings and group links without API access", async (t) => {
+  const { academicDiscoveryLinks } = await import("../src/content/academic-collections.mjs");
+  const hub = academicDiscoveryLinks.find(({ path }) => path.endsWith("/year-1"));
+  const groups = academicDiscoveryLinks.filter(({ path }) => /-(physics|chemistry)-group$/.test(path));
+  assert.ok(hub);
+  assert.equal(groups.length, 2);
+  const { page, writes } = await fixture(t, { mobile: true });
+  const requested = origin + "/api/public/library/nodes/" + hub.path.split("/").at(-2);
+  const headline = "AKTU B.Tech First-Year Notes and Question Papers";
+  const canonical = "https://www.studykarle.me" + hub.path;
+  const doc = '<!doctype html><html lang="en"><head><title>' + headline +
+    ' | StudyKarle</title><meta name="robots" content="index, follow">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<link rel="canonical" href="' + canonical + '">' +
+    '<script type="module" src="/resource-app.js"></script></head>' +
+    '<body><div id="root" data-catalog-path="' + hub.path + '"><div class="catalog-fallback">' +
+    '<main><h1>' + headline + '</h1><p>Find your first-year subject group.</p><ul>' +
+    groups.map(({ path, label }) => '<li><a href="' + path + '">' + label + '</a></li>').join("") +
+    '</ul></main></div></div></body></html>';
+  await page.route(origin + hub.path, route => route.fulfill({ contentType: "text/html", body: doc }));
+  await page.route(origin + "/api/auth/me", route => route.abort());
+  await page.route(requested, route => route.abort());
+  const attempted = page.waitForEvent("requestfailed", r => r.url() === requested);
+  await page.goto(origin + hub.path);
+  await attempted;
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.title(), headline + " | StudyKarle");
+  assert.equal(await page.locator("link[rel=canonical]").getAttribute("href"), canonical);
+  assert.equal(await page.locator("meta[name=robots]").getAttribute("content"), "index, follow");
+  assert.deepEqual(await page.locator("h1").allTextContents(), [headline]);
+  assert.equal(await page.locator("[data-study-guide]").count(), 0);
+  assert.deepEqual(await page.locator("main a").evaluateAll(links => links.map(a => a.getAttribute("href"))), groups.map(g => g.path));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(writes, []);
 });

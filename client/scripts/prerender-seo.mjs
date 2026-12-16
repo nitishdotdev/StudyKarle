@@ -1,5 +1,5 @@
 import { accessGuide } from "../src/content/access-guide.mjs";
-import { academicCollections } from "../src/content/academic-collections.mjs";
+import { academicDiscoveryLinks } from "../src/content/academic-collections.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const root = new URL("../dist/", import.meta.url);
@@ -142,7 +142,7 @@ function renderPage(path, page) {
     ${page.noindex ? "" : `<script id="studykarle-schema" type="application/ld+json">${schema}</script>`}`;
   const browseLink = '<p><a class="text-primary underline" href="/explore">Browse the StudyKarle resource library</a></p>';
   const discoveryLink = path === "/explore"
-    ? '<nav aria-label="Academic collections"><ul class="space-y-2">' + academicCollections.map(({ path, label }) =>
+    ? '<nav aria-label="Academic collections"><ul class="space-y-2">' + academicDiscoveryLinks.map(({ path, label }) =>
       `<li><a class="text-primary underline" href="${escapeHtml(path)}">${escapeHtml(label)}</a></li>`).join("") + '</ul></nav>'
     : browseLink;
   const accessSteps = path === "/how-it-works"

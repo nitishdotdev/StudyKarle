@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { accessGuide } from "../src/content/access-guide.mjs";
-import { academicCollections } from "../src/content/academic-collections.mjs";
+import { academicCollections, academicDiscoveryLinks } from "../src/content/academic-collections.mjs";
 
 const root = new URL("../dist/", import.meta.url);
 const landingSource = await readFile(
@@ -94,10 +94,13 @@ for (const page of pages) {
 
 const explore = await readFile(new URL("explore/index.html", root), "utf8");
 const llms = await readFile(new URL("llms.txt", root), "utf8");
-for (const { path } of academicCollections) {
-  if (!explore.includes(`href="${path}"`) || !llms.includes(site + path)) {
-    throw new Error(`${path} must be discoverable from built Explore HTML and llms.txt`);
+for (const { path } of academicDiscoveryLinks) {
+  if (!explore.includes(`href="${path}"`)) {
+    throw new Error(`${path} must be discoverable from built Explore HTML`);
   }
+}
+for (const { path } of academicCollections) {
+  if (!llms.includes(site + path)) throw new Error(`${path} must remain discoverable from llms.txt`);
 }
 if (llms.includes("/aktu-study-guide")) throw new Error("llms.txt links to the retired guide");
 

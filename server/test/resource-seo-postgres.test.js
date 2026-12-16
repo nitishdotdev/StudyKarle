@@ -25,6 +25,9 @@ const yearTwoSubjects = [
 ];
 const nodes = [
   ["year-one", "seo-root-fixture", "Year 1"],
+  ["other-year-one", "seo-root-fixture", "Year 1"],
+  ["other-year-one-child", "other-year-one", "Notes"],
+  ["chemistry-group", "year-one", "Sem 2(Chemistry Group)"],
   ["physics-group", "year-one", "Sem 1(Physics Group)"],
   ["first-year-notes", "physics-group", "Notes"],
   ["math-one", "first-year-notes", "Maths -1"],
@@ -65,6 +68,7 @@ const catalogIds = {
   "tc-unit-wise": "1YBNnw3ovnCEfrqdSrYIl1MEoOGq5oSRQ",
   "year-two": "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc",
   "year-one": "1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7",
+  "chemistry-group": "1JQ6t2kwySe4a0qv8evcWhdvrvG5s_97T",
   "physics-group": "1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU",
   "first-year-notes": "1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR",
   "math-one": "18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU",
@@ -294,10 +298,10 @@ test("the Year 2 collection and every subject share metadata and crawlable listi
   assert.equal(descriptions.size, collections.length);
 });
 
-test("only the reviewed Year 2 parent gains eligibility, at its expected library position", async () => {
+test("only the reviewed Year 2 folder gains eligibility among the Year 2 aliases, at its expected library position", async () => {
   const canonical = "/seo/folder/" + id("year-two") + "/year-2";
   const folders = [
-    [id("year-one"), "year-1"],
+    [id("other-year-one"), "year-1"],
     [id("other-year-two"), "year-2"],
     [id("year-three"), "year-3"],
   ];
@@ -398,5 +402,43 @@ test("deep public file details reuse the file and immediate-parent metadata read
     assert.equal(queries.filter((bindings) => bindings.includes(folderId)).length, 1);
   } finally {
     db.removeListener("query", countQuery);
+  }
+});
+
+test("only the existing Year 1 hub at root with both reviewed groups is indexable", async () => {
+  const path = "/explore/f/" + id("year-one") + "/year-1";
+  const route = origin + "/seo/folder/" + id("year-one") + "/year-1";
+  const sitemap = () => fetch(origin + "/seo/sitemap.xml").then(r => r.text());
+  const page = await fetch(route);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("x-robots-tag"), null);
+  assert.match(html, /name="robots" content="index, follow, max-image-preview:large"/);
+  assert.ok(html.includes('rel="canonical" href="' + site + path + '"'));
+  assert.match(html, /<h1>AKTU B.Tech First-Year Notes and Question Papers<\/h1>/);
+  assert.match(html, /Match the subjects to your college timetable/);
+  assert.match(html, /Protected files require approved StudyKarle access/);
+  for (const [key, slug] of [["physics-group", "sem-1-physics-group"], ["chemistry-group", "sem-2-chemistry-group"]]) {
+    assert.ok(html.includes('href="/explore/f/' + id(key) + '/' + slug + '"'));
+  }
+  assert.equal((await sitemap()).split("<loc>" + site + path + "</loc>").length, 2);
+  const alias = await fetch(route.replace(/year-1$/, "first-year"), { redirect: "manual" });
+  assert.equal(alias.status, 301);
+  assert.equal(alias.headers.get("location"), path);
+
+  for (const [key, temporaryParent, originalParent] of [
+    ["year-one", id("sem3"), "seo-root-fixture"],
+    ["chemistry-group", id("year-three"), id("year-one")],
+  ]) {
+    await db("drive_nodes").where({ drive_id: id(key) }).update({ parent_drive_id: temporaryParent });
+    try {
+      const rejected = await fetch(route);
+      assert.equal(rejected.status, 200);
+      assert.equal(rejected.headers.get("x-robots-tag"), "noindex, nofollow");
+      assert.doesNotMatch(await rejected.text(), /AKTU B.Tech First-Year Notes and Question Papers/);
+      assert.ok(!(await sitemap()).includes("<loc>" + site + path + "</loc>"));
+    } finally {
+      await db("drive_nodes").where({ drive_id: id(key) }).update({ parent_drive_id: originalParent });
+    }
   }
 });

@@ -19,7 +19,7 @@ import { fetchDriveRoot } from "../api/driveApi";
 import { publicRoot, publicThumbnailUrl } from "../api/publicLibraryApi";
 import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
 import { readRecentResources, rememberResource, clearRecentResources } from "../utils/recentResources";
-import { academicCollections } from "../content/academic-collections.mjs";
+import { academicDiscoveryLinks } from "../content/academic-collections.mjs";
 
 // One dashboard for students and guests. Signed-in students read the drive
 // mirror; guests read the public catalog. Both use the same layout, cards and
@@ -98,7 +98,7 @@ function LibraryDashboard({ isGuest, year, userId }) {
         {isGuest && !year ? (
           <nav aria-label="Academic collections" className="mb-6">
             <ul className="flex flex-wrap gap-x-5 gap-y-2">
-              {academicCollections.map(({ path, label }) => (
+              {academicDiscoveryLinks.map(({ path, label }) => (
                 <li key={path}><Link className="text-primary underline" to={path}>{label}</Link></li>
               ))}
             </ul>

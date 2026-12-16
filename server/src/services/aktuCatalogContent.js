@@ -58,7 +58,7 @@ module.exports = Object.freeze({
     slug: "tc",
     label: "Technical Communication (BAS401)",
     heading: "AKTU Technical Communication (BAS401) Notes and Questions",
-    answer: "Find AKTU Semester 4 Technical Communication notes and important practice questions for BAS401. Open the notes folder and the separate question files to plan your revision.",
+    answer: "This Semester 4 collection covers AKTU Technical Communication (BAS401). If your branch takes the subject in Semester 3, check the BAS301 syllabus instead.",
   },
   // Existing Semester 4 catalog entry. This is presentation only: it must
   // not make a moved or out-of-scope folder indexable.
@@ -172,8 +172,9 @@ module.exports = Object.freeze({
   "13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX": {
     slug: "m4",
     label: "Engineering Mathematics IV (M4)",
-    heading: "AKTU Mathematics IV (M4) Notes, Formulae and PYQs",
-    answer: "Browse unit-wise Engineering Mathematics IV notes, a formula sheet, assignments and previous-year questions. The questions folder also includes unit practice sets.",
+    listingLabel: "Mathematics IV (M4, BAS303)",
+    heading: "AKTU Mathematics IV (M4, BAS303) Notes, Formulae and PYQs",
+    answer: "AKTU Mathematics IV is BAS303 in Semester 3 or BAS403 in Semester 4 under the 2023–24 CSE and allied scheme. Check your branch and semester before choosing a paper.",
   },
   "1VbGYlHd-4qZqSuejA4ypnwonQz1TXtRW": {
     slug: "quesn",
@@ -183,7 +184,7 @@ module.exports = Object.freeze({
   "11nTiupTAjO10IvyO4oJL039VWDjGzK2h": {
     slug: "quesn",
     heading: "AKTU Data Structures (DS) Previous-Year Question Papers",
-    answer: "Find Data Structures previous-year papers labelled KCS-301 and BCS-301, alongside important numericals and programming questions. Use the code on your exam schedule to select a paper.",
+    answer: "Choose an AKTU Data Structures paper by exam session, then use the numericals and programs to practise individual problems.",
   },
   "1TUD6BcJyd7a6fJCTgL_UVNSiUBEP97OU": {
     slug: "quesn",

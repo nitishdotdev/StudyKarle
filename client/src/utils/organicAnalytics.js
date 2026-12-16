@@ -4,10 +4,18 @@ const site = "https://www.studykarle.me";
 const measurementId = import.meta.env.VITE_GA4_MEASUREMENT_ID;
 const consentKey = "studykarle-analytics";
 const publicPaths = new Set(["/", "/explore", "/how-it-works", ...academicCollections.map(({ path }) => path)]);
-const checkoutPath = "/access/guest";
-const checkoutEvents = new Set(["checkout_started", "payment_proof_submitted"]);
 let initialized = false;
 let lastPage = null;
+let storageBlocked = false;
+
+export function browserDeclinesAnalytics() {
+  return window.navigator?.globalPrivacyControl === true || window.navigator?.doNotTrack === "1";
+}
+
+function disable() {
+  if (initialized) window["ga-disable-" + measurementId] = true;
+  lastPage = null;
+}
 
 export function organicAnalyticsAvailable() {
   return window.location.origin === site && /^G-[A-Z0-9]+$/.test(measurementId || "");
@@ -22,16 +30,22 @@ export function getAnalyticsChoice() {
 }
 
 export function setAnalyticsChoice(choice) {
+  if (choice !== "allow" && choice !== "decline") return false;
+  if (choice === "decline") disable();
   try {
     localStorage.setItem(consentKey, choice);
+    storageBlocked = false;
+    return true;
   } catch {
+    // A denied storage write must not leave an earlier opt-in active in this tab.
+    storageBlocked = true;
+    disable();
     return false;
   }
-  if (choice !== "allow" && initialized) {
-    window["ga-disable-" + measurementId] = true;
-    lastPage = null;
-  }
-  return true;
+}
+
+function consented() {
+  return !storageBlocked && !browserDeclinesAnalytics() && getAnalyticsChoice() === "allow";
 }
 
 function referrerOrigin() {
@@ -47,12 +61,18 @@ function send() {
   window.dataLayer.push(arguments);
 }
 
+export function isConfirmedGuest({ loading, isAuthenticated, sessionError }) {
+  return loading === false && isAuthenticated === false && sessionError === null;
+}
+
 export function syncOrganicAnalytics(path, guest) {
   path = path.replace(/\/+$/, "") || "/";
   if (!organicAnalyticsAvailable()) return;
-  const allowed = guest && getAnalyticsChoice() === "allow";
-  const publicPage = publicPaths.has(path);
-  if (initialized) window["ga-disable-" + measurementId] = !(allowed && (publicPage || path === checkoutPath));
+  const { pathname, search, hash } = window.location;
+  const allowed = guest && consented() && (pathname.replace(/\/+$/, "") || "/") === path;
+  // Never initialize the tag with an arbitrary URL, search query or fragment.
+  const publicPage = publicPaths.has(path) && !search && !hash;
+  if (initialized) window["ga-disable-" + measurementId] = !(allowed && publicPage);
   if (!allowed || !publicPage) {
     lastPage = null;
     return;
@@ -62,9 +82,17 @@ export function syncOrganicAnalytics(path, guest) {
   if (!initialized) {
     initialized = true;
     window.dataLayer = window.dataLayer || [];
+    // Basic consent mode: nothing, including the library, loads before opt-in.
+    send("consent", "default", {
+      analytics_storage: "granted",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    });
     send("js", new Date());
     send("config", measurementId, {
       send_page_view: false,
+      cookie_domain: "none",
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
       page_location: pageLocation,
@@ -85,18 +113,5 @@ export function syncOrganicAnalytics(path, guest) {
     page_location: pageLocation,
     page_referrer: referrerOrigin(),
     page_title: "StudyKarle " + path,
-  });
-}
-
-// Only record an existing, opted-in anonymous visit. The caller supplies no
-// checkout data, and the event uses a fixed URL without query parameters.
-export function recordGuestCheckout(event) {
-  if (!initialized || getAnalyticsChoice() !== "allow" || !checkoutEvents.has(event) ||
-      window["ga-disable-" + measurementId] || window.location.pathname !== checkoutPath) return;
-  send("event", event, {
-    send_to: measurementId,
-    page_location: site + checkoutPath,
-    page_referrer: "",
-    page_title: "StudyKarle access",
   });
 }

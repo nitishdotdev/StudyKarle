@@ -225,6 +225,24 @@ test("the public question bank shows its unit guide without opening the protecte
   assert.deepEqual(writes, []);
 });
 
+test("reviewed file guides keep the mobile access action above topics and link only to catalog pages", async (t) => {
+  const path = "/resource/" + file.nodeId + "/" + file.slug;
+  const related = "/explore/f/fixture-unit/notes";
+  const { page, writes } = await fixture(t, { mobile: true, resource: { node: file, ancestors: [],
+    seo: { path, heading: file.name, title: file.name + " | StudyKarle", description: "Example",
+      fileSummary: { intro: "Fixture revision material.", topics: ["Bus connections.", "Addressing modes."] },
+      studySections: [{ heading: "Continue with COA", links: [{ path: related, label: "Unit notes" }] }],
+      accessNotice: "Protected files require approved StudyKarle access." } } });
+  await page.goto(origin + path);
+  const open = page.getByRole("link", { name: "Open File", exact: true });
+  const topics = page.getByRole("heading", { name: "What’s inside" });
+  await topics.waitFor();
+  assert.ok((await open.boundingBox()).y < (await topics.boundingBox()).y);
+  assert.equal(await open.getAttribute("href"), "/access/guest?resource=" + file.nodeId);
+  assert.equal(await page.getByRole("link", { name: "Unit notes", exact: true }).getAttribute("href"), related);
+  assert.deepEqual(writes, []);
+});
+
 const GUEST_DESKTOP = ["Dashboard", "Search", "Get Access", "Help & Support"];
 const GUEST_MOBILE = ["Dashboard", "Search", "Get Access", "Settings"];
 const STUDENT_DESKTOP = ["Dashboard", "Search", "Saved Notes", "Community Upload", "Feedback", "Help & Support", "Settings"];
@@ -702,4 +720,99 @@ test("unlisted ligature under the catalog wrapper uses original local font", asy
   await page.evaluate(() => document.fonts.ready);
   await assertRenderedSymbol(wrapper.locator('[data-catalog-symbol="visibility_off"]'), "Material Symbols Outlined");
   assert.ok(fonts.has(FULL_ICON_FONT));
+});
+
+// Use the real resource bootstrap and deliberately block the same two XHRs
+// that a reader respecting the site's /api/ exclusion cannot make.
+async function directCatalog(t, { resource = false, response = 0, mismatch = false } = {}) {
+  const { page, writes } = await fixture(t, { mobile: true });
+  const path = resource ? "/resource/" + file.nodeId + "/" + file.slug
+    : "/explore/f/" + folders[0].nodeId + "/" + folders[0].slug;
+  const requested = resource ? "/api/public/library/files/" + file.nodeId : "/api/public/library/nodes/" + folders[0].nodeId;
+  const destination = resource ? "/access/guest?resource=" + file.nodeId : "/resource/" + file.nodeId + "/" + file.slug;
+  const markup = '<!doctype html><html lang="en"><head><title>Verified public guide</title>' +
+    '<link rel="canonical" href="https://www.studykarle.me' + path + '">' +
+    '<meta name="robots" content="index, follow"><script type="module" src="/resource-app.js"></script></head>' +
+    '<body><div id="root" data-catalog-path="' + (mismatch ? path + "-old" : path) + '">' +
+    '<div class="catalog-fallback"><main><h1>Verified public guide</h1><p>Checked academic context.</p>' +
+    '<a href="' + destination + '">' + (resource ? "Open File" : "Related public resource") + '</a></main></div></div></body></html>';
+  await page.route(origin + path, (route) => route.fulfill({ contentType: "text/html", body: markup }));
+  await page.route(origin + "/api/auth/me", (route) => route.abort());
+  await page.route(origin + requested, (route) => response
+    ? route.fulfill({ status: response, json: { success: false, message: "Catalog request declined." } })
+    : route.abort());
+  const settled = page.waitForEvent(response ? "response" : "requestfailed", r => r.url() === origin + requested);
+  await page.goto(origin + path);
+  await settled;
+  await page.waitForLoadState("networkidle");
+  assert.deepEqual(writes, []);
+  return { page, path, destination };
+}
+
+test("public catalog HTML and protected actions survive blocked metadata and temporary outages", async (t) => {
+  for (const [resource, response] of [[false, 0], [true, 0], [false, 503], [true, 429]]) {
+    const { page, path, destination } = await directCatalog(t, { resource, response });
+    assert.equal(await page.title(), "Verified public guide");
+    assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://www.studykarle.me" + path);
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "index, follow");
+    assert.deepEqual(await page.locator("h1").allTextContents(), ["Verified public guide"]);
+    assert.equal(await page.getByText("Checked academic context.").count(), 1);
+    assert.equal(await page.locator("main a").getAttribute("href"), destination);
+    assert.equal(await page.locator('a[href^="/drive/"], a[href^="/api/"]').count(), 0);
+    await page.close();
+  }
+});
+
+test("public catalog HTML never overrides another path, a real removal or a denial", async (t) => {
+  for (const options of [{ response: 404 }, { resource: true, response: 410 },
+    { resource: true, response: 403 }, { mismatch: true }]) {
+    const { page } = await directCatalog(t, options);
+    assert.equal(await page.locator(".catalog-fallback").count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Verified public guide" }).count(), 0);
+    assert.equal(await page.getByText("Checked academic context.").count(), 0);
+    if (options.resource) {
+      assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
+      assert.equal(await page.locator('link[rel="canonical"]').count(), 0);
+    }
+    await page.close();
+  }
+});
+
+// The Year 1 hub has no file summary or curated study sections. Its server
+// collection and ordinary links must still be readable when JS boots but
+// the API is not accessible to the crawler.
+test("the new Year 1 collection keeps its headings and group links without API access", async (t) => {
+  const { academicDiscoveryLinks } = await import("../src/content/academic-collections.mjs");
+  const hub = academicDiscoveryLinks.find(({ path }) => path.endsWith("/year-1"));
+  const groups = academicDiscoveryLinks.filter(({ path }) => /-(physics|chemistry)-group$/.test(path));
+  assert.ok(hub);
+  assert.equal(groups.length, 2);
+  const { page, writes } = await fixture(t, { mobile: true });
+  const requested = origin + "/api/public/library/nodes/" + hub.path.split("/").at(-2);
+  const headline = "AKTU B.Tech First-Year Notes and Question Papers";
+  const canonical = "https://www.studykarle.me" + hub.path;
+  const doc = '<!doctype html><html lang="en"><head><title>' + headline +
+    ' | StudyKarle</title><meta name="robots" content="index, follow">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<link rel="canonical" href="' + canonical + '">' +
+    '<script type="module" src="/resource-app.js"></script></head>' +
+    '<body><div id="root" data-catalog-path="' + hub.path + '"><div class="catalog-fallback">' +
+    '<main><h1>' + headline + '</h1><p>Find your first-year subject group.</p><ul>' +
+    groups.map(({ path, label }) => '<li><a href="' + path + '">' + label + '</a></li>').join("") +
+    '</ul></main></div></div></body></html>';
+  await page.route(origin + hub.path, route => route.fulfill({ contentType: "text/html", body: doc }));
+  await page.route(origin + "/api/auth/me", route => route.abort());
+  await page.route(requested, route => route.abort());
+  const attempted = page.waitForEvent("requestfailed", r => r.url() === requested);
+  await page.goto(origin + hub.path);
+  await attempted;
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.title(), headline + " | StudyKarle");
+  assert.equal(await page.locator("link[rel=canonical]").getAttribute("href"), canonical);
+  assert.equal(await page.locator("meta[name=robots]").getAttribute("content"), "index, follow");
+  assert.deepEqual(await page.locator("h1").allTextContents(), [headline]);
+  assert.equal(await page.locator("[data-study-guide]").count(), 0);
+  assert.deepEqual(await page.locator("main a").evaluateAll(links => links.map(a => a.getAttribute("href"))), groups.map(g => g.path));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(writes, []);
 });

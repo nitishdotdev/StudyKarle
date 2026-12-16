@@ -95,6 +95,8 @@ function renderHtmlShell(opts) {
     ".catalog-fallback p{margin:0;font-size:16px;line-height:24px}" +
     ".catalog-fallback h2{margin:32px 0 16px;font-size:20px;font-weight:600;line-height:28px}" +
     ".catalog-fallback a{color:#2563eb;text-decoration:none}.catalog-fallback a:hover{text-decoration:underline}" +
+    ".catalog-fallback [data-study-guide]{max-width:48rem;overflow-wrap:anywhere}" +
+    ".catalog-fallback [data-study-guide] a{display:inline-block;padding:4px 0;text-decoration:underline}" +
     ".catalog-fallback .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px}" +
     ".catalog-fallback .cta{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:8px;background:#2563eb;color:#fff;font-weight:600}" +
     ".catalog-fallback ul.items{list-style:none;margin:0;padding:0;display:grid;gap:10px}" +
@@ -166,16 +168,21 @@ function renderResource(kind) {
       }).type("html").send('<!doctype html><html lang="en"><title>Resource not found | StudyKarle</title><main><h1>Resource not found</h1><p><a href="/explore">Browse Resources</a></p></main></html>');
     }
 
-    const meta = resourceSeo.pageMetadata(data);
+    if (slug !== data.node.slug) {
+      const meta = resourceSeo.pageMetadata(data);
+      if (meta.noindex) res.set("X-Robots-Tag", "noindex, nofollow");
+      return res.redirect(301, meta.path);
+    }
+    const meta = await resourceSeo.metadataForPage(data);
     // Keep the transport directive in sync with the generated HTML, including aliases.
     if (meta.noindex) res.set("X-Robots-Tag", "noindex, nofollow");
-    if (slug !== data.node.slug) return res.redirect(301, meta.path);
 
     const canonical = SITE_URL + meta.path;
     const crumbs = meta.breadcrumbItems.slice(0, -1).map(({ path, name }) => internalLink(path, name));
     const context = data.ancestors.map((item) => item.name).join(" / ");
     const children = kind === "folder" ? [...data.folders, ...data.files] : [];
-    const listing = children.length ? '<h2>Resources in this folder</h2><ul class="items">' +
+    const jump = children.length && meta.studySections ? '<a href="#folder-contents">Jump to all resources</a>' : "";
+    const listing = children.length ? '<h2' + (jump ? ' id="folder-contents"' : '') + '>Resources in this folder</h2><ul class="items">' +
       children.map((node) => {
         const label = meta.folderLabels && Object.hasOwn(meta.folderLabels, node.nodeId)
           ? meta.folderLabels[node.nodeId] : node.name;
@@ -185,14 +192,23 @@ function renderResource(kind) {
       '</dd></dl><p>' + escapeHtml(meta.accessNotice) +
       '</p><a class="cta" href="/access/guest?resource=' + encodeURIComponent(id) + '">Open File</a>' : "";
     const fileSummary = meta.fileSummary
-      ? '<section aria-labelledby="file-topics"><p>' + escapeHtml(meta.fileSummary.intro) +
-        '</p><h2 id="file-topics">What’s inside</h2><ul>' +
+      ? '<p>' + escapeHtml(meta.fileSummary.intro) + '</p>' + (meta.studySections ? fileDetails : "") +
+        '<section aria-labelledby="file-topics"><h2 id="file-topics">What’s inside</h2><ul>' +
         meta.fileSummary.topics.map((topic) => "<li>" + escapeHtml(topic) + "</li>").join("") + "</ul></section>"
       : "";
+    const guide = meta.studySections?.length ? '<div data-study-guide>' +
+      meta.studySections.map(({ heading, text, source, links }) =>
+        "<section><h2>" + escapeHtml(heading) + "</h2>" +
+        (text ? "<p>" + escapeHtml(text) + "</p>" : "") +
+        "<ul>" + links.map(({ path, label }) => "<li>" + internalLink(path, label) + "</li>").join("") +
+        "</ul>" + (source ? '<a rel="noreferrer" href="' + escapeHtml(source.href) + '">' +
+          escapeHtml(source.label) + '</a>' : "") + "</section>"
+      ).join("") + "</div>" : "";
     const answer = meta.answer ? "<p>" + escapeHtml(meta.answer) + "</p>" : "";
     const bodyHtml = '<nav aria-label="Academic location">' + crumbs.join(" / ") + "</nav>" +
       "<h1>" + escapeHtml(meta.heading || data.node.name) + "</h1>" +
-      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + answer + listing + fileSummary + fileDetails;
+      (context ? "<p>" + escapeHtml(context) + "</p>" : "") + answer +
+      (kind === "folder" ? jump + guide + listing : fileSummary + (meta.studySections && meta.fileSummary ? "" : fileDetails) + guide);
     const schema = {
       "@context": "https://schema.org",
       "@graph": [{

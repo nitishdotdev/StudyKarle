@@ -1,9 +1,11 @@
 const db = require("../config/db");
+const { exclude } = require("../services/academicReviewHold");
 
 const TABLE = "saved_files";
 
 async function findByUser(userId) {
   return db(TABLE)
+    .modify(exclude, "drive_nodes.drive_id")
     .join("drive_nodes", "saved_files.drive_id", "drive_nodes.drive_id")
     .select(
       "drive_nodes.drive_id as driveId",

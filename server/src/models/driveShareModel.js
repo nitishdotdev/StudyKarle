@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { exclude } = require("../services/academicReviewHold");
 
 const TABLE = "drive_shares";
 
@@ -28,7 +29,7 @@ module.exports = {
   },
 
   async findByToken(token) {
-    return db(TABLE).where({ token: token }).first();
+    return db(TABLE).modify(exclude, "drive_id").where({ token: token }).first();
   },
 
   async findByDriveId(driveId) {

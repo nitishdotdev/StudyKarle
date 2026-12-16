@@ -6,6 +6,29 @@
 
 ---
 
+## Academic privacy holds (2026-12-16)
+
+- Use private backend `ACADEMIC_REVIEW_HOLD_IDS` for exact, reversible safety holds, not a public list or catalog-wide ACL change. The hold removes serving, thumbnails, metadata, new quotes, share resolution, search and sitemap eligibility without deleting originals, shares or saves. Existing payment proofs must remain reconcilable.
+- Test positive sibling and negative held routes with the isolated PostgreSQL fixture. For live holds record only status, cache policy and containment evidence privately; never fetch or screenshot the held document. Old copies already delivered to readers cannot be recalled.
+
+## Public catalog rendering (2026-12-16)
+
+- A successful direct catalog response must stay readable if the later metadata request fails. Keep the API crawler exclusion intact. Test startup with requests both allowed and blocked, then check that real denials/removals and different paths never reuse the initial snapshot.
+- No change to file access or payment gates. Do not infer search indexing from an HTTP 200 or a successful local render. Recheck a materially changed page with the live inspection tool.
+
+## Academic sources and privacy (2026-12-16)
+
+- #85 shipped the reviewed guides at `75b8c63` on both hosts. Preserve their canonical paths and access controls. #84’s [dual-engine operating guide](../seo-growth-operations.md) applies to further work.
+- See [the private review input contract and official source references](../seo/study-guides.md). Reporting is offline: no production DB or Google credentials. Keep full records out of git. The university’s v3 resolves the older repeated DSTL logic unit.
+- Optional GA4 is limited to six clean public routes and confirmed, consenting guests. No checkout hooks, query strings, files or signed-in pages. Keep Enhanced Measurement, signals and ads personalization off. Test with an intercepted tag, then verify real collection separately. Never count intercepted QA as live events.
+- Retain the separate Year 1 draft (#83). Review preserved performance work and free build allowance separately. Do not request indexing for held files or duplicate existing requests.
+
+## Reviewed catalog guides (2026-12-16)
+
+- Candidate on `feat/verified-study-guides`, based on `2695dc0`. See [scope, verification and release checks](../seo/study-guides.md).
+- Four file summaries and five catalog guides share one checked source across server HTML and React. No migration or file-access policy change. Preserve the existing COA question-bank pilot, both old redirects and the separate first-year work in #83.
+- Do not treat the branch as a production release. Verify CI, hosting allowance, exact deployments and distribution rights before expanding coverage.
+
 ## Dead-code cleanup and audit (2026-12-02)
 
 - Local branch `chore/remove-unused-client-exports` from `main` `043ab18`. Not pushed. Removed 58 lines of client code with no references anywhere in the repo: `SUBJECT_COLORS`, four admin subject and PDF-activity wrappers in `adminApi.js`, and two drive-share wrappers in `driveApi.js`.

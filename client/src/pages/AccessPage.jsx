@@ -19,7 +19,6 @@ import {
   submitPaymentProof,
 } from "../api/paymentApi";
 import { firstInvalidField, focusField, validateEmail, validatePaymentProof } from "../utils/formValidation";
-import { recordGuestCheckout } from "../utils/organicAnalytics";
 import { guestCheckout, refreshGuestCheckout, submitGuestProof } from "../api/publicLibraryApi";
 
 const OFFER_FAQ = [
@@ -200,7 +199,6 @@ export default function AccessPage() {
       ? guestCheckout({ driveId: resource }).then(function (data) {
           setCheckout(data);
           setStage("pay");
-          recordGuestCheckout("checkout_started");
         })
       : previewCheckout().then(applyCheckout);
     request
@@ -286,7 +284,6 @@ export default function AccessPage() {
         setSubmitted(true);
         setStage("submitted");
         toast.success("Details submitted. Verification is in progress.");
-        recordGuestCheckout("payment_proof_submitted");
       })
       .catch(function (err) {
         toast.error(err.message);

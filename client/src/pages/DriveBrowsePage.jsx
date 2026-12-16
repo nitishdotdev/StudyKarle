@@ -17,6 +17,8 @@ import useDelayedFlag from "../hooks/useDelayedFlag";
 import { fetchDriveRoot, fetchDriveFolder } from "../api/driveApi";
 import { publicRoot, publicFolder, publicThumbnailUrl } from "../api/publicLibraryApi";
 import Seo from "../components/seo/Seo";
+import { useInitialCatalog } from "../components/seo/InitialCatalog";
+import StudySections from "../components/seo/StudySections";
 import { rememberResource } from "../utils/recentResources";
 import { classifyLoadState, LOAD_STATES } from "../utils/uiState";
 
@@ -36,6 +38,9 @@ export default function DriveBrowsePage({ isGuest = false }) {
     return isRoot ? fetchDriveRoot() : fetchDriveFolder(nodeId);
   }, [isGuest, nodeId]);
   const showSkeleton = useDelayedFlag(loading && !data, 200);
+
+  const initial = useInitialCatalog(isGuest && !isRoot && !data, errorStatus);
+  if (initial) return initial;
 
   const node = data && data.node;
   const seo = isGuest ? data?.seo : null;
@@ -150,15 +155,21 @@ export default function DriveBrowsePage({ isGuest = false }) {
         />
       ) : (
         <div className="space-y-8">
+          {seo?.studySections && (
+            <a href="#folder-contents" className="inline-block text-primary underline underline-offset-2">
+              Jump to all resources
+            </a>
+          )}
+          <StudySections sections={seo?.studySections} />
           {folders.length > 0 ? (
             <div>
-              <h2 className="font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h2>
+              <h2 id="folder-contents" className="scroll-mt-20 font-headline-sm text-headline-sm text-text-primary mb-4">Folders</h2>
               <FolderGrid folders={folders} hrefFor={isGuest ? folderHref : undefined} labels={seo?.folderLabels} />
             </div>
           ) : null}
           {files.length > 0 ? (
             <div>
-              <h2 className="font-headline-sm text-headline-sm text-text-primary mb-4">Files</h2>
+              <h2 id={folders.length ? undefined : "folder-contents"} className="scroll-mt-20 font-headline-sm text-headline-sm text-text-primary mb-4">Files</h2>
               <MaterialGrid
                 files={files}
                 hrefFor={isGuest ? fileHref : undefined}

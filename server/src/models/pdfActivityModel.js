@@ -7,17 +7,17 @@ const ACTIVITY_TYPES = [
   "pdf_downloaded",
   "pdf_shared",
   "user_login",
+  "password_reset_requested",
 ];
 const RESOURCE_TYPES = ["drive", "note"];
 
 const DEFAULT_OPEN_DEDUP_WINDOW_MINUTES = 60;
-const DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES = 1;
+const DEFAULT_ACCOUNT_DEDUP_WINDOW_MINUTES = 1;
 
 module.exports = {
   ACTIVITY_TYPES: ACTIVITY_TYPES.slice(),
   RESOURCE_TYPES: RESOURCE_TYPES.slice(),
   DEFAULT_OPEN_DEDUP_WINDOW_MINUTES,
-  DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES,
 
   /**
    * Insert one activity row. Returns true when a row was inserted and false
@@ -35,26 +35,29 @@ module.exports = {
     if (ACTIVITY_TYPES.indexOf(activityType) === -1) return false;
     if (!data.userId) return false;
 
-    if (activityType === "user_login") {
+    if (activityType === "user_login" || activityType === "password_reset_requested") {
       const rawWindow = data.dedupWindowMinutes;
       const windowMinutes =
         rawWindow === undefined || rawWindow === null
-          ? DEFAULT_LOGIN_DEDUP_WINDOW_MINUTES
+          ? DEFAULT_ACCOUNT_DEDUP_WINDOW_MINUTES
           : Number(rawWindow);
       const cutoff = new Date(Date.now() - windowMinutes * 60 * 1000);
-      const lockKey = advisoryLockKey(data.userId, "login", "session");
+      // Preserve the login lock key across rolling deploys; a nearby login
+      // must never suppress a reset request for the same account.
+      const scope = activityType === "user_login" ? "login" : activityType;
+      const lockKey = advisoryLockKey(data.userId, scope, "session");
 
       return db.transaction(async function (trx) {
         await trx.raw("select pg_advisory_xact_lock(?)", [lockKey]);
 
-        const recentLogin = await trx(TABLE)
+        const recent = await trx(TABLE)
           .where({
             user_id: data.userId,
-            activity_type: "user_login",
+            activity_type: activityType,
           })
           .andWhere("created_at", ">", cutoff)
           .first("id");
-        if (recentLogin) return false;
+        if (recent) return false;
 
         const inserted = await trx(TABLE)
           .insert({
@@ -195,11 +198,12 @@ module.exports = {
           : row.resource_type === "note"
             ? existingNote.has(row.pdf_id)
             : false;
+      const isResetRequest = row.activity_type === "password_reset_requested";
       return {
         id: row.id,
         userId: row.user_id,
-        userName: row.user_name || null,
-        userEmail: row.user_email || null,
+        userName: isResetRequest && /@/.test(row.user_name) ? null : row.user_name || null,
+        userEmail: isResetRequest ? null : row.user_email || null,
         activityType: row.activity_type,
         resourceType: row.resource_type,
         pdfId: row.pdf_id,

@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const db = require("../config/db");
 const userModel = require("../models/userModel");
 const otpService = require("./otpService");
+const pdfActivityService = require("./pdfActivityService");
 const passwordResetAuthorizationModel = require("../models/passwordResetAuthorizationModel");
 const disposableEmailService = require("./disposableEmailService");
 const ApiError = require("../utils/ApiError");
@@ -30,11 +31,10 @@ module.exports = {
       return { message: GENERIC_OTP_SENT };
     }
 
-    try {
-      await otpService.requestPasswordResetOtp(normalized);
-    } catch (err) {
-      throw err;
-    }
+    await otpService.requestPasswordResetOtp(normalized);
+    // Only the initial, accepted request counts. A dashboard write must
+    // neither delay nor change the public response to a recovery request.
+    void pdfActivityService.recordPasswordResetRequest(user.id);
 
     return { message: GENERIC_OTP_SENT, email: normalized };
   },

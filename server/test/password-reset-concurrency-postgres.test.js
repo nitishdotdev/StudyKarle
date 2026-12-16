@@ -149,3 +149,33 @@ test("a late database failure rolls back a temporary-password reset and allows r
     await db("otp_verifications").where({ id: otp.id }).del();
   }
 });
+
+test("concurrent reset requests coalesce per account without suppressing logins or exposing email", async () => {
+  const activity = require("../src/services/pdfActivityService");
+  const { user } = await newUserWithResetToken();
+  const { user: other } = await newUserWithResetToken();
+  const ids = [user.id, other.id];
+  try {
+    await db("users").where({ id: other.id }).update({ name: other.email });
+    const results = await Promise.all([
+      activity.recordPasswordResetRequest(user.id),
+      activity.recordPasswordResetRequest(user.id),
+      activity.recordPasswordResetRequest(other.id),
+      activity.recordLogin(user.id),
+    ]);
+    assert.equal(results.filter(Boolean).length, 3);
+    const rows = (await activity.recent(20)).filter(row => ids.includes(row.userId));
+    assert.equal(rows.length, 3);
+    const requests = rows.filter(row => row.activityType === "password_reset_requested");
+    assert.deepEqual(new Set(requests.map(row => row.userId)), new Set(ids));
+    assert.equal(requests.find(row => row.userId === user.id).userName, user.name);
+    assert.equal(requests.find(row => row.userId === other.id).userName, null);
+    assert.ok(requests.every(row => row.userEmail === null && row.pdfId === null && row.pdfName === null));
+    assert.equal(rows.find(row => row.activityType === "user_login").userEmail, user.email);
+    await db("pdf_activity").where({ user_id: user.id, activity_type: "password_reset_requested" })
+      .update({ created_at: new Date(Date.now() - 120000) });
+    assert.equal(await activity.recordPasswordResetRequest(user.id), true);
+  } finally {
+    await db("pdf_activity").whereIn("user_id", ids).del();
+  }
+});

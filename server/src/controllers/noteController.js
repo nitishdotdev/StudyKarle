@@ -6,6 +6,7 @@ const materialGate = require("../services/materialGateService");
 const asyncHandler = require("../middleware/asyncHandler");
 const ApiResponse = require("../utils/ApiResponse");
 const ApiError = require("../utils/ApiError");
+const { assertReadable } = require("../services/academicReviewHold");
 
 module.exports = {
   getById: asyncHandler(async function (req, res) {
@@ -84,6 +85,7 @@ async function loadPublishedNote(noteId) {
     throw ApiError.notFound("Note not found");
   }
   const raw = await noteModel.findRawById(noteId);
+  assertReadable(raw?.drive_file_id);
   return Object.assign({}, raw, note);
 }
 

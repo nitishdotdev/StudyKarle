@@ -1,9 +1,11 @@
 const db = require("../config/db");
+const { exclude } = require("../services/academicReviewHold");
 
 const TABLE = "saved_notes";
 
 async function findByUser(userId) {
   return db(TABLE)
+    .modify(exclude, "notes.drive_file_id")
     .join("notes", "saved_notes.note_id", "notes.id")
     .join("subjects", "subjects.id", "notes.subject_id")
     .select(
@@ -64,6 +66,7 @@ async function countByUser(userId) {
 
 async function findAll(limit = 100) {
   return db(TABLE)
+    .modify(exclude, "notes.drive_file_id")
     .join("users", "users.id", "saved_notes.user_id")
     .join("notes", "notes.id", "saved_notes.note_id")
     .join("subjects", "subjects.id", "notes.subject_id")

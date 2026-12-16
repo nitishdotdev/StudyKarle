@@ -1,3 +1,4 @@
+const { assertReadable } = require("./academicReviewHold");
 const driveThumbnailModel = require("../models/driveThumbnailModel");
 const driveService = require("./driveService");
 const logger = require("../utils/logger");
@@ -20,6 +21,7 @@ function cacheFresh(row, node) {
 }
 
 async function getThumbnail(node) {
+  assertReadable(node.drive_id);
   try {
     const cached = await driveThumbnailModel.findByDriveId(node.drive_id);
     if (cacheFresh(cached, node)) {

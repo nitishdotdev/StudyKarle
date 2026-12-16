@@ -1,3 +1,4 @@
+const { assertReadable } = require("./academicReviewHold");
 const { google } = require("googleapis");
 const stream = require("stream");
 const env = require("../config/env");
@@ -98,6 +99,7 @@ module.exports = {
   },
 
   async streamFile(driveFileId, res, rangeHeader) {
+    assertReadable(driveFileId);
     const drive = getDriveClient();
     const requestConfig = { responseType: "stream" };
     if (rangeHeader) {

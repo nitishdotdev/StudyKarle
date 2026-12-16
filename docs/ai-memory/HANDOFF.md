@@ -6,6 +6,11 @@
 
 ---
 
+## Academic privacy holds (2026-12-16)
+
+- Use private backend `ACADEMIC_REVIEW_HOLD_IDS` for exact, reversible safety holds, not a public list or catalog-wide ACL change. The hold removes serving, thumbnails, metadata, new quotes, share resolution, search and sitemap eligibility without deleting originals, shares or saves. Existing payment proofs must remain reconcilable.
+- Test positive sibling and negative held routes with the isolated PostgreSQL fixture. For live holds record only status, cache policy and containment evidence privately; never fetch or screenshot the held document. Old copies already delivered to readers cannot be recalled.
+
 ## Public catalog rendering (2026-12-16)
 
 - A successful direct catalog response must stay readable if the later metadata request fails. Keep the API crawler exclusion intact. Test startup with requests both allowed and blocked, then check that real denials/removals and different paths never reuse the initial snapshot.

@@ -1,4 +1,4 @@
-export const subjectCodeFinderPath = "/tools/aktu-subject-code-finder";
+export { subjectCodeFinderPath } from "./academic-collections.mjs";
 
 const aktu2023 = "https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2324/";
 
@@ -36,6 +36,7 @@ export const subjectCodeSchemes = {
 const schemePages = { 1: 2, 2: 3, 3: 2, 4: 3 };
 const slot = (code, scheme, semester, page = schemePages[semester]) => ({ code, scheme, semester, page });
 const sem3 = (b, k) => [slot(b, "2023-24", 3), slot(k, "2019-20", 3)];
+const sem4 = (b, k) => [slot(b, "2023-24", 4), slot(k, "2019-20", 4)];
 const first = (code, semester) => slot(code, "2022-23", semester);
 const commonPair = (sem1, sem2) => [first(sem1, 1), first(sem2, 2)];
 const cse2026 = (code, semester, page) => slot(code, "2026-27", semester, page);
@@ -70,6 +71,13 @@ const yearOne = [
     commonPair("BAS104", "BAS204"), folder("1vDjpp9dOEf4kOzjWOcqUs9t27gnLFT8y", "evs")),
   subject("soft-skills", "Soft Skills", "soft skill",
     commonPair("BAS105", "BAS205"), folder("1LRoooDid1l6tO1a05tYhCkSu-pElJzBK", "soft-skills")),
+  // Lab codes are separate courses, not aliases for the linked theory notes.
+  subject("physics-lab", "Engineering Physics Lab", "practical", commonPair("BAS151", "BAS251")),
+  subject("chemistry-lab", "Engineering Chemistry Lab", "practical", commonPair("BAS152", "BAS252")),
+  subject("electrical-lab", "Basic Electrical Engineering Lab", "practical bee", commonPair("BEE151", "BEE251")),
+  subject("electronics-lab", "Basic Electronics Engineering Lab", "practical", commonPair("BEC151", "BEC251")),
+  subject("pps-lab", "Programming for Problem Solving Lab", "practical pps", commonPair("BCS151", "BCS251")),
+  subject("english-lab", "English Language Lab", "practical", commonPair("BAS155", "BAS255")),
   // Keep the 2026–27 titles separate. The older collection is not a syllabus
   // match merely because the discipline or course number looks similar.
   subject("calculus-and-linear-algebra-cse", "Calculus and Linear Algebra", "applied mathematics i maths 1",
@@ -107,6 +115,23 @@ const yearTwo = [
     yearTwoPair("BCC302", "BCC402"), folder("18yYQVCZELq0rpBS-Q8tSyyaQ9qKqq6Eb", "python")),
   subject("web-designing-workshop", "Web Designing Workshop", "web design lab",
     [slot("BCS353", "2023-24", 3)], folder("1zfpt6CtOVJs8-DtnciJFh1-VBzOcq3IA", "wd")),
+  subject("ds-lab", "Data Structure Lab", "data structures ds practical", [slot("BCS351", "2023-24", 3)]),
+  subject("ds-c-lab", "Data Structures Using C Lab", "data structure ds practical", [slot("KCS351", "2019-20", 3)]),
+  subject("coa-lab", "Computer Organization and Architecture Lab", "coa practical", [slot("BCS352", "2023-24", 3)]),
+  subject("co-lab", "Computer Organization Lab", "co practical", [slot("KCS352", "2019-20", 3)]),
+  subject("logic-lab", "Discrete Structure and Logic Lab", "dstl practical", [slot("KCS353", "2019-20", 3)]),
+  subject("operating-system", "Operating System", "os operating systems", [slot("BCS401", "2023-24", 4)]),
+  subject("operating-systems", "Operating Systems", "os", [slot("KCS401", "2019-20", 4)]),
+  subject("automata", "Theory of Automata and Formal Languages", "tafl toc",
+    sem4("BCS402", "KCS402")),
+  subject("java", "Object Oriented Programming with Java", "oops oop", [slot("BCS403", "2023-24", 4)]),
+  subject("microprocessor", "Microprocessor", "mp", [slot("KCS403", "2019-20", 4)]),
+  subject("os-lab", "Operating System Lab", "os practical", [slot("BCS451", "2023-24", 4)]),
+  subject("systems-lab", "Operating Systems Lab", "os practical", [slot("KCS451", "2019-20", 4)]),
+  subject("java-lab", "Object Oriented Programming with Java Lab", "oops oop practical", [slot("BCS452", "2023-24", 4)]),
+  subject("microprocessor-lab", "Microprocessor Lab", "mp practical", [slot("KCS452", "2019-20", 4)]),
+  subject("security-workshop", "Cyber Security Workshop", "cybersecurity lab", [slot("BCS453", "2023-24", 4)]),
+  subject("python-lab", "Python Language Programming Lab", "practical", [slot("KCS453", "2019-20", 4)]),
 ];
 
 // One subject group per label in a year; rows preserve the semester and scheme

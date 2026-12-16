@@ -25,7 +25,7 @@
 
 ## Academic sources and privacy (2026-12-16)
 
-- The subject-code finder is a static Year 2 tool, with local-only filtering and no analytics. See [sources and verification](../seo/study-guides.md#aktu-subject-code-finder). Verify its canonical URL, sitemap, and the DS parent guide after release; do not assume production indexing.
+- The subject-code finder is a static Year 1 and Year 2 tool, with local-only filtering and no analytics. See [sources and verification](../seo/study-guides.md#aktu-subject-code-finder). The public catalog link must load the standalone document, not the SPA fallback. Verify its canonical URL, single sitemap entry, exact theory/lab mappings and no-JS navigation after release. Do not infer indexing from an HTTP response.
 
 - #85 shipped the reviewed guides at `75b8c63` on both hosts. Preserve their canonical paths and access controls. #84’s [dual-engine operating guide](../seo-growth-operations.md) applies to further work.
 - See [the private review input contract and official source references](../seo/study-guides.md). Reporting is offline: no production DB or Google credentials. Keep full records out of git. The university’s v3 resolves the older repeated DSTL logic unit.

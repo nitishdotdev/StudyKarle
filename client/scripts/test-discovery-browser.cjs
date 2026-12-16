@@ -139,6 +139,41 @@ test("the public dashboard links to Year 2 and client navigation applies the cat
   }
 });
 
+test("catalog opens the standalone Finder, where lab filtering stays on the device", async (t) => {
+  const { page, writes } = await fixture(t, { mobile: true });
+  const { subjectCodeFinderPath } = await import("../src/content/academic-collections.mjs");
+  const finder = origin + subjectCodeFinderPath;
+  // Vercel rewrites this standalone URL to the generated document. Model that
+  // rewrite in Vite preview rather than relying on its SPA fallback.
+  const html = await page.request.get(finder + "/index.html");
+  assert.ok(html.ok());
+  const body = await html.text();
+  await page.route(finder, route => route.fulfill({ contentType: "text/html", body }));
+  await page.goto(origin + "/explore");
+  const navigation = page.waitForRequest(request => request.url() === finder && request.isNavigationRequest());
+  await page.getByRole("link", { name: "Find your AKTU theory or lab code" }).click();
+  await navigation;
+  await page.getByRole("heading", { level: 1, name: "AKTU Subject Code Finder" }).waitFor();
+  const input = page.getByRole("searchbox", { name: "Filter by code or subject" });
+  await input.waitFor();
+  const requests = [];
+  page.on("request", request => requests.push(request.resourceType()));
+  for (const [term, title] of [
+    ["BCS-302", "Computer Organization and Architecture"],
+    ["COA lab", "Computer Organization and Architecture Lab"],
+    ["KCS403", "Microprocessor"],
+    ["BCS403", "Object Oriented Programming with Java"],
+  ]) {
+    await input.fill(term);
+    assert.deepEqual(await page.locator("[data-subject]:visible h3").allTextContents(), [title]);
+    assert.equal(await page.locator("[data-code]:visible").count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  }
+  assert.equal(page.url(), finder);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(writes, []);
+});
+
 test("an authenticated dashboard is noindex and has no canonical", async (t) => {
   const { page } = await fixture(t, { student: true });
   await page.goto(origin + "/dashboard");

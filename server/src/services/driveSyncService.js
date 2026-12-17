@@ -131,7 +131,20 @@ async function acquireLock() {
 // parent's children are consecutive, so the position counter below reproduces
 // Drive's per-folder ordering (folders and files interleaved by name).
 async function mirrorTree(nodes) {
-  const existing = await db("drive_nodes").select("*");
+  // Reconciliation needs identity, order, and comparable source metadata only.
+  const existing = await db("drive_nodes").select(
+    "drive_id",
+    "parent_drive_id",
+    "name",
+    "mime_type",
+    "kind",
+    "depth",
+    "path",
+    "position",
+    "size_bytes",
+    "created_time",
+    "modified_time"
+  );
   const byDrive = {};
   existing.forEach(function (n) {
     byDrive[n.drive_id] = n;

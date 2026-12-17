@@ -163,7 +163,7 @@ jobs:
               libreoffice-writer-nogui=4:26.8.3.1-0+deb13u1 \
               libreoffice-impress-nogui=4:26.8.3.1-0+deb13u1 \
               libreoffice-math-nogui=4:26.8.3.1-0+deb13u1 \
-              poppler-utils python3-pil fonts-liberation \
+              poppler-utils python3-pil fonts-liberation fonts-crosextra-carlito=20230309-2 \
            && rm -rf /var/lib/apt/lists/*
           DOCKERFILE
           printf '%s\n' 'Synthetic text startup marker' > startup.txt
@@ -185,7 +185,7 @@ jobs:
           test "$(tail -n +3 /proc/net/dev | cut -d: -f1 | xargs)" = lo
           routes="$(cat /proc/net/route)"
           test -z "$routes" || { test "$(printf '%s\n' "$routes" | wc -l)" -eq 1 && [[ "$routes" == Iface* ]]; }
-          dpkg-query -W -f='${Package} ${Version}\n' libreoffice-core-nogui libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-math-nogui
+          dpkg-query -W -f='${Package} ${Version}\n' libreoffice-core-nogui libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-math-nogui fonts-crosextra-carlito
           test "$(cat /sys/fs/cgroup/memory.max)" = 402653184
           test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
           test "$(cut -d ' ' -f1 /sys/fs/cgroup/cpu.max)" = "$(cut -d ' ' -f2 /sys/fs/cgroup/cpu.max)"

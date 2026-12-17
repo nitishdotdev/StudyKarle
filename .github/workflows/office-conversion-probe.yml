@@ -23,12 +23,16 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends python3-docx python3-pptx python3-pil poppler-utils fonts-liberation > /dev/null
+          sudo apt-get install -y --no-install-recommends python3-docx python3-pil python3-typing-extensions poppler-utils fonts-liberation > /dev/null
           w="$(mktemp -d "${RUNNER_TEMP}/studykarle-office.XXXXXXXX")"
           printf 'OFFICE_PROBE_DIR=%s\n' "$w" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --location --proto '=https' --max-time 120 --max-filesize 380000000 \
             'https://mirror.fcix.net/tdf/libreoffice/stable/26.8.3/deb/x86_64/LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz' -o "$w/office.tar.gz"
           printf '%s  %s\n' e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf "$w/office.tar.gz" | sha256sum --check --status
+          curl --fail --silent --show-error --proto '=https' --max-time 45 --max-filesize 1000000 \
+            'https://files.pythonhosted.org/packages/d9/4f/00be2196329ebbff56ce564aa94efb0fbc828d00de250b1980de1a34ab49/python_pptx-1.0.2-py3-none-any.whl' -o "$w/pptx.whl"
+          printf '%s  %s\n' 160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba "$w/pptx.whl" | sha256sum --check --status
+          /usr/bin/python3 -m zipfile -e "$w/pptx.whl" "$w/fixture-lib"
           mkdir "$w/package"
           tar -xf "$w/office.tar.gz" -C "$w/package" --no-same-permissions --no-same-owner
           shopt -s nullglob
@@ -41,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$OFFICE_PROBE_DIR"
-          /usr/bin/python3 - <<'PY'
+          PYTHONPATH="$OFFICE_PROBE_DIR/fixture-lib" /usr/bin/python3 - <<'PY'
           from PIL import Image, ImageDraw
           from docx import Document
           from docx.shared import Inches
@@ -61,6 +65,9 @@ jobs:
           doc.add_page_break()
           doc.add_heading("Second synthetic page", 1)
           doc.save("fixture.docx")
+          math.clear()
+          math.add_run("Static fraction: 37 / 53")
+          doc.save("legacy-source.docx")
           slides = Presentation()
           for name, term in [("First synthetic slide","Vector"),("Second synthetic slide","Determinant")]:
               slide = slides.slides.add_slide(slides.slide_layouts[5])
@@ -96,7 +103,8 @@ jobs:
               return "$code"
             fi
           }
-          offline word97 --convert-to 'doc:MS Word 97' --outdir "$PWD" "$PWD/fixture.docx"
+          offline word97 --convert-to 'doc:MS Word 97' --outdir "$PWD" "$PWD/legacy-source.docx"
+          mv legacy-source.doc fixture.doc
           offline powerPoint97 --convert-to 'ppt:MS PowerPoint 97' --outdir "$PWD" "$PWD/fixture.pptx"
           /usr/bin/python3 - <<'PY'
           from pathlib import Path

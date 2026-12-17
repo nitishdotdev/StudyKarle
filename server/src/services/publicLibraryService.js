@@ -11,7 +11,7 @@ function slug(value) {
     .replace(/^-+|-+$/g, "").slice(0, 100) || "resource";
 }
 
-function publicNode(node) {
+function publicNode(node, ancestors = []) {
   return {
     nodeId: node.nodeId || node.drive_id,
     name: node.name,
@@ -21,16 +21,15 @@ function publicNode(node) {
     modifiedTime: node.modifiedTime || node.modified_time || null,
     depth: node.depth,
     slug: slug(node.name),
-    hasCdnThumbnail: node.kind === "file" && !!publicThumbnailUrl(node.nodeId || node.drive_id),
+    hasCdnThumbnail: node.kind === "file" && !!node.path && !!publicThumbnailUrl({ ...node, ancestors }),
     academicYear: node.kind === "folder" ? classifyYearFolder(node.name) : null,
   };
 }
 
 async function decorateListing(data) {
-  const [folders, files] = await Promise.all([
-    Promise.resolve((data.folders || []).map(publicNode)),
-    Promise.resolve((data.files || []).map(publicNode)),
-  ]);
+  const ancestors = [...(data.ancestors || []), data.node];
+  const folders = (data.folders || []).map((node) => publicNode(node));
+  const files = (data.files || []).map((node) => publicNode(node, ancestors));
   return {
     node: publicNode(data.node),
     parent: data.parent ? publicNode(data.parent) : null,
@@ -53,7 +52,7 @@ async function file(id) {
   // Identifier manipulation (e.g. a folder id sent to the file endpoint) must not return other kinds.
   if (!data || !data.node || data.node.kind !== "file") throw ApiError.notFound("Resource not found");
   return {
-    node: publicNode(data.node),
+    node: publicNode(data.node, [...(data.ancestors || []), ...(data.parent ? [data.parent] : [])]),
     parent: data.parent ? publicNode(data.parent) : null,
     ancestors: (data.ancestors || []).map(function (a) { return { nodeId: a.nodeId, name: a.name, slug: slug(a.name) }; }),
   };

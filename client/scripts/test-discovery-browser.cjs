@@ -1343,3 +1343,40 @@ test("only exact approved original cover art can yield a first-party srcset", as
     assert.equal(cardVisual(mime).kind, kind);
   }
 });
+
+test("public thumbnail negotiates an approved width locally and falls back if delivery fails", async (t) => {
+  const path = "/resource/" + file.nodeId + "/" + file.slug;
+  const modifiedTime = "2026-12-16T12:00:00.000Z";
+  const resource = { node: { ...file, modifiedTime, hasCdnThumbnail: true }, ancestors: [], seo: {
+    path, heading: file.name, title: file.name + " | StudyKarle",
+    description: "Original public practice.", accessNotice: "Protected files require approved StudyKarle access.",
+  } };
+  for (const fail of [false, true]) {
+    const { page } = await fixture(t, { mobile: true, resource, rootMode: fail ? "broken-thumbnail" : undefined });
+    const requests = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/thumbnail")) requests.push(url);
+    });
+    await page.goto(origin + path);
+    const image = page.locator("article img");
+    await image.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const img = document.querySelector("article img");
+      return img?.complete && img.naturalWidth > 0;
+    });
+    assert.equal(requests.length, 1, "only one viewport variant was requested");
+    assert.equal(requests[0].origin, origin);
+    assert.equal(requests[0].searchParams.get("source"), modifiedTime);
+    assert.ok(["160", "320"].includes(requests[0].searchParams.get("width")));
+    assert.equal(await image.getAttribute("referrerpolicy"), "no-referrer");
+    if (fail) {
+      assert.equal(await image.getAttribute("src"), "/catalog-thumbnail.svg");
+      assert.equal(await image.getAttribute("srcset"), null);
+    } else {
+      assert.match(await image.getAttribute("srcset"), /width=160 160w, .*width=320 320w$/);
+    }
+    assert.equal(await page.getByRole("link", { name: "Open File", exact: true }).getAttribute("href"),
+      "/access/guest?resource=fixture-notes");
+  }
+});

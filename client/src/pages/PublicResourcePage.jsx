@@ -5,7 +5,7 @@ import AppShell from "../components/layout/AppShell";
 import Seo from "../components/seo/Seo";
 import { useInitialCatalog } from "../components/seo/InitialCatalog";
 import StudySections from "../components/seo/StudySections";
-import { publicFile, publicThumbnailUrl } from "../api/publicLibraryApi";
+import { publicFile, publicThumbnailUrl, publicThumbnailSrcSet } from "../api/publicLibraryApi";
 export default function PublicResourcePage() {
   const { nodeId } = useParams();
   const [data, setData] = useState(null);
@@ -35,6 +35,8 @@ export default function PublicResourcePage() {
       </ul>
     </section>
   );
+  const thumbnail = publicThumbnailUrl(file);
+  const srcSet = publicThumbnailSrcSet(file, thumbnail);
   const filePath = (user ? "/drive/file/" : "/access/guest?resource=") + encodeURIComponent(file.nodeId);
   return (
     <AppShell>
@@ -61,7 +63,9 @@ export default function PublicResourcePage() {
         </div>
         <img
           className="aspect-[3/4] w-full max-w-[220px] rounded-xl border bg-surface-low object-contain md:order-first"
-          src={publicThumbnailUrl(file)}
+          src={thumbnail}
+          srcSet={srcSet}
+          sizes={srcSet ? "220px" : undefined}
           width={220}
           height={293}
           loading="lazy"
@@ -69,6 +73,8 @@ export default function PublicResourcePage() {
           referrerPolicy="no-referrer"
           onError={(event) => {
             if (!event.currentTarget.src.endsWith("/catalog-thumbnail.svg")) {
+              event.currentTarget.removeAttribute("srcset");
+              event.currentTarget.removeAttribute("sizes");
               event.currentTarget.src = "/catalog-thumbnail.svg";
             }
           }}

@@ -1,4 +1,9 @@
 const express = require("express");
+const helmet = require("helmet");
+const { CLOUDINARY_ORIGIN, publicThumbnailUrl } = require("../services/publicThumbnailDelivery");
+const catalogCsp = helmet.contentSecurityPolicy({
+  directives: { imgSrc: ["'self'", "data:", CLOUDINARY_ORIGIN] },
+});
 const { publicApiLimiter } = require("../middleware/rateLimiter");
 const asyncHandler = require("../middleware/asyncHandler");
 const resourceSeo = require("../services/resourceSeoService");
@@ -221,8 +226,11 @@ function renderResource(kind) {
         breadcrumb: { "@id": canonical + "#breadcrumbs" },
       }, ...meta.extraGraph],
     };
-    return res.type("html").set("Cache-Control", PUBLIC_CACHE)
+    const sendHtml = () => res.type("html").set("Cache-Control", PUBLIC_CACHE)
       .send(renderHtmlShell({ ...meta, canonical, schema, bodyHtml }));
+    // The SEO shell can navigate between catalog pages client-side. Only its
+    // image directive changes, and only while approved CDN receipts exist.
+    return publicThumbnailUrl.active ? catalogCsp(req, res, sendHtml) : sendHtml();
   });
 }
 

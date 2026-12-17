@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { approvedCardCover } from "../../utils/catalogCardVisuals.mjs";
 import CardFormatMark from "./CardFormatMark";
 import { formatBytes } from "../../utils/formatBytes";
+import { publicThumbnailSrcSet } from "../../api/publicLibraryApi";
 import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 
 // Props let the same card serve signed-in students (drive endpoints) and
@@ -18,6 +19,7 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
 
   const preferredSrc = cover?.src || thumbnailUrl || authed.src;
   const src = preferredSrc === failedSrc ? null : preferredSrc;
+  const srcSet = src === cover?.src ? cover?.srcSet : publicThumbnailSrcSet(file, src);
 
   const card = (
     <Link
@@ -38,8 +40,8 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
           <>
           <img
             src={src}
-            srcSet={src === cover?.src ? cover.srcSet : undefined}
-            sizes={src === cover?.src ? "(max-width: 639px) 46vw, 240px" : undefined}
+            srcSet={srcSet}
+            sizes={srcSet ? "(max-width: 639px) 46vw, 240px" : undefined}
             alt=""
             width="320"
             height="420"

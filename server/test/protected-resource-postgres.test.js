@@ -17,6 +17,24 @@ process.env.ACADEMIC_REVIEW_HOLD_IDS = heldFile;
 process.env.PAYMENT_UPI_ID = "test@upi";
 process.env.PAYMENT_PAYEE_NAME = "Fixture";
 process.env.PAYMENT_ACCESS_ENDS_AT = "2099-12-31T18:30:00.000Z";
+const cdnFile = prefix + "-approved-public-cover";
+const cdnParent = prefix + "-reference";
+const cdnModified = "2026-12-16T12:00:00.000Z";
+const cdnAssets = {
+  160: { version: "v123", sizeBytes: 32000, sha256: "a".repeat(64) },
+  320: { version: "v124", sizeBytes: 80000, sha256: "b".repeat(64) },
+};
+const receipt = (nodeId, parentId, sizeBytes) => ({
+  nodeId, parentId, sizeBytes, mimeType: "application/pdf", modifiedTime: cdnModified,
+  approval: "explicit-public-first-page", assets: cdnAssets,
+});
+process.env.PUBLIC_THUMBNAIL_CDN_ENABLED = "true";
+process.env.PUBLIC_THUMBNAIL_CLOUD_NAME = "synthetic-only";
+process.env.PUBLIC_THUMBNAIL_ASSET_MANIFEST = JSON.stringify([
+  receipt(cdnFile, cdnParent, 1234),
+  receipt(prefix + "-year3-file", prefix + "-year3", 1200),
+  receipt(heldFile, holdFolder, 1200),
+]);
 
 const db = require("../src/config/db");
 const token = require("../src/services/tokenService");
@@ -55,10 +73,11 @@ before(async () => {
   [student] = await db("users").insert({ name: "Student", email: address("student"), role: "student" }).returning("*");
   await db("drive_nodes").insert([
     { drive_id: year3Folder, parent_drive_id: ROOT, name: "Year 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Year 3" },
-    { drive_id: year3File, parent_drive_id: year3Folder, name: "Protected.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Year 3/Protected.pdf", size_bytes: 1200 },
+    { drive_id: year3File, parent_drive_id: year3Folder, name: "Protected.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Year 3/Protected.pdf", size_bytes: 1200, modified_time: cdnModified },
     { drive_id: holdFolder, parent_drive_id: ROOT, name: "Semester 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Semester 3" },
-    { drive_id: heldFile, parent_drive_id: holdFolder, name: "Private Review Fixture.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Semester 3/Private Review Fixture.pdf" },
+    { drive_id: heldFile, parent_drive_id: holdFolder, name: "Private Review Fixture.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Semester 3/Private Review Fixture.pdf", size_bytes: 1200, modified_time: cdnModified },
     { drive_id: referenceFolder, parent_drive_id: ROOT, name: "Reference", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Reference" },
+    { drive_id: cdnFile, parent_drive_id: cdnParent, name: "Synthetic first-party practice.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Reference/Synthetic first-party practice.pdf", size_bytes: 1234, modified_time: cdnModified },
     { drive_id: referenceFile, parent_drive_id: referenceFolder, name: "Guide.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Reference/Guide.pdf", size_bytes: 800 },
   ]);
   listener = app.listen(0, "127.0.0.1");
@@ -130,6 +149,45 @@ test("guest cards make zero thumbnail storage calls while authorized artwork rem
   assert.equal((await request("/api/drive/files/" + year3File + "/thumbnail")).status, 401);
   assert.equal((await request("/api/drive/files/" + year3File + "/preview")).status, 401);
   assert.equal((await request("/api/drive/files/" + year3File + "/download")).status, 401);
+});
+
+test("eligible exact-version thumbnails redirect only to the two pre-generated WebPs", async (t) => {
+  const getThumbnail = t.mock.method(thumbnailService, "getThumbnail", () => {
+    throw new Error("Guest images cannot retrieve stored bytes");
+  });
+  const endpoint = "/api/public/library/files/" + cdnFile + "/thumbnail";
+  const assetRoot = "https://res.cloudinary.com/synthetic-only/image/upload/";
+  const node = (await (await request("/api/public/library/files/" + cdnFile)).json()).data.node;
+  assert.equal(node.hasCdnThumbnail, true);
+  assert.doesNotMatch(JSON.stringify(node), /cloudinary|asset|sha256/i);
+  for (const width of [160, 320]) {
+    // Follow no redirects during tests: no provider or Drive request is made.
+    const res = await fetch(origin + endpoint + "?source=" + encodeURIComponent(cdnModified) + "&width=" + width,
+      { redirect: "manual" });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get("location"), assetRoot + cdnAssets[width].version +
+      "/studykarle/public-thumbnails/" + cdnAssets[width].sha256 + "-" + width + ".webp");
+    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(res.headers.get("cache-control"), "no-store");
+  }
+  for (const path of [
+    endpoint + "?width=640",
+    endpoint + "?source=2025-12-16T12:00:00.000Z",
+    "/api/public/library/files/" + year3File + "/thumbnail",
+  ]) {
+    const res = await fetch(origin + path, { redirect: "manual" });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "image/svg+xml");
+  }
+  assert.equal((await request("/api/public/library/files/" + heldFile + "/thumbnail")).status, 404);
+  await db("drive_nodes").where({ drive_id: cdnFile }).update({ modified_time: new Date("2026-12-16T12:01:00.000Z") });
+  const stale = await fetch(origin + endpoint, { redirect: "manual" });
+  assert.equal(stale.status, 200);
+  assert.equal(stale.headers.get("content-type"), "image/svg+xml");
+  assert.equal(getThumbnail.mock.callCount(), 0);
+  const html = await request("/seo/resource/" + cdnFile + "/synthetic-first-party-practice-pdf");
+  assert.equal(html.status, 200);
+  assert.match(html.headers.get("content-security-policy"), /img-src [^;]*https:\/\/res\.cloudinary\.com/);
 });
 
 test("two authorized reads share bytes while a warm cache cannot bypass the fresh material gate", async (t) => {

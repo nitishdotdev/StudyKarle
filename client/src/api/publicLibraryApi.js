@@ -15,8 +15,16 @@ export const publicFile = (id) => catalogResult("/public/library/files/" + encod
 export const publicSearch = (q, { signal } = {}) => axiosClient.get("/public/library/search", { params: { q }, signal, skipCache: true }).then((r) => r.data.data.items || []);
 // Missing metadata (including old backends) uses one generic static asset.
 export const publicThumbnailUrl = (file) => file?.hasCdnThumbnail === true && file.nodeId
-  ? API_URL + "/public/library/files/" + encodeURIComponent(file.nodeId) + "/thumbnail"
+  ? API_URL + "/public/library/files/" + encodeURIComponent(file.nodeId) + "/thumbnail" +
+    (typeof file.modifiedTime === "string" ? "?source=" + encodeURIComponent(file.modifiedTime) : "")
   : "/catalog-thumbnail.svg";
+// Width-specific same-site redirects recheck the asset receipt and protection.
+export function publicThumbnailSrcSet(file, src) {
+  const expected = publicThumbnailUrl(file);
+  if (expected === "/catalog-thumbnail.svg" || src !== expected) return undefined;
+  const separator = expected.includes("?") ? "&" : "?";
+  return expected + separator + "width=160 160w, " + expected + separator + "width=320 320w";
+}
 export const guestCheckout = (payload) => axiosClient.post("/payments/guest/checkout", payload).then((r) => r.data.data);
 export const refreshGuestCheckout = (payload) => axiosClient.post("/payments/guest/refresh", payload).then((r) => r.data.data);
 export const submitGuestProof = (form) => axiosClient.post("/payments/guest/submit", form, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data.data);

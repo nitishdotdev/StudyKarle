@@ -3,6 +3,7 @@ const driveNodeService = require("./driveNodeService");
 const env = require("../config/env");
 const { classifyYearFolder } = require("./yearScopeService");
 const ApiError = require("../utils/ApiError");
+const { publicThumbnailUrl } = require("./publicThumbnailDelivery");
 
 function slug(value) {
   return String(value || "resource").toLowerCase().normalize("NFKD")
@@ -20,6 +21,7 @@ function publicNode(node) {
     modifiedTime: node.modifiedTime || node.modified_time || null,
     depth: node.depth,
     slug: slug(node.name),
+    hasCdnThumbnail: node.kind === "file" && !!publicThumbnailUrl(node.nodeId || node.drive_id),
     academicYear: node.kind === "folder" ? classifyYearFolder(node.name) : null,
   };
 }

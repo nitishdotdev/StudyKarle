@@ -81,8 +81,11 @@ test("public library responses expose only allowlisted fields, never storage lin
   const response = await request("/api/public/library/nodes/" + year3Folder);
   assert.equal(response.status, 200);
   const { data } = await response.json();
-  const allowed = ["nodeId", "name", "kind", "mimeType", "sizeBytes", "modifiedTime", "depth", "slug", "academicYear"];
-  for (const file of data.files) assert.deepEqual(Object.keys(file).sort(), allowed.slice().sort());
+  const allowed = ["nodeId", "name", "kind", "mimeType", "sizeBytes", "modifiedTime", "depth", "slug", "academicYear", "hasCdnThumbnail"];
+  for (const file of data.files) {
+    assert.deepEqual(Object.keys(file).sort(), allowed.slice().sort());
+    assert.equal(file.hasCdnThumbnail, false);
+  }
   const serialized = JSON.stringify(data);
   for (const forbidden of ["webViewLink", "webContentLink", "downloadUrl", "owners", "permissions", "parents", "thumbnailLink"]) {
     assert.ok(!serialized.includes(forbidden), forbidden);

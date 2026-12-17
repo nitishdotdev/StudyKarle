@@ -61,7 +61,7 @@ export default function PublicResourcePage() {
         </div>
         <img
           className="aspect-[3/4] w-full max-w-[220px] rounded-xl border bg-surface-low object-contain md:order-first"
-          src={publicThumbnailUrl(file.nodeId)}
+          src={publicThumbnailUrl(file)}
           width={220}
           height={293}
           loading="lazy"

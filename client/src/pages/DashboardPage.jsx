@@ -43,7 +43,7 @@ function fileHref(file) {
 }
 
 function thumbnailFor(file) {
-  return publicThumbnailUrl(file.nodeId);
+  return publicThumbnailUrl(file);
 }
 
 function LibraryDashboard({ isGuest, year, userId }) {

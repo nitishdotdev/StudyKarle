@@ -1,15 +1,22 @@
 const { TextDecoder } = require("node:util");
 const ApiError = require("../utils/ApiError");
-const officeTypes = new Map([
-  ["application/msword", "doc"],
-  ["application/vnd.ms-powerpoint", "ppt"],
-  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
-  ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"],
+const managedDocumentTypes = new Set([
+  "application/msword",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.google-apps.document",
+  "application/vnd.google-apps.presentation",
+  "application/vnd.google-apps.spreadsheet",
 ]);
 const DERIVATIVE_LIMIT = 8 * 1024 * 1024;
 
-function isManagedOfficeSource(node) {
-  return officeTypes.has(node.mime_type);
+// Exact Drive MIME only. Names never make a file eligible for an original
+// stream or a managed derivative. Drive metadata and ACLs are rechecked.
+function isManagedDocumentSource(node) {
+  return managedDocumentTypes.has(node?.mime_type);
 }
 
 const rasterLimit = 8 * 1024 * 1024;
@@ -52,4 +59,4 @@ function assertSafePreviewBytes(policy, bytes) {
   }
 }
 
-module.exports = { previewPolicy, assertSafePreviewBytes, isManagedOfficeSource, DERIVATIVE_LIMIT };
+module.exports = { previewPolicy, assertSafePreviewBytes, isManagedDocumentSource, DERIVATIVE_LIMIT };

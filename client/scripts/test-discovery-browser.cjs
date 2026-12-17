@@ -1301,20 +1301,45 @@ function samplePdf() {
   return output + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + table + "\n%%EOF\n";
 }
 
-test("Drive preview uses the existing PDF canvas for server-approved Office derivatives", async (t) => {
+test("Drive preview uses the existing PDF canvas for server-approved document derivatives", async (t) => {
   const office = [
     ["docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
     ["pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ["xls","application/vnd.ms-excel"],
+    ["xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ["native-doc","application/vnd.google-apps.document","Google Docs"],
+    ["native-slide","application/vnd.google-apps.presentation","Google Slides"],
+    ["native-sheet","application/vnd.google-apps.spreadsheet","Google Sheets"],
   ];
   const formatFixture = {type:"application/pdf",bytes:samplePdf(),requests:0};
   const {page} = await fixture(t,{student:true,mobile:true,formatFixture});
-  for (const [extension,mimeType] of office) {
-    formatFixture.node = {...file,nodeId:"approved-"+extension,name:"Practice."+extension,mimeType,previewKind:"pdf",previewMimeType:"application/pdf"};
+  for (const [extension,mimeType,badge = extension.toUpperCase()] of office) {
+    formatFixture.node = {...file,nodeId:"approved-"+extension,name:extension.startsWith("native-") ? "Practice Workbook" : "Practice."+extension,mimeType,previewKind:"pdf",previewMimeType:"application/pdf"};
     await page.goto(origin + "/drive/file/" + formatFixture.node.nodeId);
-    await page.getByText(extension.toUpperCase(),{exact:true}).waitFor();
+    await page.getByText(badge,{exact:true}).waitFor();
     await page.getByText(/^Page [12] of 2$/).waitFor();
     await page.locator("[data-page-number='1'] canvas").waitFor();
     assert.equal(await page.getByRole("button",{name:"Download",exact:true}).count(),0);
   }
-  assert.equal(formatFixture.requests,2);
+  assert.equal(formatFixture.requests,office.length);
+});
+
+test("only exact approved original cover art can yield a first-party srcset", async () => {
+  const { approvedCardCover, cardVisual } = await import("../src/utils/catalogCardVisuals.mjs");
+  const file = { nodeId: "synthetic", kind: "file", mimeType: "application/pdf" };
+  const entry = { approval: "independent-public-artwork", mimeType: file.mimeType, asset: "original-coa.1234abcd" };
+  const manifest = { synthetic: entry };
+  const art = approvedCardCover(file, manifest);
+  assert.equal(art.src, "/catalog/covers/original-coa.1234abcd-320.webp");
+  assert.equal(art.srcSet, "/catalog/covers/original-coa.1234abcd-160.webp 160w, /catalog/covers/original-coa.1234abcd-320.webp 320w");
+  assert.equal(approvedCardCover(file), null, "shipping production manifest has no real authorized covers yet");
+  for (const override of [{ protected: true }, { held: true }, { kind: "payment" }, { mimeType: "text/plain" }, { nodeId: "__proto__" }]) {
+    assert.equal(approvedCardCover({ ...file, ...override }, manifest), null);
+  }
+  for (const update of [{ approval: "private-document-page" }, { asset: "https://res.cloudinary.com/bad.webp" }, { asset: "../xxx" }]) {
+    assert.equal(approvedCardCover(file, { synthetic: { ...entry, ...update } }), null);
+  }
+  for (const [mime, kind] of [["application/pdf", "pdf"], ["text/plain", "document"], ["text/csv", "table"], ["image/webp", "image"], ["application/vnd.google-apps.presentation", "slides"], ["unknown", "file"]]) {
+    assert.equal(cardVisual(mime).kind, kind);
+  }
 });

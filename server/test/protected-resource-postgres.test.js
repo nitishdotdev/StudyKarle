@@ -378,3 +378,60 @@ test("native and verified Office previews preserve original authorization and ne
   assert.equal((await request(path(officeId) + "/preview", owner)).status, 415);
   assert.equal(read.mock.callCount(), 2);
 });
+
+test("Excel and Google-native originals stay private even when PDF derivatives are approved", async (t) => {
+  const formats = [
+    ["Practice.xls", "application/vnd.ms-excel"],
+    ["Practice.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ["Practice Doc", "application/vnd.google-apps.document"],
+    ["Practice Slides", "application/vnd.google-apps.presentation"],
+    ["Practice Sheet", "application/vnd.google-apps.spreadsheet"],
+  ];
+  const drive = require("../src/services/driveService");
+  const resolver = require("../src/services/privateDocumentPreview");
+  const derivativeId = "synthetic-phase3-pdf-output";
+  // A generated two-page PDF, with no source workbook or user data.
+  const fixture = Buffer.from([
+    "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R",
+    "5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA0IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2",
+    "UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAyMDAgMjAwXSAvUmVzb3VyY2VzIDw8ID4+IC9Db250ZW50cyA1IDAgU",
+    "iA+PgplbmRvYmoKNCAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDIwMCAyMDBd",
+    "IC9SZXNvdXJjZXMgPDwgPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMTMgPj4Kc3R",
+    "yZWFtCjAgMCAxMCAxMCByZQplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMD",
+    "AwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAgbiAKMDAwMDAwMDIyNSAwMDAwMCBuI",
+    "AowMDAwMDAwMzI5IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKMzkxCiUl",
+    "RU9GCg==",
+  ].join(""), "base64");
+  await db("drive_nodes").insert(formats.map(([name, mime], index) => ({
+    drive_id: prefix + "-phase3-" + index, parent_drive_id: year3Folder, name,
+    kind: "file", mime_type: mime, depth: 2, path: "Year 3/" + name,
+  })));
+  const resolve = t.mock.method(resolver, "resolvePrivateDocumentPreview", async () => ({
+    driveId: derivativeId, sizeBytes: fixture.length,
+  }));
+  const read = t.mock.method(drive, "readBoundedPreview", async (id) => {
+    assert.equal(id, derivativeId, "never read the original workbook/native ID");
+    return fixture;
+  });
+  const allowed = { session: cookie(admin) };
+  const denied = { session: cookie(student) };
+  for (const [index, [, mime]] of formats.entries()) {
+    const path = "/api/drive/files/" + prefix + "-phase3-" + index;
+    const initialLookups = resolve.mock.callCount();
+    const initialReads = read.mock.callCount();
+    assert.equal((await request(path + "/preview")).status, 401);
+    assert.equal((await request(path + "/preview", denied)).status, 402);
+    assert.equal(resolve.mock.callCount(), initialLookups);
+    assert.equal(read.mock.callCount(), initialReads);
+    const result = await (await request(path, allowed)).json();
+    assert.equal(result.data.node.mimeType, mime);
+    assert.equal(result.data.node.previewKind, "pdf");
+    assert.ok(!JSON.stringify(result).includes(derivativeId));
+    const preview = await request(path + "/preview", allowed);
+    assert.equal(preview.status, 200);
+    assert.equal(preview.headers.get("content-type"), "application/pdf");
+    assert.equal(preview.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), fixture);
+  }
+  assert.equal(read.mock.callCount(), formats.length);
+});

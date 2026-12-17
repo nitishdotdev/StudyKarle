@@ -1,13 +1,8 @@
 "use strict";
 const { createHash } = require("node:crypto");
-const TYPES = new Set([
-  "application/msword","application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-]);
 const FOLDER = "application/vnd.google-apps.folder";
 const ID = /^[A-Za-z0-9_-]{10,128}$/;
-const { DERIVATIVE_LIMIT: LIMIT } = require("./nativePreviewPolicy");
+const { DERIVATIVE_LIMIT: LIMIT, isManagedDocumentSource } = require("./nativePreviewPolicy");
 let inFlight = 0;
 function validId(value) { return typeof value === "string" && ID.test(value); }
 function privateMeta(item, id) {
@@ -22,7 +17,7 @@ async function resolvePrivateDocumentPreview(node, options = {}) {
   const review = options.reviewId ?? process.env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID;
   const sourceId = node?.drive_id;
   if (!validId(sourceId) || !validId(folder) || !validId(library) ||
-      (review && !validId(review)) || !TYPES.has(node.mime_type) ||
+      (review && !validId(review)) || !isManagedDocumentSource(node) ||
       !Number.isFinite(Date.parse(node.modified_time))) return null;
   if (inFlight >= 2) return null;
   inFlight++;

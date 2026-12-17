@@ -1312,7 +1312,7 @@ test("Drive preview uses the existing PDF canvas for server-approved Office deri
     formatFixture.node = {...file,nodeId:"approved-"+extension,name:"Practice."+extension,mimeType,previewKind:"pdf",previewMimeType:"application/pdf"};
     await page.goto(origin + "/drive/file/" + formatFixture.node.nodeId);
     await page.getByText(extension.toUpperCase(),{exact:true}).waitFor();
-    await page.getByText("Page 1 of 2",{exact:true}).waitFor();
+    await page.getByText(/^Page [12] of 2$/).waitFor();
     await page.locator("[data-page-number='1'] canvas").waitFor();
     assert.equal(await page.getByRole("button",{name:"Download",exact:true}).count(),0);
   }

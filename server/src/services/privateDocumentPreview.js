@@ -8,6 +8,7 @@ const TYPES = new Set([
 const FOLDER = "application/vnd.google-apps.folder";
 const ID = /^[A-Za-z0-9_-]{10,128}$/;
 const { DERIVATIVE_LIMIT: LIMIT } = require("./nativePreviewPolicy");
+let inFlight = 0;
 function validId(value) { return typeof value === "string" && ID.test(value); }
 function privateMeta(item, id) {
   return item?.id === id && item.trashed === false && item.shared === false && !item.driveId;
@@ -23,6 +24,8 @@ async function resolvePrivateDocumentPreview(node, options = {}) {
   if (!validId(sourceId) || !validId(folder) || !validId(library) ||
       (review && !validId(review)) || !TYPES.has(node.mime_type) ||
       !Number.isFinite(Date.parse(node.modified_time))) return null;
+  if (inFlight >= 2) return null;
+  inFlight++;
   try {
     const drive = options.drive ?? require("./driveService").getDriveClient();
     const request = { timeout: 1200, retry: false, signal: AbortSignal.timeout(3000) };
@@ -43,7 +46,21 @@ async function resolvePrivateDocumentPreview(node, options = {}) {
         !Array.isArray(source.parents) || source.parents.length !== 1 || !validId(source.parents[0]) ||
         Date.parse(source.modifiedTime) !== Date.parse(node.modified_time) ||
         !await privateAcl(sourceId)) return null;
-    const seen = new Set([library,review,sourceId,...source.parents]);
+    if (node.parent_drive_id != null && node.parent_drive_id !== source.parents[0]) return null;
+    const sourceAncestors = new Set([sourceId,folder,review]);
+    let sourceParent = source.parents[0];
+    for (let depth = 0; ; depth++) {
+      if (depth >= 8 || !validId(sourceParent) || sourceAncestors.has(sourceParent)) return null;
+      sourceAncestors.add(sourceParent);
+      const item = await get(sourceParent,base);
+      if (!privateMeta(item,sourceParent) || item.mimeType !== FOLDER ||
+          !await privateAcl(sourceParent)) return null;
+      if (sourceParent === library) break;
+      if (!Array.isArray(item.parents) || item.parents.length !== 1) return null;
+      sourceParent = item.parents[0];
+    }
+    const seen = new Set(sourceAncestors);
+    seen.delete(folder);
     let current = folder;
     for (let depth = 0; ; depth++) {
       if (depth >= 8 || !validId(current) || seen.has(current)) return null;
@@ -94,6 +111,8 @@ async function resolvePrivateDocumentPreview(node, options = {}) {
     return {driveId:id,sizeBytes:Number(pdf.size)};
   } catch {
     return null;
+  } finally {
+    inFlight--;
   }
 }
 module.exports = { resolvePrivateDocumentPreview, artifactName };

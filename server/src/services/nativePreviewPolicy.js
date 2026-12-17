@@ -9,8 +9,7 @@ const officeTypes = new Map([
 const DERIVATIVE_LIMIT = 8 * 1024 * 1024;
 
 function isManagedOfficeSource(node) {
-  const extension = officeTypes.get(node.mime_type);
-  return !!extension && String(node.name || "").toLowerCase().endsWith("." + extension);
+  return officeTypes.has(node.mime_type);
 }
 
 const rasterLimit = 8 * 1024 * 1024;
@@ -25,11 +24,14 @@ const types = new Map([
   ["text/csv", { kind: "text", extensions: ["csv"], limit: textLimit }],
 ]);
 
+const contradictory = new Set(["htm", "html", "xhtml", "svg", "xml", "js", "mjs", "css", "exe", "sh", "bat", "cmd", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "pdf", "png", "jpeg", "jpg", "gif", "webp"]);
+
 function previewPolicy(node) {
   const mime = node.mime_type;
   const extension = /\.([a-z0-9]+)$/i.exec(node.name || "")?.[1].toLowerCase();
   const type = types.get(mime);
-  if (!type?.extensions.includes(extension)) return null;
+  if (!type) return null;
+  if (type.kind !== "pdf" && contradictory.has(extension) && !type.extensions.includes(extension)) return null;
   const size = Number(node.size_bytes);
   if (type.limit && (!Number.isSafeInteger(size) || size < 1 || size > type.limit)) return null;
   return { ...type, mime: type.kind === "text" ? "text/plain; charset=utf-8" : mime };

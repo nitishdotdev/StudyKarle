@@ -252,6 +252,7 @@ export default function DriveFilePage() {
           {userId != null && node.nodeId === nodeId && canPreview && previewKind === "pdf" ? (
           <Suspense fallback={<PageLoader label="Loading PDF viewer..." />}>
             <PdfPreview
+              key={userId + ":" + nodeId + ":" + previewKind}
               noteId={nodeId}
               resourceType="drive"
               title={node.name}

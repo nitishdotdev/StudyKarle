@@ -110,6 +110,8 @@ module.exports = {
       const response = await getDriveClient().files.get({ fileId, alt: "media" }, {
         responseType: "stream",
         timeout: 10000,
+        retry: false,
+        signal: AbortSignal.timeout(10000),
       });
       const source = response.data;
       let length = 0;

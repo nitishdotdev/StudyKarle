@@ -364,11 +364,14 @@ async function getPreviewPolicy(node) {
 }
 
 async function streamFileNode(node, res, req, disposition) {
-  res.setHeader("Content-Type", "application/pdf");
-  res.setHeader(
-    "Content-Disposition",
-    disposition + '; filename="' + node.name + '"'
-  );
+  if (disposition === "attachment" && node.mime_type !== "application/pdf") {
+    res.attachment(node.name);
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+  } else {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", disposition + '; filename="' + node.name + '"');
+  }
   res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("ETag", '"' + node.drive_id + ":" + driveVersion(node) + '"');

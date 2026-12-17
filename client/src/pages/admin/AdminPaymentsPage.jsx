@@ -83,13 +83,16 @@ function PaymentRequests() {
   );
   const [selected, setSelected] = useState(null);
   const [note, setNote] = useState("");
+  const [bankReference, setBankReference] = useState("");
+  const [bankCreditConfirmed, setBankCreditConfirmed] = useState(false);
+  const canApprove = !!selected?.hasScreenshot && bankCreditConfirmed && /^[A-Z0-9]{6,35}$/i.test(bankReference.trim());
   const [busy, setBusy] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState("");
 
   function handleApprove() {
-    if (!selected) return;
+    if (!selected || !canApprove || busy) return;
     setBusy(true);
-    approveAdminPayment(selected.id)
+    approveAdminPayment(selected.id, bankReference.trim(), bankCreditConfirmed)
       .then(function (result) {
         toast.success("Payment approved");
         if (result.temporaryPassword) {
@@ -244,6 +247,9 @@ function PaymentRequests() {
                         size="sm"
                         variant="secondary"
                         onClick={function () {
+                          setBankReference("");
+                          setBankCreditConfirmed(false);
+                          setNote("");
                           setSelected(row);
                         }}
                       >
@@ -273,7 +279,7 @@ function PaymentRequests() {
               <Button variant="danger" onClick={handleReject} loading={busy}>
                 Reject
               </Button>
-              <Button onClick={handleApprove} loading={busy}>
+              <Button onClick={handleApprove} loading={busy} disabled={!canApprove}>
                 Approve
               </Button>
             </div>
@@ -331,6 +337,22 @@ function PaymentRequests() {
               </>
             ) : (
               <p className="text-body-sm text-text-muted">No screenshot uploaded yet.</p>
+            )}
+            {selected.status === "pending" && selected.hasScreenshot && (
+              <fieldset className="space-y-3 rounded-lg border border-border-subtle p-4">
+                <legend className="font-label-md">Confirm in your bank app or statement</legend>
+                <p className="text-body-sm text-text-muted">In the receiving bank account, find a posted ₹9 credit. If the reference does not match or you cannot tell which credit it is, leave this request pending. Do not use the sender receipt.</p>
+                <label className="block">Reference from your bank
+                  <input type="text" value={bankReference} maxLength={35} autoComplete="off"
+                    className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2"
+                    onChange={(event) => { setBankReference(event.target.value); setBankCreditConfirmed(false); }} />
+                </label>
+                <label className="flex items-start gap-2">
+                  <input className="mt-1" type="checkbox" checked={bankCreditConfirmed}
+                    onChange={(event) => setBankCreditConfirmed(event.target.checked)} />
+                  <span>I checked the settled ₹9 credit in my bank records, not just the screenshot or a notification.</span>
+                </label>
+              </fieldset>
             )}
             {selected.status === "pending" ? (
               <label className="block">

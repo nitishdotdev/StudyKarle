@@ -523,9 +523,10 @@ async function adminScreenshot(id) {
   };
 }
 
-async function approve(adminUser, id) {
+async function approve(adminUser, id, confirmation = {}) {
+  if (adminUser?.role !== "admin") throw ApiError.forbidden("Administrator required.");
   const cfg = requireAvailableConfig();
-    const result = await db.transaction(async function (trx) {
+  const result = await db.transaction(async function (trx) {
     const row = await trx("payment_requests").where({ id }).forUpdate().first();
     if (!row) throw ApiError.notFound("Payment not found");
     if (row.status === "approved") {
@@ -538,6 +539,21 @@ async function approve(adminUser, id) {
     if (!hasSubmittedProof(row)) {
       throw ApiError.badRequest("Payment screenshot is required before approval.");
     }
+    if (confirmation?.bankCreditConfirmed !== true || Number(row.amount_rupees) !== 9 || row.currency !== "INR") {
+      throw ApiError.badRequest("Verify the settled ₹9 credit in your bank account before approving.");
+    }
+    const bankReference = typeof confirmation.bankReference === "string"
+      ? normalizeUtr(confirmation.bankReference)
+      : null;
+    if (!bankReference) throw ApiError.badRequest("Enter the reference shown in your bank's own transaction record.");
+    if (row.utr && normalizeUtr(row.utr) !== bankReference) {
+      throw ApiError.conflict("The bank reference does not match this request. Leave the payment pending and reconcile it.");
+    }
+    // Like proof submission, lock the request first, then the normalized reference.
+    await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["utr:" + bankReference]);
+    const reused = await trx("payment_requests").where({ utr: bankReference })
+      .whereNot({ status: "rejected" }).whereNot({ id: row.id }).first("id");
+    if (reused) throw ApiError.conflict("This bank reference is already used by another payment. Leave this payment pending.");
 
     let userId = row.user_id;
     let temporaryPassword = null;
@@ -566,6 +582,7 @@ async function approve(adminUser, id) {
         reviewed_at: new Date(),
         reviewed_by: adminUser.id,
         user_id: userId,
+        utr: bankReference,
         provisioning_status: "provisioned",
         provisioned_at: new Date(),
       },
@@ -582,6 +599,8 @@ async function approve(adminUser, id) {
       trx
     );
 
+    await adminActivity.log(adminUser.id, "payment.bank_credit_confirmed", "payment_requests", updated.id,
+      { referenceSource: row.utr ? "matched_student_reference" : "bank_record" }, trx);
     const welcomeQueued = env.paymentWelcomeEmailEnabled &&
       await paymentWelcome.enqueue(updated, student, newAccount, trx);
     return { payment: updated, entitlement, newlyApproved: true, temporaryPassword: welcomeQueued ? null : temporaryPassword, welcomeQueued };

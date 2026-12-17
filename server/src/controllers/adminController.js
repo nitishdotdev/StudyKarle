@@ -1,3 +1,4 @@
+const db = require("../config/db");
 const noteModel = require("../models/noteModel");
 const subjectModel = require("../models/subjectModel");
 const userModel = require("../models/userModel");
@@ -212,14 +213,19 @@ module.exports = {
     if (Number(req.params.id) === req.user.id) {
       throw ApiError.badRequest("You cannot delete your own account");
     }
-    await userModel.remove(req.params.id);
-    await adminActivityModel.log(
-      req.user.id,
-      "user.delete",
-      "user",
-      Number(req.params.id),
-      {}
-    );
+    await db.transaction(async (trx) => {
+      const id = req.params.id;
+      // This lock serializes against new FK links. Do not lock payment rows here:
+      // approval acquires its payment-row lock before locking the student.
+      if (!await userModel.findById(id, trx)) throw ApiError.notFound("User not found");
+      const linkedPayment = await trx("payment_requests").where({ user_id: id }).first("id");
+      const linkedEntitlement = await trx("semester_access").where({ user_id: id }).first("id");
+      if (linkedPayment || linkedEntitlement) {
+        throw ApiError.conflict("This account has linked checkout, payment or access history. Review it without deleting the account.");
+      }
+      await userModel.remove(id, trx);
+      await adminActivityModel.log(req.user.id, "user.delete", "user", Number(id), {}, trx);
+    });
     return ApiResponse.ok(res, { deleted: true });
   }),
 

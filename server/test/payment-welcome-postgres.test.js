@@ -17,6 +17,8 @@ Object.assign(process.env, {
 });
 
 const db = require("../src/config/db");
+const bankConfirmation = row => ({ bankCreditConfirmed: true, bankReference: row.utr || "TESTBANK" + row.id });
+const approvePayment = row => payments.approve(admin, row.id, bankConfirmation(row));
 const mailer = require("../src/services/emailService");
 const payments = require("../src/services/paymentService");
 const auth = require("../src/services/authService");
@@ -113,7 +115,7 @@ after(async () => {
 test("new approval commits once, sends one tracked welcome, uses a 12-hour fragment and no plaintext credential", async () => {
   const row = await payment("new");
   const started = Date.now();
-  const results = await Promise.all([payments.approve(admin, row.id), payments.approve(admin, row.id)]);
+  const results = await Promise.all([approvePayment(row), approvePayment(row)]);
   assert.equal(results.filter((result) => result.welcomeEmail?.status === "sent").length, 1);
   assert.ok(results.every((result) => result.temporaryPassword === null));
   assert.equal(mail.filter((message) => message.to === row.guest_email).length, 1);
@@ -195,7 +197,7 @@ test("existing accounts keep credentials; historical approvals and rejected paym
   const hash = await bcrypt.hash("CurrentFixture42", 4);
   await db("users").where({ id: user.id }).update({ password_hash: hash });
   const row = await payment("existing", user);
-  const result = await payments.approve(admin, row.id);
+  const result = await approvePayment(row);
   assert.equal(result.welcomeEmail.status, "sent");
   const message = mail.find((entry) => entry.to === user.email);
   assert.match(message.text, /https:\/\/www\.studykarle\.me\/login/);
@@ -203,7 +205,7 @@ test("existing accounts keep credentials; historical approvals and rejected paym
   assert.equal((await db("users").where({ id: user.id }).first()).password_hash, hash);
 
   const old = await payment("legacy", user, "approved");
-  await payments.approve(admin, old.id);
+  await approvePayment(old);
   const rejected = await payment("reject");
   await payments.reject(admin, rejected.id, "Synthetic");
   assert.equal(await db(TABLE).where({ payment_id: old.id }).first(), undefined);
@@ -213,7 +215,7 @@ test("existing accounts keep credentials; historical approvals and rejected paym
   const legacyTypo = await payment("legacy-typo");
   const typoAddress = prefix + "-legacy@gmail.cm";
   await db("payment_requests").where({ id: legacyTypo.id }).update({ guest_email: typoAddress });
-  const typoApproval = await payments.approve(admin, legacyTypo.id);
+  const typoApproval = await approvePayment(legacyTypo);
   assert.equal(typoApproval.payment.status, "approved");
   assert.equal(typoApproval.welcomeEmail, null);
   assert.equal(await db(TABLE).where({ payment_id: legacyTypo.id }).first(), undefined);
@@ -223,7 +225,7 @@ test("existing accounts keep credentials; historical approvals and rejected paym
 test("email failure preserves payment; retry is admin-only and uses the same provider key and link", async () => {
   const row = await payment("retry");
   failNext = true;
-  const result = await payments.approve(admin, row.id);
+  const result = await approvePayment(row);
   assert.equal(result.payment.status, "approved");
   assert.equal(result.welcomeEmail.status, "failed");
   const account = await db("users").where({ id: result.payment.user_id }).first();
@@ -250,8 +252,8 @@ test("email failure preserves payment; retry is admin-only and uses the same pro
 test("expired invitation and rotated account credentials cannot set a password", async () => {
   const expired = await payment("expired");
   const rotated = await payment("rotated");
-  await payments.approve(admin, expired.id);
-  const rotatedApproved = await payments.approve(admin, rotated.id);
+  await approvePayment(expired);
+  const rotatedApproved = await approvePayment(rotated);
   await db(TABLE).where({ payment_id: expired.id }).update({ expires_at: new Date(0) });
   await db("users").where({ id: rotatedApproved.payment.user_id }).increment("token_version");
   for (const row of [expired, rotated]) {
@@ -264,7 +266,7 @@ test("expired invitation and rotated account credentials cannot set a password",
 
 test("a rolled-back setup creates no event, and activity failure cannot undo a successful setup", async (t) => {
   const row = await payment("retry-activity");
-  const { payment: approved } = await payments.approve(admin, row.id);
+  const { payment: approved } = await approvePayment(row);
   const body = setupBody(linkFor(row.guest_email).token);
   const events = () => db("pdf_activity").where({ user_id: approved.user_id });
   const rollback = t.mock.method(require("../src/services/otpService"), "invalidatePasswordResetOtps", async () => {
@@ -297,7 +299,7 @@ test("setup greeting uses only a safe first name or neutral fallback", async () 
   ]) {
     const row = await payment(key);
     await db("payment_requests").where({ id: row.id }).update({ guest_name: name });
-    await payments.approve(admin, row.id);
+    await approvePayment(row);
     const { message } = linkFor(row.guest_email);
     assert.ok(message.text.startsWith(text + "\n\n"));
     assert.ok(message.html.startsWith("<p>" + html + "</p>"));
@@ -309,7 +311,7 @@ test("setup greeting uses only a safe first name or neutral fallback", async () 
 test("retry keeps previously issued setup links and provider payload valid", async () => {
   const row = await payment("previous-template");
   failNext = true;
-  await payments.approve(admin, row.id);
+  await approvePayment(row);
   const nonce = randomBytes(32).toString("hex");
   const { sha256, hmacSha256 } = require("../src/utils/cryptoHash");
   const token = hmacSha256("payment-welcome/v1:" + nonce, require("../src/config/env").otpSecret);

@@ -164,7 +164,7 @@ module.exports = {
     return rows[0];
   },
 
-  async remove(id) {
-    return db(TABLE).where({ id: id }).del();
+  async remove(id, trx) {
+    return (trx || db)(TABLE).where({ id: id }).del();
   },
 };

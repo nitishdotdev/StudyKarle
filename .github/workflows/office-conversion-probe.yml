@@ -22,8 +22,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends python3-docx python3-pil python3-typing-extensions poppler-utils fonts-liberation > /dev/null
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -s "$sources"
+          apt_sources=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_sources[@]}" update -qq
+          sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends python3-docx python3-pil python3-typing-extensions poppler-utils fonts-liberation > /dev/null
           w="$(mktemp -d "${RUNNER_TEMP}/studykarle-office.XXXXXXXX")"
           printf 'OFFICE_PROBE_DIR=%s\n' "$w" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --location --proto '=https' --max-time 120 --max-filesize 380000000 \
@@ -38,7 +41,7 @@ jobs:
           shopt -s nullglob
           packages=("$w"/package/*/DEBS/*.deb)
           test "${#packages[@]}" -gt 0
-          sudo apt-get install -y --no-install-recommends "${packages[@]}" > /dev/null
+          sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends "${packages[@]}" > /dev/null
           /opt/libreoffice26.8/program/soffice --version | grep -F 'LibreOffice 26.8.3.1 861effc5289d539f15c4c18d1ba8579ffd78728b'
       - name: Generate synthetic Office fixtures
         shell: bash

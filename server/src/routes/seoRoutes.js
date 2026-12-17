@@ -2,6 +2,7 @@ const express = require("express");
 const helmet = require("helmet");
 const { CLOUDINARY_ORIGIN, publicThumbnailUrl } = require("../services/publicThumbnailDelivery");
 const catalogCsp = helmet.contentSecurityPolicy({
+  useDefaults: true,
   directives: { imgSrc: ["'self'", "data:", CLOUDINARY_ORIGIN] },
 });
 const { publicApiLimiter } = require("../middleware/rateLimiter");

@@ -94,14 +94,19 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     if (target.slug === "coa") {
       assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);
       assert.equal(seo.studySections[0].links.length, 5);
+      assert.match(html, /BCS302 Unit 4 practice: trace direct-mapped cache hits[\s\S]+Answer: miss, hit, miss, miss, hit, miss\./);
       assert.doesNotMatch(html, /2025/);
     }
     if (target.slug === "ds") {
       assert.match(html, /BCS301 revision roadmap/);
+      assert.match(html, /BCS301 Unit 2 practice: trace a circular queue[\s\S]+Answer: 56, 78, 90, 21 in that order\./);
       assert.match(html, /href="\/explore\/f\/11nTiupTAjO10IvyO4oJL039VWDjGzK2h\/quesn">Choose a Data Structures exam paper/);
       assert.doesNotMatch(html, /2022–23/);
     }
-    if (target.slug === "quesn") assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
+    if (target.slug === "quesn") {
+      assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
+      assert.match(html, /href="\/explore\/f\/1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7\/ds">Try the original BCS301 circular queue exercise<\/a>/);
+    }
     if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
     if (target.slug === "dstl") {
       assert.match(html, /groups and rings in Unit 4/);

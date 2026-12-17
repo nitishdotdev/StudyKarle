@@ -52,6 +52,11 @@ const records = [
         links: syllabus,
       },
       {
+        heading: "BCS302 Unit 4 practice: trace direct-mapped cache hits",
+        text: "Original practice, not an exam question. An empty direct-mapped cache has four lines and eight bytes per block. Read byte addresses 0, 4, 24, 32, 36 and 0 in that order. Predict each hit or miss. Answer: miss, hit, miss, miss, hit, miss. Divide an address by eight and round down to get its block number; the block number modulo four gives the line. Blocks 0 and 4 both map to line 0, so reading address 32 evicts block 0 even though some other lines are empty.",
+        links: [],
+      },
+      {
         heading: "COA PYQs and practice",
         text: "The COA PYQ file is a unit-wise question collection, not a dated exam paper. Use the topic analysis to choose what to practise next.",
         links: [
@@ -72,6 +77,10 @@ const records = [
         [dsNotes, "Data Structures notes by topic"],
         [dsQuestions, "Choose a Data Structures exam paper by code and session"],
       ],
+    }, {
+      heading: "BCS301 Unit 2 practice: trace a circular queue",
+      text: "Original practice, not an exam question. Start with an empty four-slot queue. Enqueue 12, 34 and 56; dequeue twice; then enqueue 78, 90 and 21. Which item comes out next, and which items follow? Answer: 56, 78, 90, 21 in that order. The last two inserts wrap around to the slots freed by 12 and 34. In a count-based implementation, increment each index using (index + 1) % capacity and keep a separate count: matching front and next-write indices can mean either full or empty.",
+      links: [],
     }],
   }],
   [dsQuestions, {
@@ -88,6 +97,7 @@ const records = [
       {
         heading: "Extra practice, not exam papers",
         links: [
+          [ds, "Try the original BCS301 circular queue exercise"],
           [dsNotes, "Data Structures notes"],
           [pdf("1FdN9HkooGAcn7ZPmF-oTFBgQ5md1n1Nf", "important-numericals-and-programs-pdf", dsQuestions, "2026-12-02T06:32:47.300Z"), "Numericals and programs"],
           [{ id: "1-tRGaVcOP4qbe1fplf0gjs9azaDRmxFK", slug: "question-bank", parent: dsQuestions, kind: "file", modified: "2026-12-02T06:32:48.565Z", format: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, "DS question bank"],

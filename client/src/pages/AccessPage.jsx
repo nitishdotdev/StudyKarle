@@ -286,6 +286,10 @@ export default function AccessPage() {
         toast.success("Details submitted. Verification is in progress.");
       })
       .catch(function (err) {
+        if (err.code === "CHECKOUT_ALREADY_SUBMITTED") {
+          setStage("already-submitted");
+          return;
+        }
         toast.error(err.message);
       })
       .finally(function () {
@@ -660,6 +664,18 @@ export default function AccessPage() {
               <FaqAccordion title="Payment problems?" items={TROUBLESHOOT_FAQ} />
             </aside>
           </div>
+        ) : null}
+
+        {stage === "already-submitted" && checkout ? (
+          <section className="max-w-xl" aria-live="polite">
+            <Card className="p-6 sm:p-8">
+              <h1 className="font-headline-lg text-headline-lg text-text-primary">Proof already received</h1>
+              <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
+                Do not pay again. If you need help, contact support with reference <strong>{checkout.paymentReference}</strong>.
+              </p>
+              <Link to={libraryPath} className="mt-6 inline-flex"><Button variant="secondary">Back to library</Button></Link>
+            </Card>
+          </section>
         ) : null}
 
         {stage === "submitted" && checkout ? (

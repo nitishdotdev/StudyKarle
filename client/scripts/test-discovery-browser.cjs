@@ -1150,3 +1150,34 @@ test("mobile payment review requires a fresh independent bank reference and atte
   assert.equal(await confirm.isChecked(), false);
   assert.equal(await approve.isDisabled(), true);
 });
+
+test("an interrupted guest checkout confirms existing proof without offering another payment", async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  let submits = 0, refreshes = 0;
+  await page.route("**/api/payments/guest/submit", route => {
+    submits += 1;
+    return route.fulfill({ status: 410, json: { success: false, code: "CHECKOUT_TOKEN_EXPIRED", message: "Expired" } });
+  });
+  await page.route("**/api/payments/guest/refresh", route => {
+    refreshes += 1;
+    assert.deepEqual(route.request().postDataJSON(),
+      { reference: "SK-FIXTURE", driveId: file.nodeId, checkoutToken: "fixture-quote" });
+    return route.fulfill({ status: 409, json: { success: false, code: "CHECKOUT_ALREADY_SUBMITTED", message: "Proof already received" } });
+  });
+  await page.goto(origin + "/access/guest?resource=" + file.nodeId);
+  await page.getByRole("button", { name: "Continue to payment · ₹9" }).click();
+  await page.getByRole("button", { name: "I have paid — complete setup" }).click();
+  await page.getByLabel("Full name").fill("Fixture Student");
+  await page.getByLabel("Student email").fill("wrong-recipient@example.invalid");
+  await page.getByLabel("Payment screenshot").setInputFiles({
+    name: "proof.png", mimeType: "image/png", buffer: Buffer.from("synthetic screenshot"),
+  });
+  await page.getByRole("button", { name: "Submit for verification" }).click();
+  await page.getByRole("heading", { name: "Proof already received" }).waitFor();
+  await page.getByText(/Do not pay again/).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Submit for verification" }).count(), 0);
+  assert.equal(await page.getByText("wrong-recipient@example.invalid", { exact: false }).count(), 0);
+  assert.equal(await page.getByText("SK-FIXTURE", { exact: true }).count(), 1);
+  assert.equal(submits, 1);
+  assert.equal(refreshes, 1);
+});

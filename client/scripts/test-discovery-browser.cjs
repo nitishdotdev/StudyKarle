@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole, thumbnailFixture = false } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole, thumbnailFixture = false, formatFixture } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
@@ -81,6 +81,13 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
     if (path === "/payments/guest/submit") return respond({ status: "pending" }, 201);
     if (path === "/saved") return respond({ notes: [], files: [] });
     if (path === "/drive") return respond({ folders, files: [file] });
+    if (formatFixture && path === "/drive/files/" + formatFixture.node.nodeId) {
+      return respond({node: formatFixture.node, access: {protected:true,canPreview:true}});
+    }
+    if (formatFixture && path === "/drive/files/" + formatFixture.node.nodeId + "/preview") {
+      formatFixture.requests++;
+      return route.fulfill({ contentType: formatFixture.type, body: formatFixture.bytes });
+    }
     if (path === "/drive/files/" + file.nodeId) {
       return route.fulfill({
         status: 402,
@@ -1233,4 +1240,81 @@ test("pending thumbnail requests share only within the same session and are neve
   assert.notEqual(replacement, first);
   assert.deepEqual(await Promise.all([first, replacement]), [1, 2]);
   assert.equal(await request(sessionA, "/fixture", load), 3);
+});
+
+test("mobile Drive previews render literal UTF-8 text and raster, never offer download", async (t) => {
+  const textNode = { ...file, nodeId:"preview-csv", name:"Practice.csv", mimeType:"text/csv", previewKind:"text" };
+  const formatFixture = {node:textNode, type:"text/plain; charset=utf-8", bytes:"Topic,Score\n<em>λ</em>,9",requests:0};
+  const {page} = await fixture(t,{ student:true,mobile:true,formatFixture });
+  await page.goto(origin + "/drive/file/" + textNode.nodeId);
+  await page.getByRole("region",{name:"File preview"}).waitFor();
+  await page.getByText("<em>λ</em>,9",{exact:false}).waitFor();
+  assert.equal(await page.locator("pre em").count(),0);
+  assert.equal(await page.getByRole("button",{name:"Download",exact:true}).count(),0);
+  await page.getByRole("button",{name:"Zoom in"}).click();
+  assert.equal(await page.getByLabel("Zoom",{exact:true}).textContent(),"125%");
+  assert.equal(formatFixture.requests,1);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=","base64");
+  Object.assign(formatFixture,{node:{...file,nodeId:"preview-png",name:"Practice.png",mimeType:"image/png",previewKind:"image"},type:"image/png",bytes:png});
+  await page.goto(origin + "/drive/file/preview-png");
+  const image = page.getByRole("img",{name:"Practice.png"});
+  await image.waitFor();
+  await page.waitForFunction(() => [...document.images].some((img) => img.alt === "Practice.png" && img.naturalWidth > 0));
+  assert.match(await image.getAttribute("src"),/^blob:/);
+  assert.equal(formatFixture.requests,2);
+});
+
+test("Drive preview denies unexpected SVG, bounds oversized text, and does not fetch Office originals", async (t) => {
+  const formatFixture = {node:{...file,nodeId:"wrong-format",name:"Preview.png",mimeType:"image/png",previewKind:"image"},type:"image/svg+xml",bytes:"<svg/>",requests:0};
+  const {page} = await fixture(t,{student:true,mobile:true,formatFixture});
+  await page.goto(origin + "/drive/file/wrong-format");
+  await page.getByText("This preview format is unavailable.",{exact:true}).waitFor();
+  assert.equal(await page.locator('img[src^="blob:"]').count(),0);
+  Object.assign(formatFixture,{node:{...file,nodeId:"large-text",name:"Practice.txt",mimeType:"text/plain",previewKind:"text"},type:"text/plain",bytes:"a".repeat(256*1024+1)});
+  await page.goto(origin + "/drive/file/large-text");
+  await page.getByText("This file is too large to preview here.",{exact:true}).waitFor();
+  Object.assign(formatFixture,{node:{...file,nodeId:"office-doc",name:"Practice.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",previewKind:"unavailable"}});
+  await page.goto(origin + "/drive/file/office-doc");
+  await page.getByText("A preview is not available for this file.",{exact:true}).waitFor();
+  await page.getByText("DOCX",{exact:true}).waitFor();
+  assert.equal(formatFixture.requests,2);
+  assert.equal(await page.getByRole("button",{name:"Download",exact:true}).count(),0);
+});
+
+function samplePdf() {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 5 0 R >>",
+    "<< /Length 13 >>\nstream\n0 0 10 10 re\nendstream",
+  ];
+  let output = "%PDF-1.4\n";
+  const offsets = objects.map((value, index) => {
+    const offset = output.length;
+    output += (index + 1) + " 0 obj\n" + value + "\nendobj\n";
+    return offset;
+  });
+  const table = output.length;
+  output += "xref\n0 6\n0000000000 65535 f \n";
+  offsets.forEach((offset) => { output += String(offset).padStart(10, "0") + " 00000 n \n"; });
+  return output + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + table + "\n%%EOF\n";
+}
+
+test("Drive preview uses the existing PDF canvas for server-approved Office derivatives", async (t) => {
+  const office = [
+    ["docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  ];
+  const formatFixture = {type:"application/pdf",bytes:samplePdf(),requests:0};
+  const {page} = await fixture(t,{student:true,mobile:true,formatFixture});
+  for (const [extension,mimeType] of office) {
+    formatFixture.node = {...file,nodeId:"approved-"+extension,name:"Practice."+extension,mimeType,previewKind:"pdf",previewMimeType:"application/pdf"};
+    await page.goto(origin + "/drive/file/" + formatFixture.node.nodeId);
+    await page.getByText(extension.toUpperCase(),{exact:true}).waitFor();
+    await page.getByText("Page 1 of 2",{exact:true}).waitFor();
+    await page.locator("[data-page-number='1'] canvas").waitFor();
+    assert.equal(await page.getByRole("button",{name:"Download",exact:true}).count(),0);
+  }
+  assert.equal(formatFixture.requests,2);
 });

@@ -3,6 +3,7 @@ const { google } = require("googleapis");
 const stream = require("stream");
 const env = require("../config/env");
 const logger = require("../utils/logger");
+const ApiError = require("../utils/ApiError");
 
 function getAuth() {
   const oauth2Client = new google.auth.OAuth2(
@@ -22,7 +23,10 @@ function getDriveClient() {
   return google.drive({ version: "v3", auth: getAuth() });
 }
 
+let boundedPreviewReads = 0;
+
 module.exports = {
+  getDriveClient,
   // Lists every permission on the library root and on each node beneath it that
   // is granted to "anyone" or to a whole domain. Used by scripts/verify-library-acl.js.
   async findPublicAccess(rootFolderId) {
@@ -96,6 +100,36 @@ module.exports = {
       sizeBytes: Number(response.data.size) || buffer.length,
       mimeType: response.data.mimeType,
     };
+  },
+
+  async readBoundedPreview(fileId, limit) {
+    assertReadable(fileId);
+    if (boundedPreviewReads >= 2) throw new ApiError(503, "Preview is busy. Try again shortly.");
+    boundedPreviewReads++;
+    try {
+      const response = await getDriveClient().files.get({ fileId, alt: "media" }, {
+        responseType: "stream",
+        timeout: 10000,
+      });
+      const source = response.data;
+      let length = 0;
+      const parts = [];
+      // Destroy even for a slow upstream; rate limiting alone is not a size guard.
+      const timer = setTimeout(() => source.destroy(new ApiError(504, "Preview timed out.")), 10000);
+      try {
+        for await (const chunk of source) {
+          length += chunk.length;
+          if (length > limit) throw new ApiError(413, "This file is too large to preview.");
+          parts.push(chunk);
+        }
+        return Buffer.concat(parts, length);
+      } finally {
+        clearTimeout(timer);
+        source.destroy();
+      }
+    } finally {
+      boundedPreviewReads--;
+    }
   },
 
   async streamFile(driveFileId, res, rangeHeader) {

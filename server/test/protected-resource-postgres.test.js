@@ -335,3 +335,46 @@ test("academic review hold contains a file across catalog, APIs and previous acc
   assert.equal(stream.mock.callCount(), 0);
   assert.equal(raster.mock.callCount(), 0);
 });
+
+test("native and verified Office previews preserve original authorization and never return Office source bytes", async (t) => {
+  const drive = require("../src/services/driveService");
+  const resolver = require("../src/services/privateDocumentPreview");
+  const txt = Buffer.from("Title,Count\nPractice,4\n");
+  const privatePdf = Buffer.from("%PDF-1.7\n% isolated derivative fixture\n%%EOF");
+  const csvId = prefix + "-native-csv";
+  const officeId = prefix + "-office-source";
+  const derivativeId = "synthetic-private-pdf-not-in-library";
+  await db("drive_nodes").insert([
+    { drive_id: csvId, parent_drive_id: year3Folder, name: "Practice.csv", kind: "file", mime_type: "text/csv", depth: 2, path: "Year 3/Practice.csv", size_bytes: txt.length },
+    { drive_id: officeId, parent_drive_id: year3Folder, name: "Practice.docx", kind: "file", mime_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", depth: 2, path: "Year 3/Practice.docx", size_bytes: 920 },
+  ]);
+  const find = t.mock.method(resolver, "resolvePrivateDocumentPreview", async node =>
+    node.drive_id === officeId ? { driveId: derivativeId, sizeBytes: privatePdf.length } : null);
+  const read = t.mock.method(drive, "readBoundedPreview", async id => {
+    if (id === csvId) return txt;
+    assert.equal(id, derivativeId, "Office source is never read by the viewer");
+    return privatePdf;
+  });
+  const path = id => "/api/drive/files/" + id;
+  const owner = { session: cookie(admin) };
+  assert.equal((await request(path(officeId) + "/preview")).status, 401);
+  assert.equal((await request(path(officeId) + "/preview", { session: cookie(student) })).status, 402);
+  assert.equal(find.mock.callCount(), 0);
+  assert.equal(read.mock.callCount(), 0);
+
+  const dto = await (await request(path(officeId), owner)).json();
+  assert.equal(dto.data.node.previewKind, "pdf");
+  assert.ok(!JSON.stringify(dto).includes(derivativeId));
+  const render = await request(path(officeId) + "/preview", owner);
+  assert.equal(render.headers.get("content-type"), "application/pdf");
+  assert.equal(render.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(Buffer.from(await render.arrayBuffer()), privatePdf);
+  const plain = await request(path(csvId) + "/preview", owner);
+  assert.equal(plain.headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.equal(plain.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await plain.arrayBuffer()), txt);
+
+  find.mock.mockImplementation(async () => null);
+  assert.equal((await request(path(officeId) + "/preview", owner)).status, 415);
+  assert.equal(read.mock.callCount(), 2);
+});

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { driveFormatLabel } from "../../utils/driveFormat.mjs";
 import { formatBytes } from "../../utils/formatBytes";
 import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 
@@ -22,12 +23,18 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
       className="group bg-white rounded-xl border border-border-subtle shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col"
     >
       <div ref={thumbnailUrl ? undefined : authed.ref} className="relative bg-surface-low aspect-[3/4] overflow-hidden">
-        {!src ? (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-primary">
-            <span className="material-symbols-outlined text-[36px]" data-catalog-symbol="picture_as_pdf" aria-hidden="true">
-              picture_as_pdf
+        {!src || src === "/catalog-thumbnail.svg" ? (
+          <div className="relative w-full h-full flex flex-col items-center justify-center gap-2 text-primary">
+            {src === "/catalog-thumbnail.svg" ? (
+              <img src={src} alt="" width="320" height="420" loading="lazy" decoding="async"
+                className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
+            ) : null}
+            <div className="relative flex flex-col items-center gap-2 rounded-lg bg-white/90 px-3 py-2">
+            <span className="material-symbols-outlined text-[36px]" data-catalog-symbol={file.mimeType === "application/pdf" ? "picture_as_pdf" : "description"} aria-hidden="true">
+              {file.mimeType === "application/pdf" ? "picture_as_pdf" : "description"}
             </span>
-            <span className="text-label-sm font-semibold uppercase tracking-wide">PDF</span>
+            <span className="text-label-sm font-semibold uppercase tracking-wide">{driveFormatLabel(file.mimeType)}</span>
+            </div>
           </div>
         ) : (
           <img

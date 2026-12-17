@@ -12,6 +12,10 @@ const db = require("../src/config/db");
 const app = require("../src/app");
 const guides = require("../src/services/verifiedStudyGuides");
 const site = "https://www.studykarle.me";
+const worksheetPath = "/worksheets/bcs302-cache-mapping.html";
+const worksheetUrl = "https://studykarle-backend.onrender.com" + worksheetPath;
+const worksheetLabel = "Open the printable BCS302 cache-mapping worksheet";
+const worksheetHeading = "BCS302 Unit 4 practice: trace direct-mapped cache hits";
 const names = {
   "year-2": "Year 2", "sem-3": "Sem 3", "sem-4": "Sem 4", "coa": "COA", "tc": "TC", "ds": "DS", "m4": "M4", "dstl": "DSTL",
   "computer-organization-and-architecture-quantum-pdf": "Computer Organization and Architecture - Quantum.pdf",
@@ -61,6 +65,8 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
   assert.equal(guides.size, 11);
   const sitemap = await (await fetch(origin + "/seo/sitemap.xml")).text();
   assert.equal(sitemap.split("<loc>" + site + "/tools/aktu-subject-code-finder</loc>").length - 1, 1);
+  let publicWorksheetLinks = 0;
+  assert.ok(!sitemap.includes(worksheetPath));
   for (const { target, sections, summary } of guides.values()) {
     const response = await fetch(origin + route(target));
     assert.equal(response.status, 200, target.slug);
@@ -84,7 +90,16 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
       assert.ok(html.includes("<h2>" + section.heading + "</h2>"));
       for (const { path, label } of section.links) {
         assert.ok(html.includes('href="' + path + '">' + label + '</a>'), path);
-        assert.ok(sitemap.includes("<loc>" + site + path + "</loc>"), path);
+        if (path === worksheetUrl) {
+          // The one authored printable is a deliberately noindex static asset,
+          // not a public-library item or a bypass for private academic files.
+          assert.equal(target.slug, "coa");
+          assert.equal(section.heading, worksheetHeading);
+          assert.equal(label, worksheetLabel);
+          publicWorksheetLinks++;
+        } else {
+          assert.ok(sitemap.includes("<loc>" + site + path + "</loc>"), path);
+        }
       }
     }
     if (summary) {
@@ -138,6 +153,11 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     if (target.slug === "dstl") assert.match(html, /2025–26 · BCS303[\s\S]+2024–25 · BCS303/);
     if (target.slug.includes("quantum")) assert.match(html, /older AKTU KCS302/);
   }
+  assert.equal(publicWorksheetLinks, 1);
+  const worksheet = await fetch(origin + worksheetPath);
+  assert.equal(worksheet.status, 200);
+  assert.equal(worksheet.headers.get("x-robots-tag"), "noindex, follow");
+  assert.match(await worksheet.text(), /<h1>Trace a direct-mapped cache<\/h1>/);
 });
 
 test("old slugs still redirect once, and replaced or moved files cannot inherit a guide", async () => {

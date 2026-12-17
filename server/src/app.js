@@ -36,6 +36,7 @@ env.corsOrigins.forEach(function (origin) {
 app.set("trust proxy", env.trustProxyHops);
 
 app.use(helmet());
+app.use("/worksheets", require("./routes/publicWorksheetRoutes"));
 
 // Single, strict CORS config shared by the global middleware and the
 // OPTIONS preflight fallback so both respond identically. Credentialed

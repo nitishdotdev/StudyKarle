@@ -34,6 +34,11 @@ for (const { target, sections } of guides.values()) {
   register(target);
   for (const section of sections) for (const [ref] of section.links) register(ref);
 }
+// Curated Year 1 subjects are index-eligible only when populated.
+const physicsGroup = [...guides.values()].find(({ target }) => target.slug === "sem-1-physics-group");
+for (const [subject] of physicsGroup.sections[0].links) {
+  register({ id: "subject-fixture-child-" + subject.slug, slug: "unit-fixture", parent: subject, kind: "folder" });
+}
 let server, origin, seeded = false;
 before(async () => {
   await db("drive_nodes").insert([...fixtures.values()]);
@@ -53,7 +58,7 @@ after(async () => {
 const route = (ref) => "/seo/" + ref.kind.replace("file", "resource") + "/" + ref.id + "/" + ref.slug;
 
 test("all verified guides agree in public HTML and metadata, with canonical gated links", async () => {
-  assert.equal(guides.size, 10);
+  assert.equal(guides.size, 11);
   const sitemap = await (await fetch(origin + "/seo/sitemap.xml")).text();
   assert.equal(sitemap.split("<loc>" + site + "/tools/aktu-subject-code-finder</loc>").length - 1, 1);
   for (const { target, sections, summary } of guides.values()) {
@@ -68,7 +73,8 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     assert.ok(sitemap.includes("<loc>" + site + seo.path + "</loc>"));
     assert.match(html, /content="index, follow/);
     assert.doesNotMatch(html, /drive\.google\.com|googleusercontent\.com|\/api\/drive|\/drive\/file/);
-    assert.equal(seo.studySections.filter(s => s.source).length, target.kind === "folder" ? 1 : 0);
+    assert.equal(seo.studySections.filter(s => s.source).length,
+      target.kind === "folder" && target.slug !== "sem-1-physics-group" ? 1 : 0);
     for (const section of seo.studySections) {
       if (section.source) {
         const { href, label } = section.source;
@@ -91,17 +97,27 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     if (target.kind === "folder") {
       assert.match(html, /href="#folder-contents"[\s\S]+id="folder-contents"/);
     }
+    if (target.slug === "sem-1-physics-group") {
+      assert.match(html, /<h2>Semester 1 subject notes<\/h2>/);
+      assert.equal(seo.studySections[0].links.length, 5);
+      assert.doesNotMatch(sitemap, /1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR\/notes<\/loc>/);
+    }
     if (target.slug === "coa") {
       assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);
       assert.equal(seo.studySections[0].links.length, 5);
+      assert.match(html, /BCS302 Unit 4 practice: trace direct-mapped cache hits[\s\S]+Answer: miss, hit, miss, miss, hit, miss\./);
       assert.doesNotMatch(html, /2025/);
     }
     if (target.slug === "ds") {
       assert.match(html, /BCS301 revision roadmap/);
+      assert.match(html, /BCS301 Unit 2 practice: trace a circular queue[\s\S]+Answer: 56, 78, 90, 21 in that order\./);
       assert.match(html, /href="\/explore\/f\/11nTiupTAjO10IvyO4oJL039VWDjGzK2h\/quesn">Choose a Data Structures exam paper/);
       assert.doesNotMatch(html, /2022–23/);
     }
-    if (target.slug === "quesn") assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
+    if (target.slug === "quesn") {
+      assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
+      assert.match(html, /href="\/explore\/f\/1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7\/ds">Try the original BCS301 circular queue exercise<\/a>/);
+    }
     if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
     if (target.slug === "dstl") {
       assert.match(html, /groups and rings in Unit 4/);

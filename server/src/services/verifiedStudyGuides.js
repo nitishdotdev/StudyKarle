@@ -3,6 +3,9 @@
 // against the current public subject tree, never against external Drive URLs.
 const folder = (id, slug, parent) => ({ id, slug, parent, kind: "folder" });
 const pdf = (id, slug, parent, modified) => ({ id, slug, parent, kind: "file", modified });
+const yearOne = folder("1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7", "year-1");
+const physicsGroup = folder("1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU", "sem-1-physics-group", yearOne);
+const physicsNotes = folder("1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR", "notes", physicsGroup);
 const year = folder("1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc", "year-2");
 const sem3 = folder("1FIE4q0FyuWEYCpy0VKliahvgMyCYDrim", "sem-3", year);
 const sem4 = folder("1LMH0QWBeb7FdxvCPQzapNJ_zxAeKRMV1", "sem-4", year);
@@ -43,6 +46,19 @@ const scheme = (page) => ({
 });
 
 const records = [
+  [physicsGroup, {
+    sections: [{
+      heading: "Semester 1 subject notes",
+      text: "Choose a subject to open its notes collection directly. Use the question-paper collection separately for exam practice.",
+      links: [
+        [folder("18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU", "maths-1", physicsNotes), "Mathematics I notes"],
+        [folder("1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP", "physics", physicsNotes), "Engineering Physics notes"],
+        [folder("1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe", "electronics", physicsNotes), "Electronics Engineering notes"],
+        [folder("1E5yM68xuur9E2ZfuoQd9YIFy-Djc-VQ1", "mechanics", physicsNotes), "Engineering Mechanics notes"],
+        [folder("1LRoooDid1l6tO1a05tYhCkSu-pElJzBK", "soft-skills", physicsNotes), "Soft Skills notes"],
+      ],
+    }],
+  }],
   [coa, {
     sections: [
       {
@@ -50,6 +66,11 @@ const records = [
         source: scheme(6),
         text: "BCS302 is a B.Tech second-year subject in Semester 3 of the AKTU CSE and allied scheme effective from 2023–24. For Bitwise Learning notes, start with Unit 1. Compare MultiAtoms or older Quantum Series editions with this syllabus before revising.",
         links: syllabus,
+      },
+      {
+        heading: "BCS302 Unit 4 practice: trace direct-mapped cache hits",
+        text: "Original practice, not an exam question. An empty direct-mapped cache has four lines and eight bytes per block. Read byte addresses 0, 4, 24, 32, 36 and 0 in that order. Predict each hit or miss. Answer: miss, hit, miss, miss, hit, miss. Divide an address by eight and round down to get its block number; the block number modulo four gives the line. Blocks 0 and 4 both map to line 0, so reading address 32 evicts block 0 even though some other lines are empty.",
+        links: [],
       },
       {
         heading: "COA PYQs and practice",
@@ -72,6 +93,10 @@ const records = [
         [dsNotes, "Data Structures notes by topic"],
         [dsQuestions, "Choose a Data Structures exam paper by code and session"],
       ],
+    }, {
+      heading: "BCS301 Unit 2 practice: trace a circular queue",
+      text: "Original practice, not an exam question. Start with an empty four-slot queue. Enqueue 12, 34 and 56; dequeue twice; then enqueue 78, 90 and 21. Which item comes out next, and which items follow? Answer: 56, 78, 90, 21 in that order. The last two inserts wrap around to the slots freed by 12 and 34. In a count-based implementation, increment each index using (index + 1) % capacity and keep a separate count: matching front and next-write indices can mean either full or empty.",
+      links: [],
     }],
   }],
   [dsQuestions, {
@@ -88,6 +113,7 @@ const records = [
       {
         heading: "Extra practice, not exam papers",
         links: [
+          [ds, "Try the original BCS301 circular queue exercise"],
           [dsNotes, "Data Structures notes"],
           [pdf("1FdN9HkooGAcn7ZPmF-oTFBgQ5md1n1Nf", "important-numericals-and-programs-pdf", dsQuestions, "2026-12-02T06:32:47.300Z"), "Numericals and programs"],
           [{ id: "1-tRGaVcOP4qbe1fplf0gjs9azaDRmxFK", slug: "question-bank", parent: dsQuestions, kind: "file", modified: "2026-12-02T06:32:48.565Z", format: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, "DS question bank"],

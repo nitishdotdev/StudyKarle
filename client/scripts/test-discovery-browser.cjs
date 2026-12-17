@@ -1217,7 +1217,7 @@ test("authenticated thumbnails fetch only in view and recheck authorization afte
   await entitled.locator("img").waitFor({ state: "detached" });
   await entitled.scrollIntoViewIfNeeded();
   await entitled.locator('img[src^="blob:"]').waitFor();
-  assert.ok(requests >= 2, "returning to the viewport must use fresh server authorization");
+  assert.equal(requests, 2, "returning to the viewport fetches once under fresh server authorization");
 });
 
 test("pending thumbnail requests share only within the same session and are never retained", async () => {

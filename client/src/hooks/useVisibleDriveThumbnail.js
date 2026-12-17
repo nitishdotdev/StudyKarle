@@ -9,16 +9,27 @@ const MAX_IMAGE_BYTES = 512 * 1024;
 export default function useVisibleDriveThumbnail(nodeId) {
   const { user, loading } = useAuthContext();
   const [element, setElement] = useState(null);
-  const [visible, setVisible] = useState(false);
+  const [observed, setObserved] = useState(null);
   const [image, setImage] = useState(null);
+
+  const visible = !loading && user && nodeId && element && observed &&
+    observed.element === element && observed.nodeId === nodeId && observed.owner === user
+    ? observed : null;
 
   useEffect(() => {
     if (!element || !nodeId || !user || loading || !window.IntersectionObserver) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    let active = true;
+    const ticket = { owner: user, nodeId, element };
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!active || entry?.target !== element) return;
+      const { width, height } = entry.intersectionRect;
+      setObserved(entry.isIntersecting && width > 0 && height > 0 ? ticket : null);
+    }, { threshold: [0, 0.01] });
     observer.observe(element);
     return () => {
+      active = false;
       observer.disconnect();
-      setVisible(false);
+      setObserved(current => current === ticket ? null : current);
     };
   }, [element, nodeId, user, loading]);
 
@@ -33,7 +44,7 @@ export default function useVisibleDriveThumbnail(nodeId) {
       if (cancelled || !data || data.size > MAX_IMAGE_BYTES ||
           !/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(data.type)) return;
       src = URL.createObjectURL(data);
-      setImage({ owner: user, nodeId, src });
+      setImage({ ticket: visible, src });
     }).catch(() => { /* A declined, unavailable, or missing image stays a placeholder. */ });
     return () => {
       cancelled = true;
@@ -44,6 +55,6 @@ export default function useVisibleDriveThumbnail(nodeId) {
 
   return {
     ref: setElement,
-    src: !loading && visible && image?.owner === user && image?.nodeId === nodeId ? image.src : null,
+    src: visible && image?.ticket === visible ? image.src : null,
   };
 }

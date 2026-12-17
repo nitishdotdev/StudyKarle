@@ -68,7 +68,7 @@ async function getThumbnail(node) {
 
 async function loadThumbnail(node) {
   try {
-    const cached = await driveThumbnailModel.findByDriveId(node.drive_id);
+    const cached = await driveThumbnailModel.findByDriveId(node.drive_id, node.modified_time);
     if (cacheFresh(cached, node)) {
       return {
         mimeType: cached.mime_type,

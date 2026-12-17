@@ -6,6 +6,11 @@
 
 ---
 
+## Manual payment review
+
+- The admin attestation is required, but never copy the bank transaction reference into StudyKarle. Verify the receiving bank's posted ₹9 credit before checking the box. Preserve existing student references and duplicate detection. See the [manual reconciliation runbook](../payment-manual-reconciliation.md).
+- Release the backend before the checkbox-only frontend; the previous frontend payload remains compatible with the new backend. Do not use live payment records for testing.
+
 ## Public search and sign-in transfer checks (2026-12-16)
 
 - Test cold `/explore/search` before and after delayed guest/student/admin session discovery. `/search` and signed-in dashboards are separate routes. Retain the unknown-icon fallback; see [font maintenance](../../client/scripts/icon-subsets.md).

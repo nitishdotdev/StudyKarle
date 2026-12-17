@@ -1155,7 +1155,7 @@ test("admin can list pending payments and approve using server expiry", async fu
   assert.equal(list.json.data.payments.length, 1);
 
   const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", {
-    bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id,
+    bankCreditConfirmed: true,
     endsAt: "2001-01-01T00:00:00.000Z",
   });
   assert.equal(approve.status, 200);
@@ -1316,7 +1316,7 @@ test("admin cannot approve a pending payment that has no screenshot", async func
     amount_rupees: 9,
     status: "pending",
   });
-  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
+  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true });
   assert.equal(approve.status, 400);
   const row = await paymentRequestModel.findById(pay.id);
   assert.equal(row.status, "pending");
@@ -1336,7 +1336,7 @@ test("repeat approval of an already approved payment is safe", async function ()
     proof_size_bytes: 4,
     submitted_at: new Date(),
   });
-  const first = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
+  const first = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true });
   assert.equal(first.status, 200);
   const ent = await semesterAccessModel.findByUserId(student.id);
   assert.ok(ent);
@@ -1369,7 +1369,7 @@ test("approval does not persist when entitlement write fails", async function ()
     throw new Error("entitlement write failed");
   };
   try {
-    const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
+    const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true });
     assert.ok(approve.status >= 500);
     const row = await paymentRequestModel.findById(pay.id);
     assert.equal(row.status, "pending");
@@ -1466,7 +1466,7 @@ test("rejecting an approved payment does not leave an active entitlement", async
     proof_size_bytes: 4,
     submitted_at: new Date(),
   });
-  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
+  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true });
   assert.equal(approve.status, 200);
   assert.ok(await semesterAccessModel.findByUserId(student.id));
   const reject = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/reject", {

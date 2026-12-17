@@ -162,6 +162,7 @@ jobs:
               libreoffice-core-nogui=4:26.8.3.1-0+deb13u1 \
               libreoffice-writer-nogui=4:26.8.3.1-0+deb13u1 \
               libreoffice-impress-nogui=4:26.8.3.1-0+deb13u1 \
+              libreoffice-math-nogui=4:26.8.3.1-0+deb13u1 \
               poppler-utils python3-pil fonts-liberation \
            && rm -rf /var/lib/apt/lists/*
           DOCKERFILE
@@ -184,7 +185,7 @@ jobs:
           test "$(tail -n +3 /proc/net/dev | cut -d: -f1 | xargs)" = lo
           routes="$(cat /proc/net/route)"
           test -z "$routes" || { test "$(printf '%s\n' "$routes" | wc -l)" -eq 1 && [[ "$routes" == Iface* ]]; }
-          dpkg-query -W -f='${Package} ${Version}\n' libreoffice-core-nogui libreoffice-writer-nogui libreoffice-impress-nogui
+          dpkg-query -W -f='${Package} ${Version}\n' libreoffice-core-nogui libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-math-nogui
           test "$(cat /sys/fs/cgroup/memory.max)" = 402653184
           test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
           test "$(cut -d ' ' -f1 /sys/fs/cgroup/cpu.max)" = "$(cut -d ' ' -f2 /sys/fs/cgroup/cpu.max)"
@@ -237,7 +238,8 @@ jobs:
               assert ("Second synthetic page" if word else "Second synthetic slide") in pages[1], ext
               assert all(c in pages[0] for c in ("α","β","γ")), ext
               if word:
-                  assert all(t in pages[0] for t in ("Matrix rank","37","53")), ext
+                  observed = {k: t in pages[0] for k,t in [("table","Matrix rank"),("numerator","37"),("denominator","53")]}
+                  assert all(observed.values()), (ext, observed)
               else:
                   assert "Vector" in pages[0] and "Determinant" in pages[1], ext
               pixels = Image.open(Path(ext,"first.png")).convert("RGB")

@@ -27,6 +27,17 @@ const PUBLIC_COLUMNS = [
   "updated_at",
 ];
 
+const METADATA_COLUMNS = PUBLIC_COLUMNS.concat([
+  "guest_email", "guest_name", "requested_drive_id", "provisioning_status",
+  "provisioned_at", "credentials_sent_at", "source_course_slug",
+]);
+
+function metadataColumns(connection, table = TABLE) {
+  return METADATA_COLUMNS.map((column) => table + "." + column).concat(
+    connection.raw("?? IS NOT NULL AS proof_bytes_present", [table + ".proof_bytes"])
+  );
+}
+
 module.exports = {
   async create(data, trx) {
     const rows = await query(trx)(TABLE)
@@ -49,24 +60,30 @@ module.exports = {
         submitted_at: data.submitted_at || null,
         provisioning_status: data.provisioning_status || "not_required",
       })
-      .returning("*");
+      .returning(METADATA_COLUMNS);
     return rows[0];
   },
 
   async findById(id, trx) {
-    return query(trx)(TABLE).where({ id: id }).first();
+    const connection = query(trx);
+    return connection(TABLE).where({ id }).first(metadataColumns(connection));
+  },
+
+  // Only the authenticated administrator screenshot route should fetch the bytea.
+  async findProofById(id) {
+    return db(TABLE).where({ id }).first("proof_bytes", "proof_mime_type", "proof_filename");
   },
 
   async findByReference(ref) {
-    return db(TABLE).where({ payment_reference: ref }).first();
+    return db(TABLE).where({ payment_reference: ref }).first("submitted_at", "requested_drive_id");
   },
 
   async findLatestByUser(userId) {
-    return db(TABLE).where({ user_id: userId }).orderBy("id", "desc").first();
+    return db(TABLE).where({ user_id: userId }).orderBy("id", "desc").first(metadataColumns(db));
   },
 
   async findPendingByEmail(email) {
-    return db(TABLE).whereRaw("lower(guest_email) = lower(?)", [email]).where({ status: "pending" }).orderBy("id", "desc").first();
+    return db(TABLE).whereRaw("lower(guest_email) = lower(?)", [email]).where({ status: "pending" }).orderBy("id", "desc").first(metadataColumns(db));
   },
 
   async findByUser(userId) {
@@ -116,7 +133,7 @@ module.exports = {
 
   async update(id, patch, trx) {
     const data = Object.assign({}, patch, { updated_at: new Date() });
-    const rows = await query(trx)(TABLE).where({ id: id }).update(data).returning("*");
+    const rows = await query(trx)(TABLE).where({ id: id }).update(data).returning(METADATA_COLUMNS);
     return rows[0] || null;
   },
 

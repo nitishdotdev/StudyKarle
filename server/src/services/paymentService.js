@@ -17,7 +17,7 @@ const { isPlausibleEmail, hasKnownPaymentEmailTypo } = require("../utils/payment
 
 function hasSubmittedProof(row) {
   if (!row || !row.submitted_at) return false;
-  if (row.proof_bytes && row.proof_bytes.length) return true;
+  if (row.proof_bytes?.length || Number(row.proof_byte_length) > 0) return true;
   return Number(row.proof_size_bytes) > 0;
 }
 
@@ -56,7 +56,7 @@ function toStudentPaymentView(row) {
     submittedAt: row.submitted_at,
     reviewedAt: row.reviewed_at,
     createdAt: row.created_at,
-    hasScreenshot: !!(row.proof_bytes || row.proof_size_bytes),
+    hasScreenshot: !!(row.proof_bytes_present || row.proof_bytes || row.proof_size_bytes),
   };
 }
 
@@ -411,7 +411,7 @@ async function submitProof(user, file, utr) {
   return db.transaction(async (trx) => {
     // Lock the student's latest payment row so a concurrent approval or a second
     // proof submission cannot interleave with this update.
-    const latest = await trx("payment_requests").where({ user_id: user.id }).orderBy("id", "desc").forUpdate().first();
+    const latest = await trx("payment_requests").where({ user_id: user.id }).orderBy("id", "desc").forUpdate().first("id", "status", "utr");
     if (!latest) {
       throw ApiError.badRequest("Start checkout before submitting payment proof.");
     }
@@ -486,7 +486,7 @@ function toAdminPaymentView(row) {
     reviewedAt: row.reviewed_at,
     reviewedBy: row.reviewed_by,
     reviewNote: row.review_note,
-    hasScreenshot: !!(row.proof_bytes || row.proof_size_bytes),
+    hasScreenshot: !!(row.proof_bytes_present || row.proof_bytes || row.proof_size_bytes),
     proofMimeType: row.proof_mime_type,
     requestedDriveId: row.requested_drive_id || null,
     provisioningStatus: row.provisioning_status || "not_required",
@@ -523,7 +523,7 @@ async function adminGet(id) {
 }
 
 async function adminScreenshot(id) {
-  const row = await paymentRequestModel.findById(id);
+  const row = await paymentRequestModel.findProofById(id);
   if (!row || !row.proof_bytes) {
     throw ApiError.notFound("Payment screenshot not found");
   }
@@ -538,7 +538,11 @@ async function approve(adminUser, id, confirmation = {}) {
   if (adminUser?.role !== "admin") throw ApiError.forbidden("Administrator required.");
   const cfg = requireAvailableConfig();
   const result = await db.transaction(async function (trx) {
-    const row = await trx("payment_requests").where({ id }).forUpdate().first();
+    const row = await trx("payment_requests").where({ id }).forUpdate().first(
+      "id", "user_id", "status", "guest_email", "guest_name", "utr", "amount_rupees",
+      "currency", "reviewed_at", "reviewed_by", "submitted_at", "proof_size_bytes",
+      trx.raw("CASE WHEN proof_size_bytes > 0 THEN 0 ELSE octet_length(proof_bytes) END AS proof_byte_length")
+    );
     if (!row) throw ApiError.notFound("Payment not found");
     if (row.status === "approved") {
       const existing = await semesterAccessModel.findByUserId(row.user_id, trx);
@@ -633,7 +637,7 @@ async function approve(adminUser, id, confirmation = {}) {
 
 async function reject(adminUser, id, note) {
   return db.transaction(async function (trx) {
-  const row = await trx("payment_requests").where({ id }).forUpdate().first();
+  const row = await trx("payment_requests").where({ id }).forUpdate().first("status", "reviewed_at", "reviewed_by");
   if (!row) throw ApiError.notFound("Payment not found");
   if (row.status === "rejected") {
     return { payment: row };
@@ -656,7 +660,9 @@ async function reissueCredentials(admin, id) {
   const hash = await bcrypt.hash(temporaryPassword, 10);
 
   return db.transaction(async (trx) => {
-    const payment = await trx("payment_requests").where({ id }).forUpdate().first();
+    const payment = await trx("payment_requests").where({ id }).forUpdate().first(
+      "id", "status", "guest_email", "user_id", "credentials_sent_at"
+    );
     if (!payment) throw ApiError.notFound("Payment not found.");
     if (payment.status !== "approved" || !payment.guest_email || !payment.user_id) {
       throw ApiError.conflict("This payment does not have a temporary student account.");
@@ -680,7 +686,9 @@ async function reissueCredentials(admin, id) {
 // account reference are stored; no password or token is read or logged here.
 async function markCredentialsSent(admin, id) {
   return db.transaction(async (trx) => {
-    const payment = await trx("payment_requests").where({ id }).forUpdate().first();
+    const payment = await trx("payment_requests").where({ id }).forUpdate().first(
+      "id", "status", "guest_email", "user_id", "credentials_sent_at"
+    );
     if (!payment) throw ApiError.notFound("Payment not found.");
     if (payment.status !== "approved") {
       throw ApiError.conflict("Approve the payment before marking credentials as sent.");

@@ -17,6 +17,7 @@ process.env.GUEST_CHECKOUT_RATE_LIMIT_MAX = "500";
 
 const db = require("../src/config/db");
 const payments = require("../src/services/paymentService");
+const paymentModel = require("../src/models/paymentRequestModel");
 const token = require("../src/services/tokenService");
 const app = require("../src/app");
 
@@ -199,4 +200,24 @@ test("concurrent logged-in submissions with the same UTR leave exactly one live 
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
   const claims = await db("payment_requests").where({ utr: "RACE000111" }).whereNot({ status: "rejected" });
   assert.equal(claims.length, 1);
+});
+
+test("ordinary payment reads omit legacy proof bytes; the authorized screenshot reader retains them", async () => {
+  const owner = await student(address("projection"));
+  const other = await student(address("projection-other"));
+  const proof = Buffer.alloc(256 * 1024, 0x5a);
+  const legacy = await pendingRow({
+    user_id: owner.id, requested_drive_id: driveId, submitted_at: new Date(),
+    proof_bytes: proof, proof_mime_type: "image/png", proof_size_bytes: null,
+  });
+  const lookup = await paymentModel.findByReference(legacy.payment_reference);
+  assert.deepEqual(Object.keys(lookup).sort(), ["requested_drive_id", "submitted_at"]);
+  const latest = await paymentModel.findLatestByUser(owner.id);
+  const metadata = await paymentModel.findById(legacy.id);
+  const updated = await paymentModel.update(legacy.id, { proof_mime_type: "image/png" });
+  for (const row of [latest, metadata, updated]) assert.equal(Object.hasOwn(row, "proof_bytes"), false);
+  assert.equal(metadata.proof_bytes_present, true);
+  assert.equal((await payments.getMineById(owner, legacy.id)).hasScreenshot, true);
+  await assert.rejects(payments.getMineById(other, legacy.id), (err) => err.statusCode === 404);
+  assert.deepEqual((await payments.adminScreenshot(legacy.id)).bytes, proof);
 });

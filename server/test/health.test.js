@@ -283,3 +283,57 @@ test("only two known worksheet digests can use the opt-in CDN, with dedupe and f
     assert.equal(called, false);
   }
 });
+
+test("cold real HTTP responds with local images before Cloudinary settles", async (t) => {
+  const express = require("express");
+  const { readFileSync } = require("node:fs");
+  const { createPublicWorksheetRouter } = require("../src/routes/publicWorksheetRoutes");
+  const { createThumbnailReader, variants } = require("../src/services/worksheetThumbnailDelivery");
+  const config = { WORKSHEET_THUMBNAIL_CDN_ENABLED: "true", WORKSHEET_THUMBNAIL_CLOUD_NAME: "fixture-test",
+    WORKSHEET_THUMBNAIL_VERSION_160: "v100", WORKSHEET_THUMBNAIL_VERSION_320: "v101" };
+  const outstanding = new Map();
+  let attempts = 0;
+  const reader = createThumbnailReader(config, (url) => {
+    attempts++;
+    const width = url.endsWith("-160.webp") ? 160 : 320;
+    return new Promise((resolve) => { outstanding.set(width, resolve); });
+  });
+  const app = express();
+  app.use("/worksheets", createPublicWorksheetRouter(reader));
+  const local = app.listen(0, "127.0.0.1");
+  t.after(() => local.close());
+  await new Promise((resolve) => local.once("listening", resolve));
+  const route = ({ sha, width }) => "/worksheets/bcs302-cache-mapping-" + sha.slice(0, 12) + "-" + width + ".webp";
+  const url = (variant) => "http://127.0.0.1:" + local.address().port + route(variant);
+  const dl = (variant, options) => fetch(url(variant), { signal: AbortSignal.timeout(1500), ...options });
+  const [small, large] = variants;
+  const bytes = (variant) => readFileSync(path.join(__dirname, "..", "public", route(variant)));
+  const read = async (reply) => Buffer.from(await reply.arrayBuffer());
+  for (const variant of variants) {
+    const requests = await Promise.all([dl(variant), dl(variant)]);
+    for (const reply of requests) {
+      assert.equal(reply.status, 200);
+      assert.equal(reply.headers.get("x-worksheet-image-source"), "local");
+      assert.deepEqual(await read(reply), bytes(variant));
+      assert.equal(reply.headers.get("etag"), '"' + variant.sha + '"');
+    }
+  }
+  assert.equal(attempts, 2);
+  // This would not be reached before the client deadlines if either real
+  // HTTP response waited for the artificial upstream to settle.
+  outstanding.get(160)(new Response(bytes(small), { headers: { "content-type": "image/webp" } }));
+  outstanding.get(320)(new Response(null, { status: 503 }));
+  await Promise.all([reader(160), reader(320)]);
+  const warm = await dl(small);
+  assert.equal(warm.headers.get("x-worksheet-image-source"), "cloudinary");
+  assert.deepEqual(await read(warm), bytes(small));
+  const failed = await dl(large);
+  assert.equal(failed.headers.get("x-worksheet-image-source"), "local");
+  assert.deepEqual(await read(failed), bytes(large));
+  const head = await dl(small, { method: "HEAD" });
+  assert.equal(head.headers.get("x-worksheet-image-source"), "local");
+  const range = await dl(small, { headers: { Range: "bytes=0-9" } });
+  assert.equal(range.status, 206);
+  assert.equal(range.headers.get("x-worksheet-image-source"), "local");
+  assert.equal(attempts, 2);
+});

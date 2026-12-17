@@ -42,19 +42,23 @@ function createThumbnailReader(env = process.env, request = globalThis.fetch) {
     }
   }
 
-  return async function read(width) {
+  async function read(width) {
     const variant = variants.find((entry) => entry.width === width);
     if (!active || !variant) return null;
     const current = entries.get(width);
     if (current?.pending) return current.pending;
     if (current?.expires > Date.now()) return current.image;
     const pending = download(variant).then((image) => {
-      entries.set(width, { image, expires: Date.now() + (image ? 300_000 : 60_000) });
+      entries.set(width, { image, expires: image ? Infinity : Date.now() + 60_000 });
       return image;
     });
     entries.set(width, { pending });
     return pending;
-  };
+  }
+
+  read.peek = (width) => entries.get(width)?.image || null;
+  read.warm = (width) => { void read(width); };
+  return read;
 }
 
 module.exports = { createThumbnailReader, variants };

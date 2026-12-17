@@ -132,6 +132,108 @@ test("guest cards make zero thumbnail storage calls while authorized artwork rem
   assert.equal((await request("/api/drive/files/" + year3File + "/download")).status, 401);
 });
 
+test("two authorized reads share bytes while a warm cache cannot bypass the fresh material gate", async (t) => {
+  const model = require("../src/models/driveThumbnailModel");
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=", "base64");
+  const revision = new Date("2026-11-01T00:00:00.123Z");
+  await db("drive_nodes").where({ drive_id: year3File }).update({ modified_time: revision });
+  const read = t.mock.method(model, "findByDriveId", async () => ({
+    mime_type: "image/png", bytes, source_modified_time: revision,
+  }));
+  const path = "/api/drive/files/" + year3File + "/thumbnail";
+  const signedAdmin = { session: cookie(admin) };
+  const authorized = await Promise.all([request(path, signedAdmin), request(path, signedAdmin)]);
+  for (const response of authorized) {
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  }
+  assert.equal(read.mock.callCount(), 1);
+  const denied = await request(path, { session: cookie(student) });
+  assert.deepEqual(Buffer.from(await denied.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  assert.equal((await request(path)).status, 401);
+  assert.equal(read.mock.callCount(), 1);
+  // Same previously authorized account and cookie; the role lookup is fresh.
+  await db("users").where({ id: admin.id }).update({ role: "student" });
+  try {
+    const revoked = await request(path, signedAdmin);
+    assert.deepEqual(Buffer.from(await revoked.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+    assert.equal(read.mock.callCount(), 1);
+  } finally {
+    await db("users").where({ id: admin.id }).update({ role: "admin" });
+  }
+  await db("drive_nodes").where({ drive_id: year3File }).update({ modified_time: new Date(revision.getTime() + 1) });
+  read.mock.mockImplementation(async () => ({
+    mime_type: "image/png", bytes, source_modified_time: new Date(revision.getTime() + 1),
+  }));
+  assert.deepEqual(Buffer.from(await (await request(path, signedAdmin)).arrayBuffer()), bytes);
+  assert.equal(read.mock.callCount(), 2);
+});
+
+test("thumbnail storage reuse expires and obeys byte, entry and single-image ceilings", async (t) => {
+  const model = require("../src/models/driveThumbnailModel");
+  const sourceTime = new Date("2026-11-01T01:00:00.124Z");
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
+  const seen = new Map();
+  const read = t.mock.method(model, "findByDriveId", async id => {
+    seen.set(id, (seen.get(id) || 0) + 1);
+    const size = id.endsWith("-oversize") ? 512 * 1024 + 1 : id.includes("-budget-") ? 512 * 1024 : 64;
+    return { mime_type: "image/png", bytes: Buffer.alloc(size), source_modified_time: sourceTime };
+  });
+  const node = key => ({ drive_id: prefix + "-cache-" + key, modified_time: sourceTime });
+  const get = key => thumbnailService.getThumbnail(node(key));
+  await get("expiry"); await get("expiry");
+  assert.equal(seen.get(node("expiry").drive_id), 1);
+  clock += 30_001;
+  await get("expiry");
+  assert.equal(seen.get(node("expiry").drive_id), 2);
+  await get("oversize"); await get("oversize");
+  assert.equal(seen.get(node("oversize").drive_id), 2);
+  for (let i = 0; i < 6; i++) await get("budget-" + i);
+  await get("budget-0");
+  assert.equal(seen.get(node("budget-0").drive_id), 2, "byte cap evicts the oldest 512 KiB entry");
+  for (let i = 0; i < 33; i++) await get("entry-" + i);
+  await get("entry-0");
+  assert.equal(seen.get(node("entry-0").drive_id), 2, "entry cap evicts the oldest small image");
+  const before = read.mock.callCount();
+  await assert.rejects(thumbnailService.getThumbnail({ drive_id: heldFile, modified_time: sourceTime }));
+  assert.equal(read.mock.callCount(), before, "academic hold rejects before visiting thumbnail storage");
+});
+
+test("thumbnail inserts and updates do not read or return binary rows", async () => {
+  const model = require("../src/models/driveThumbnailModel");
+  const driveId = prefix + "-upsert-fixture";
+  const statements = [];
+  const observe = ({ sql }) => {
+    if (sql.includes('"drive_thumbnails"')) statements.push(sql);
+  };
+  db.on("query", observe);
+  try {
+    const versions = [
+      { mime_type: "image/png", bytes: Buffer.from("fixture-original"), source_modified_time: new Date("2026-11-01T01:00:00Z") },
+      { mime_type: "image/webp", bytes: Buffer.from("fixture-updated"), source_modified_time: new Date("2026-11-02T01:00:00Z") },
+    ];
+    for (const version of versions) {
+      statements.length = 0;
+      await model.upsert({ drive_id: driveId, ...version });
+      assert.equal(statements.length, 1, "write takes one statement");
+      assert.match(statements[0], /^insert into .* on conflict \("drive_id"\) do update set /i);
+      assert.doesNotMatch(statements[0], /\b(select|returning)\b/i);
+      const current = await model.findByDriveId(driveId);
+      assert.deepEqual(current, version, "intentional read returns the exact three thumbnail fields");
+      const fresh = await model.findByDriveId(driveId, version.source_modified_time);
+      assert.deepEqual(fresh, version);
+      const stale = await model.findByDriveId(driveId, new Date("2026-11-03T01:00:00Z"));
+      assert.equal(stale, undefined, "known superseded thumbnail is filtered before any bytes are returned");
+      const record = await db("drive_thumbnails").select("generated_at").where({ drive_id: driveId }).first();
+      assert.ok(record.generated_at instanceof Date);
+    }
+  } finally {
+    db.removeListener("query", observe);
+    await db("drive_thumbnails").where({ drive_id: driveId }).delete();
+  }
+});
+
 test("protected academic files cannot be shared publicly while unprotected reference files can", async () => {
   const forbidden = await request("/api/drive/files/" + year3File + "/share", {
     method: "POST", session: cookie(admin), body: { permission: "preview" },

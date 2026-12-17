@@ -17,17 +17,64 @@ const PLACEHOLDER_SVG = Buffer.from(
 function cacheFresh(row, node) {
   if (!row) return false;
   if (!node || !node.modified_time || !row.source_modified_time) return true;
-  return String(row.source_modified_time) === String(node.modified_time);
+  return new Date(row.source_modified_time).getTime() === new Date(node.modified_time).getTime();
+}
+
+// This cache stores only resource bytes, never authorization. Every caller
+// must check its current scope before requesting the resource.
+const hot = new Map();
+const flights = new Map();
+const MAX_ENTRIES = 32;
+const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE = 512 * 1024;
+const TTL = 30_000;
+let heldBytes = 0;
+
+function remove(key) {
+  const entry = hot.get(key);
+  clearTimeout(entry.timer);
+  heldBytes -= entry.image.bytes.length;
+  hot.delete(key);
+}
+function remember(key, image) {
+  if (!image.versioned || !Buffer.isBuffer(image.bytes) || !image.bytes.length ||
+      image.bytes.length > MAX_IMAGE || !/^image\/(?:png|jpeg|webp|gif)$/.test(image.mimeType)) return;
+  while (hot.size >= MAX_ENTRIES || heldBytes + image.bytes.length > MAX_BYTES) {
+    remove(hot.keys().next().value);
+  }
+  const timer = setTimeout(() => remove(key), TTL);
+  timer.unref();
+  hot.set(key, { image, until: Date.now() + TTL, timer });
+  heldBytes += image.bytes.length;
 }
 
 async function getThumbnail(node) {
   assertReadable(node.drive_id);
+  const version = node.modified_time && new Date(node.modified_time).getTime();
+  if (!Number.isFinite(version)) return loadThumbnail(node);
+  const key = node.drive_id + ":" + version;
+  const entry = hot.get(key);
+  if (entry && entry.until > Date.now()) return entry.image;
+  if (entry) remove(key);
+  if (flights.has(key)) return flights.get(key);
+  if (flights.size >= MAX_ENTRIES) return loadThumbnail(node);
+  const pending = loadThumbnail(node).then(image => {
+    remember(key, image);
+    return image;
+  }).finally(() => flights.delete(key));
+  flights.set(key, pending);
+  return pending;
+}
+
+async function loadThumbnail(node) {
   try {
-    const cached = await driveThumbnailModel.findByDriveId(node.drive_id);
+    const cached = await driveThumbnailModel.findByDriveId(node.drive_id, node.modified_time);
     if (cacheFresh(cached, node)) {
       return {
         mimeType: cached.mime_type,
         bytes: cached.bytes,
+        versioned: Boolean(node.modified_time && cached.source_modified_time &&
+          new Date(node.modified_time).getTime() === new Date(cached.source_modified_time).getTime()),
       };
     }
   } catch (err) {

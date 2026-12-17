@@ -104,6 +104,8 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     }
     if (target.slug === "coa") {
       assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);
+      assert.match(html, /BCS302 is Computer Organization and Architecture \(COA\), a Semester 3 theory course/);
+      assert.match(html, /BCS352 is the separate COA lab/);
       assert.equal(seo.studySections[0].links.length, 5);
       assert.match(html, /BCS302 Unit 4 practice: trace direct-mapped cache hits[\s\S]+Answer: miss, hit, miss, miss, hit, miss\./);
       assert.doesNotMatch(html, /2025/);

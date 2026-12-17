@@ -144,9 +144,23 @@ test("a consumed reference cannot be refreshed or submitted again", async () => 
     body: { reference: data.paymentReference, driveId, checkoutToken: data.checkoutToken },
   });
   assert.equal(refresh.status, 409);
+  const notice = await refresh.json();
+  assert.equal(notice.code, "CHECKOUT_ALREADY_SUBMITTED");
+  assert.match(notice.message, /do not pay again/i);
+  assert.doesNotMatch(JSON.stringify(notice), /@|pending|approved|rejected|token/i);
 
   const second = await proofForm({ paymentReference: data.paymentReference, driveId, checkoutToken: data.checkoutToken, name: "Second Use", email: address("consumed-2") });
   assert.equal(second.status, 409);
+  assert.deepEqual(await second.json(), notice);
+  const rows = await db("payment_requests").where({ payment_reference: data.paymentReference });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].guest_email, address("consumed-1"));
+  const mismatched = await request("/api/payments/guest/refresh", {
+    method: "POST",
+    body: { reference: data.paymentReference, driveId: "wrong-resource", checkoutToken: data.checkoutToken },
+  });
+  assert.equal(mismatched.status, 400);
+  assert.notEqual((await mismatched.json()).code, "CHECKOUT_ALREADY_SUBMITTED");
 });
 
 test("refresh rejects a tampered token and a token for another resource", async () => {

@@ -222,6 +222,17 @@ function checkoutTokenError(reason) {
   return ApiError.badRequest("Payment details could not be verified. Open the file again to start checkout.");
 }
 
+// Only a verified checkout token for this reference and resource may receive
+// this acknowledgement. Do not expose a recipient or review/payment status.
+function consumedGuestCheckout(row, driveId) {
+  if (row?.submitted_at && row.requested_drive_id === driveId) {
+    const err = ApiError.conflict("Proof already received. Do not pay again. Use this reference if you contact support.");
+    err.code = "CHECKOUT_ALREADY_SUBMITTED";
+    return err;
+  }
+  return ApiError.conflict("This reference cannot accept another submission. Do not pay again; use the same reference to contact support.");
+}
+
 function guestPayment(cfg, reference, driveId) {
   return {
     payment_reference: reference,
@@ -268,7 +279,7 @@ async function refreshGuestCheckout(input = {}) {
   if (!(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
   const existing = await paymentRequestModel.findByReference(ref);
   if (existing) {
-    throw ApiError.conflict("This payment reference has already been used. Open the file again to start a new checkout.");
+    throw consumedGuestCheckout(existing, driveId);
   }
   const issued = issueCheckoutToken(ref, driveId, Date.now(), verified.payload.iat);
   return checkoutPayload(cfg, ref, {
@@ -316,9 +327,9 @@ async function submitGuestProof(reference, file, input = {}) {
     // A reference accepts proof once. Serialize per reference so two racing
     // submissions cannot both insert, then check for an existing row.
     await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["payment-ref:" + ref]);
-    const consumed = await trx("payment_requests").where({ payment_reference: ref }).first("id");
+    const consumed = await trx("payment_requests").where({ payment_reference: ref }).first("submitted_at", "requested_drive_id");
     if (consumed) {
-      throw ApiError.conflict("This payment reference has already received proof. Open the file again to start a new checkout.");
+      throw consumedGuestCheckout(consumed, driveId);
     }
     // Serialize per email so concurrent submissions cannot both pass the caps.
     await trx.raw("SELECT pg_advisory_xact_lock(hashtext(?))", ["guest-email:" + identity.guest_email]);
@@ -347,7 +358,7 @@ async function submitGuestProof(reference, file, input = {}) {
     const [payment] = await trx("payment_requests")
       .insert({ ...guestPayment(cfg, ref, driveId), ...identity, ...proof, utr })
       .onConflict("payment_reference").ignore().returning("payment_reference");
-    if (!payment) throw ApiError.conflict("This payment can no longer accept proof.");
+    if (!payment) throw consumedGuestCheckout(null, driveId);
     return { paymentReference: payment.payment_reference, status: "pending" };
   });
 }

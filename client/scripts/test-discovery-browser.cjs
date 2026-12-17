@@ -93,6 +93,23 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
   return { page, writes };
 }
 
+test("Vercel performance tracking stays off on public, sign-in and checkout pages", async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  await page.addInitScript(() => localStorage.setItem("studykarle-analytics", "allow"));
+  const attempted = [];
+  page.on("request", (request) => {
+    if (/speed-insights\/|\.vitals\.vercel-insights\.com/i.test(request.url())) attempted.push(request.url());
+  });
+  await page.goto(origin + "/");
+  await page.getByRole("button", { name: "Toggle menu" }).click();
+  await page.getByRole("link", { name: "Login / Signup", exact: true }).click();
+  await page.waitForURL(origin + "/login");
+  await page.goto(origin + "/access/guest?resource=fixture-notes");
+  await page.waitForLoadState("networkidle");
+  assert.deepEqual(attempted, []);
+  assert.equal(await page.locator('script[src*="speed-insights"]').count(), 0);
+});
+
 test("the mobile setup link clears the fragment and sets a password without an OTP", async (t) => {
   const { page, writes } = await fixture(t, { mobile: true });
   const token = "a".repeat(64);

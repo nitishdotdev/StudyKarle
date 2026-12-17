@@ -3,7 +3,6 @@ import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { CatalogStartup } from "./components/seo/InitialCatalog";
 import OrganicAnalytics from "./components/seo/OrganicAnalytics";
-import { SpeedInsights } from "@vercel/speed-insights/react";
 
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import AdminRoute from "./components/auth/AdminRoute";
@@ -301,7 +300,6 @@ export default function App() {
       <Route path="*" element={<SuspenseRoute><NotFoundPage /></SuspenseRoute>} />
       </Routes>
       <OrganicAnalytics />
-      <SpeedInsights />
     </>
   );
 }

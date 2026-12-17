@@ -34,3 +34,9 @@ Current code uses optional `VITE_GA4_MEASUREMENT_ID` and consent-gated catalog m
 - Indexed canonical public pages where eligible, no forced indexing of private/duplicate pages.
 - Measured search outcomes clearly distinguished from hypotheses and missing metrics.
 - No change to application access, privacy or payments without explicit owner approval.
+
+## Performance measurement privacy gate
+
+Do not mount Vercel Speed Insights globally. The deployed Vercel loader previously had no public-route, guest or consent gate. Its same-origin collection transport used a default-credentials fetch with a sendBeacon fallback; a beforeSend filter only controls the payload, not cookie transport. Pause this collector rather than routing it through a new proxy or reusing consent text specific to Google Analytics.
+
+Reintroduce production field measurement only after verifying a credential-free transport and a separate, explicit consent scope, covering loader requests and events. Verify canonical public URLs only, no private routes, parameters or identifiers, and fail closed across SPA navigation, withdrawal, auth-state changes and network failure. Until then, use isolated lab checks and label them as lab measurements. This does not disable the existing consent-gated GA4 implementation.

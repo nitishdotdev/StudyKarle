@@ -1,8 +1,17 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { accessGuide } from "../src/content/access-guide.mjs";
 import { academicCollections, academicDiscoveryLinks } from "../src/content/academic-collections.mjs";
 
 const root = new URL("../dist/", import.meta.url);
+
+// Fail the production build if an unreviewed Vercel performance loader returns.
+const assets = new URL("assets/", root);
+const speedCollector = /(?:speed-insights\/(?:script\.js|vitals)|@vercel\/speed-insights|[\w-]+\.vitals\.vercel-insights\.com)/i;
+for (const file of await readdir(assets)) {
+  if (!file.endsWith(".js")) continue;
+  const script = await readFile(new URL(file, assets), "utf8");
+  if (speedCollector.test(script)) throw new Error(file + ": Vercel Speed Insights requires a reviewed privacy-safe transport");
+}
 const landingSource = await readFile(
   new URL("../src/pages/LandingPage.jsx", import.meta.url),
   "utf8"
@@ -31,6 +40,7 @@ function matchOne(html, pattern, label, file) {
 
 for (const page of pages) {
   const html = await readFile(new URL(page.file, root), "utf8");
+  if (speedCollector.test(html)) throw new Error(page.file + ": unexpected Vercel Speed Insights markup");
   const title = matchOne(html, /<title>[\s\S]*?<\/title>/gi, "title", page.file);
   const description = matchOne(
     html,

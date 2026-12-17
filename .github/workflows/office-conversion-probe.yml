@@ -234,6 +234,14 @@ jobs:
               tx = Path(ext,"text.txt").read_text()
               pages = [p for p in tx.split("\f") if p.strip()]
               assert len(pages) == 2, ext
+              if not word:
+                  for j,(page,expected) in enumerate(zip(pages,("First synthetic slide","Second synthetic slide")), 1):
+                      print(ext, "page", j, "title verbatim", expected in page,
+                            "whitespace-normalized title", expected in " ".join(page.split()),
+                            "title words individually", [x in page for x in expected.split()],
+                            "expected table token", ("Vector","Determinant")[j-1] in page)
+                  from subprocess import check_output
+                  print(ext,"PDF font families:", sorted(set(row.split()[0].split("+")[-1] for row in check_output(["pdffonts",str(next(Path(ext).glob("*.pdf")))], text=True).splitlines()[2:] if row.strip())))
               assert ("First synthetic page" if word else "First synthetic slide") in pages[0], ext
               assert ("Second synthetic page" if word else "Second synthetic slide") in pages[1], ext
               assert all(c in pages[0] for c in ("α","β","γ")), ext

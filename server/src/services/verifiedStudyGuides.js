@@ -169,6 +169,7 @@ const records = [
       {
         heading: "Mathematics IV Module 1 practice: a first-order PDE",
         text: "StudyKarle practice example. This is not a past-paper solution. Let p and q be the partial derivatives of z with respect to x and y. Solve p + 2q = 0 given z(0, y) = y². Along a characteristic, dy/dx = 2 and dz/dx = 0. The quantities y − 2x and z stay constant. The point (x, y) lies on the same characteristic as (0, y − 2x), so z(x, y) = (y − 2x)². Check: p = −4(y − 2x) and q = 2(y − 2x), so p + 2q = 0. At x = 0, the formula gives y².",
+        links: [],
       },
     ],
   }],

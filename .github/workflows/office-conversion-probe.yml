@@ -16,7 +16,7 @@ concurrency:
 jobs:
   office:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 16
     steps:
       - name: Install fixture tools and checksum-pinned upstream LibreOffice
         shell: bash
@@ -44,6 +44,7 @@ jobs:
           sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends "${packages[@]}" > /dev/null
           /opt/libreoffice26.8/program/soffice --version | grep -F 'LibreOffice 26.8.3.1 861effc5289d539f15c4c18d1ba8579ffd78728b'
       - name: Generate synthetic Office fixtures
+        id: fixture
         shell: bash
         run: |
           set -euo pipefail
@@ -145,3 +146,96 @@ jobs:
               assert sum(r > 170 and g < 70 and b < 100 for r,g,b in pixels.getdata()) > 20, ext
               print(ext, "passed page/slide order, text/table/math markers, and embedded static diagram")
           PY
+      - name: Reproduce the synthetic proof in a resource-limited Debian container
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$OFFICE_PROBE_DIR"
+          context="$(mktemp -d "$RUNNER_TEMP/empty-build.XXXXXXXX")"
+          docker build --platform linux/amd64 --tag studykarle-offline-probe:local -f - "$context" <<'DOCKERFILE'
+          FROM docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+          RUN grep -q trixie-security /etc/apt/sources.list.d/debian.sources \
+           && apt-get update -qq \
+           && apt-get install -y --no-install-recommends \
+              libreoffice-core-nogui=4:26.8.3.1-0+deb13u1 \
+              libreoffice-writer-nogui=4:26.8.3.1-0+deb13u1 \
+              libreoffice-impress-nogui=4:26.8.3.1-0+deb13u1 \
+              poppler-utils python3-pil fonts-liberation \
+           && rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+          printf '%s\n' 'Synthetic text startup marker' > startup.txt
+          name="studykarle-office-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'docker rm -f -- "$name" >/dev/null 2>&1 || true' EXIT
+          timeout --kill-after=5s 100s docker run --rm --pull=never --name "$name" \
+            --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --user 65532:65532 --pids-limit=48 --memory=384m --memory-swap=384m --cpus=1 \
+            --ulimit fsize=16777216:16777216 \
+            --tmpfs /work:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
+            --env HOME=/work --env TMPDIR=/work --env LANG=C.UTF-8 \
+            --mount "type=bind,src=$PWD/fixture.docx,dst=/fixture.docx,readonly" \
+            --mount "type=bind,src=$PWD/legacy-source.docx,dst=/legacy-source.docx,readonly" \
+            --mount "type=bind,src=$PWD/fixture.pptx,dst=/fixture.pptx,readonly" \
+            --mount "type=bind,src=$PWD/startup.txt,dst=/startup.txt,readonly" \
+            --interactive studykarle-offline-probe:local /bin/bash -se <<'PROBE'
+          test "$(id -u)" = 65532
+          test "$(tail -n +3 /proc/net/dev | cut -d: -f1 | xargs)" = lo
+          routes="$(cat /proc/net/route)"
+          test -z "$routes" || { test "$(printf '%s\n' "$routes" | wc -l)" -eq 1 && [[ "$routes" == Iface* ]]; }
+          dpkg-query -W -f='${Package} ${Version}\n' libreoffice-core-nogui libreoffice-writer-nogui libreoffice-impress-nogui
+          test "$(cat /sys/fs/cgroup/memory.max)" = 402653184
+          test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
+          test "$(cut -d ' ' -f1 /sys/fs/cgroup/cpu.max)" = "$(cut -d ' ' -f2 /sys/fs/cgroup/cpu.max)"
+          printf '%s\n' 'Debian OCI guard: non-root, loopback only, 384 MiB/no swap, 1 CPU'
+          cd /work
+          convert() {
+            tag="$1"; shift
+            if ! timeout --kill-after=2s 18s libreoffice "-env:UserInstallation=file:///work/profile-$tag" --headless "$@" > "log-$tag" 2>&1; then
+              grep -m 2 -x -e 'Error: source file could not be loaded' -e 'Error: Please verify input parameters...' "log-$tag" || true
+              echo "Debian conversion failed: $tag" >&2
+              return 1
+            fi
+            echo "Debian conversion passed: $tag"
+          }
+          convert startup --convert-to pdf --outdir /work /startup.txt
+          pdftotext startup.pdf - | grep -F 'Synthetic text startup marker'
+          convert word97 --convert-to 'doc:MS Word 97' --outdir /work /legacy-source.docx
+          convert powerpoint97 --convert-to 'ppt:MS PowerPoint 97' --outdir /work /fixture.pptx
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          for name in ("legacy-source.doc","fixture.ppt"):
+              assert Path(name).read_bytes()[:8] == bytes.fromhex("d0cf11e0a1b11ae1"), name
+          PY
+          for ext in docx doc pptx ppt; do
+            mkdir "$ext"
+            case "$ext" in
+              doc) source=/work/legacy-source.doc ;;
+              ppt) source=/work/fixture.ppt ;;
+              *) source="/fixture.$ext" ;;
+            esac
+            convert "$ext" --convert-to pdf --outdir "$PWD/$ext" "$source"
+            first="$ext/$(basename "$source" ".$ext").pdf"
+            pdftotext -layout "$first" "$ext/text.txt"
+            pdftoppm -f 1 -l 1 -scale-to 400 -png -singlefile "$first" "$ext/first"
+          done
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          for ext in ["docx","doc","pptx","ppt"]:
+              word = ext.startswith("doc")
+              tx = Path(ext,"text.txt").read_text()
+              pages = [p for p in tx.split("\f") if p.strip()]
+              assert len(pages) == 2, ext
+              assert ("First synthetic page" if word else "First synthetic slide") in pages[0], ext
+              assert ("Second synthetic page" if word else "Second synthetic slide") in pages[1], ext
+              assert all(c in pages[0] for c in ("α","β","γ")), ext
+              if word:
+                  assert all(t in pages[0] for t in ("Matrix rank","37","53")), ext
+              else:
+                  assert "Vector" in pages[0] and "Determinant" in pages[1], ext
+              pixels = Image.open(Path(ext,"first.png")).convert("RGB")
+              assert sum(r > 170 and g < 70 and b < 100 for r,g,b in pixels.getdata()) > 20, ext
+              print(ext, "passed page/slide order, text/table/math markers, and embedded static diagram")
+          PY
+          PROBE

@@ -279,7 +279,7 @@ test("credential-delivery marking is admin-only, validated, idempotent and audit
   assert.ok(!JSON.stringify(logs).includes(approved.temporaryPassword));
 });
 
-test("all four years expose public metadata while direct file endpoints require paid access", async () => {
+test("legacy paid, newly approved and newly setup students can preview all four years", async (t) => {
   const account = await student(address("four-year-file-gate"));
   const session = cookie(account);
   const files = [];
@@ -308,12 +308,44 @@ test("all four years expose public metadata while direct file endpoints require 
     }
   }
 
+  const legacy = await student(address("four-year-legacy"));
+  const legacyPayment = await payment(null, legacy.id);
+  const legacyEnds = new Date("2098-12-31T00:00:00Z");
+  await db("payment_requests").where({ id: legacyPayment.id }).update({ status: "approved", reviewed_at: new Date() });
+  await db("semester_access").insert({ user_id: legacy.id, payment_request_id: legacyPayment.id,
+    starts_at: new Date("2026-01-01T00:00:00Z"), ends_at: legacyEnds });
+  const sessionForLegacy = cookie(legacy);
+
   const row = await payment(null, account.id);
   await approvePayment(row);
+  const guest = await payment(address("four-year-fresh"));
+  const approved = await approvePayment(guest);
+  assert.ok(approved.temporaryPassword);
+  const pendingSetup = await auth.login(guest.guest_email, approved.temporaryPassword);
+  const newPassword = "FixtureNewPaidPassword42!";
+  assert.equal((await request("/api/users/me/password", {
+    method: "PATCH", session: cookie(pendingSetup), body: { currentPassword: approved.temporaryPassword, newPassword },
+  })).status, 200);
+  const completed = await auth.login(guest.guest_email, newPassword);
+  assert.equal(completed.must_change_password, false);
+
+  const stream = t.mock.method(require("../src/services/driveService"), "streamFile", async (id, response) => {
+    assert.ok(files.includes(id), "only seeded files may reach the synthetic stream");
+    response.status(200).end("synthetic-preview");
+  });
   for (const driveId of files) {
-    const response = await request("/api/drive/files/" + driveId, { session });
-    assert.equal(response.status, 200);
+    const endpoint = "/api/drive/files/" + driveId;
+    for (const paidSession of [sessionForLegacy, session, cookie(completed)]) {
+      const preview = await request(endpoint + "/preview", { session: paidSession });
+      assert.equal(preview.status, 200);
+      assert.match(preview.headers.get("content-type"), /^application\/pdf/);
+      assert.equal(await preview.text(), "synthetic-preview");
+      assert.equal((await request(endpoint + "/download", { session: paidSession })).status, 403);
+    }
   }
+  assert.equal(stream.mock.callCount(), 12);
+  assert.equal((await db("semester_access").where({ user_id: legacy.id }).first()).ends_at.toISOString(), legacyEnds.toISOString());
+  assert.equal(await db("admin_activity").where({ action: "payment.bank_credit_confirmed", entity_id: legacyPayment.id }).first(), undefined);
 });
 
 function paymentProof(input) {

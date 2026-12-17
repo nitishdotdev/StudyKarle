@@ -172,8 +172,9 @@ jobs:
             --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --user 65532:65532 --pids-limit=48 --memory=384m --memory-swap=384m --cpus=1 \
             --ulimit fsize=16777216:16777216 \
-            --tmpfs /work:rw,nosuid,nodev,noexec,size=64m,mode=1777 \
-            --env HOME=/work --env TMPDIR=/work --env LANG=C.UTF-8 \
+            --tmpfs /work:rw,nosuid,nodev,noexec,size=48m,mode=1777 \
+            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777 \
+            --env HOME=/work --env TMPDIR=/tmp --env LANG=C.UTF-8 \
             --mount "type=bind,src=$PWD/fixture.docx,dst=/fixture.docx,readonly" \
             --mount "type=bind,src=$PWD/legacy-source.docx,dst=/legacy-source.docx,readonly" \
             --mount "type=bind,src=$PWD/fixture.pptx,dst=/fixture.pptx,readonly" \
@@ -188,15 +189,20 @@ jobs:
           test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
           test "$(cut -d ' ' -f1 /sys/fs/cgroup/cpu.max)" = "$(cut -d ' ' -f2 /sys/fs/cgroup/cpu.max)"
           printf '%s\n' 'Debian OCI guard: non-root, loopback only, 384 MiB/no swap, 1 CPU'
+          command -v libreoffice
+          libreoffice --version
+          test -w /work && test -w /tmp
           cd /work
           convert() {
             tag="$1"; shift
-            if ! timeout --kill-after=2s 18s libreoffice "-env:UserInstallation=file:///work/profile-$tag" --headless "$@" > "log-$tag" 2>&1; then
+            if timeout --kill-after=2s 18s libreoffice "-env:UserInstallation=file:///work/profile-$tag" --headless "$@" > "log-$tag" 2>&1; then
+              echo "Debian conversion passed: $tag"
+            else
+              code="$?"
               grep -m 2 -x -e 'Error: source file could not be loaded' -e 'Error: Please verify input parameters...' "log-$tag" || true
-              echo "Debian conversion failed: $tag" >&2
-              return 1
+              echo "Debian conversion failed: $tag (exit $code)" >&2
+              return "$code"
             fi
-            echo "Debian conversion passed: $tag"
           }
           convert startup --convert-to pdf --outdir /work /startup.txt
           pdftotext startup.pdf - | grep -F 'Synthetic text startup marker'

@@ -38,7 +38,9 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
             alt=""
             width="320"
             height="420"
-            loading={thumbnailUrl ? "lazy" : undefined}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
             onError={thumbnailUrl ? function () { setPublicFailed(true); } : undefined}
             className="w-full h-full object-cover object-top"
           />

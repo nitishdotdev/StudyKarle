@@ -300,6 +300,9 @@ const paymentRequestModel = {
       return r.id === Number(id);
     }) || null;
   },
+  async findProofById(id) {
+    return this.findById(id);
+  },
   async findByReference(ref) {
     return paymentRequests.find(function (r) {
       return r.payment_reference === ref;

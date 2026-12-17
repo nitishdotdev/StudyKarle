@@ -50,7 +50,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
       rootRequests += 1;
       if (rootMode === "retry" && rootRequests === 1) return respond(null, 500);
       if (rootMode === "empty") return respond({ folders: [], files: [] });
-      if (rootMode === "broken-thumbnail") return respond({ folders, files: [file] });
+      if (rootMode === "broken-thumbnail") return respond({ folders, files: [{ ...file, hasCdnThumbnail: true }] });
       return respond({ node: { name: "Academic library" }, folders: yearTwo ? [yearTwo.node] : folders, files: [], ancestors: [] });
     }
     if (path === "/public/library/nodes/" + yearTwo?.node.nodeId) {
@@ -463,6 +463,10 @@ test("guest dashboard has no horizontal overflow at every required width", async
 test("guest nested folder uses the student listing order and back navigation without exposing previews", async (t) => {
   const guest = await fixture(t);
   const student = await fixture(t, { student: true });
+  const thumbnailRequests = [];
+  guest.page.on("request", (request) => {
+    if (/\/api\/public\/library\/files\/[^/]+\/thumbnail$/.test(new URL(request.url()).pathname)) thumbnailRequests.push(request.url());
+  });
   await guest.page.goto(origin + "/explore/f/fixture-year-1/year-1-materials?year=2");
   await student.page.goto(origin + "/drive/folder/fixture-year-1");
   for (const { page } of [guest, student]) {
@@ -475,9 +479,10 @@ test("guest nested folder uses the student listing order and back navigation wit
   assert.equal(await guest.page.getByRole("link", { name: "Resource details" }).count(), 0);
   const image = guestCard.locator("img");
   await image.waitFor();
-  assert.equal(new URL(await image.getAttribute("src"), origin).pathname, "/api/public/library/files/fixture-notes/thumbnail");
+  assert.equal(new URL(await image.getAttribute("src"), origin).pathname, "/catalog-thumbnail.svg");
   await image.scrollIntoViewIfNeeded();
-  await guest.page.waitForFunction(() => Array.from(document.querySelectorAll("main img")).some((img) => img.src.includes("/fixture-notes/thumbnail") && img.complete && img.naturalWidth > 0));
+  await guest.page.waitForFunction(() => Array.from(document.querySelectorAll("main img")).some((img) => img.src.endsWith("/catalog-thumbnail.svg") && img.complete && img.naturalWidth > 0));
+  assert.deepEqual(thumbnailRequests, [], "default public images do not call the backend route");
   await guest.page.getByRole("button", { name: "Back to parent folder" }).click();
   await guest.page.waitForURL((url) => url.pathname === "/explore");
 });

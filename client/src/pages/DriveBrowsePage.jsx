@@ -173,7 +173,7 @@ export default function DriveBrowsePage({ isGuest = false }) {
               <MaterialGrid
                 files={files}
                 hrefFor={isGuest ? fileHref : undefined}
-                thumbnailFor={isGuest ? (file) => publicThumbnailUrl(file.nodeId) : undefined}
+                thumbnailFor={isGuest ? (file) => publicThumbnailUrl(file) : undefined}
                 onSelect={recordRecent}
               />
             </div>

@@ -13,8 +13,10 @@ function catalogResult(endpoint) {
 export const publicFolder = (id) => catalogResult("/public/library/nodes/" + encodeURIComponent(id));
 export const publicFile = (id) => catalogResult("/public/library/files/" + encodeURIComponent(id));
 export const publicSearch = (q, { signal } = {}) => axiosClient.get("/public/library/search", { params: { q }, signal, skipCache: true }).then((r) => r.data.data.items || []);
-// A public card may show the same raster thumbnail as a student card, never PDF bytes.
-export const publicThumbnailUrl = (id) => API_URL + "/public/library/files/" + encodeURIComponent(id) + "/thumbnail";
+// Missing metadata (including old backends) uses one generic static asset.
+export const publicThumbnailUrl = (file) => file?.hasCdnThumbnail === true && file.nodeId
+  ? API_URL + "/public/library/files/" + encodeURIComponent(file.nodeId) + "/thumbnail"
+  : "/catalog-thumbnail.svg";
 export const guestCheckout = (payload) => axiosClient.post("/payments/guest/checkout", payload).then((r) => r.data.data);
 export const refreshGuestCheckout = (payload) => axiosClient.post("/payments/guest/refresh", payload).then((r) => r.data.data);
 export const submitGuestProof = (form) => axiosClient.post("/payments/guest/submit", form, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data.data);

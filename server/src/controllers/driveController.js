@@ -19,6 +19,8 @@ const driveNodeModel = require("../models/driveNodeModel");
 const driveShareModel = require("../models/driveShareModel");
 const driveShareService = require("../services/driveShareService");
 const driveService = require("../services/driveService");
+const { previewPolicy, assertSafePreviewBytes, isManagedOfficeSource, DERIVATIVE_LIMIT } = require("../services/nativePreviewPolicy");
+const privateDocumentPreview = require("../services/privateDocumentPreview");
 const pdfActivityService = require("../services/pdfActivityService");
 const materialGate = require("../services/materialGateService");
 const thumbnailService = require("../services/thumbnailService");
@@ -53,6 +55,9 @@ module.exports = {
       data.node.protected = decision.protected;
       data.node.canPreview = decision.canPreview;
       data.node.canDownload = decision.canDownload;
+      const policy = decision.canPreview ? await getPreviewPolicy(node) : null;
+      data.node.previewKind = policy?.kind || "unavailable";
+      data.node.previewMimeType = policy?.mime || null;
     }
     return ApiResponse.ok(res, data);
   }),
@@ -72,7 +77,27 @@ module.exports = {
   preview: asyncHandler(async function (req, res) {
     const node = await requireLibraryFile(req);
     await materialGate.assertDrivePreview(req.user, node);
-    await streamFileNode(node, res, req, "inline");
+    const policy = await getPreviewPolicy(node);
+    if (!policy) throw new ApiError(415, "A preview is not available for this file type.");
+    if (policy.kind === "pdf" && !policy.derivativeId) {
+      await streamFileNode(node, res, req, "inline");
+    } else {
+      const bytes = await driveService.readBoundedPreview(policy.derivativeId || node.drive_id, policy.limit);
+      if (policy.derivativeId) {
+        if (bytes.length !== policy.expectedSize || bytes.toString("ascii", 0, 5) !== "%PDF-") {
+          throw new ApiError(415, "The document preview is not available.");
+        }
+      } else {
+        assertSafePreviewBytes(policy, bytes);
+      }
+      res.setHeader("Content-Type", policy.mime);
+      res.setHeader("Accept-Ranges", "none");
+      res.setHeader("Content-Disposition", "inline");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.status(200).end(bytes);
+    }
     // Record AFTER the stream completes (or a cached 304 is served) so the
     // event reflects a real open. The service never rejects, so a logging
     // failure can never break the preview.
@@ -322,12 +347,31 @@ function driveVersion(node) {
   return "v";
 }
 
+async function getPreviewPolicy(node) {
+  const native = previewPolicy(node);
+  if (native || !isManagedOfficeSource(node)) return native;
+  const derivative = await privateDocumentPreview.resolvePrivateDocumentPreview(node);
+  if (!derivative?.driveId || derivative.driveId === node.drive_id ||
+      !Number.isSafeInteger(derivative.sizeBytes) ||
+      derivative.sizeBytes < 5 || derivative.sizeBytes > DERIVATIVE_LIMIT) return null;
+  return {
+    kind: "pdf",
+    mime: "application/pdf",
+    derivativeId: derivative.driveId,
+    expectedSize: derivative.sizeBytes,
+    limit: DERIVATIVE_LIMIT,
+  };
+}
+
 async function streamFileNode(node, res, req, disposition) {
-  res.setHeader("Content-Type", "application/pdf");
-  res.setHeader(
-    "Content-Disposition",
-    disposition + '; filename="' + node.name + '"'
-  );
+  if (disposition === "attachment" && node.mime_type !== "application/pdf") {
+    res.attachment(node.name);
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+  } else {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", disposition + '; filename="' + node.name + '"');
+  }
   res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("ETag", '"' + node.drive_id + ":" + driveVersion(node) + '"');

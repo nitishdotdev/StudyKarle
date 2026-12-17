@@ -7,6 +7,7 @@ import ErrorState from "../components/common/ErrorState";
 import Badge from "../components/common/Badge";
 import NotFoundState from "../components/common/NotFoundState";
 import PageLoader from "../components/common/PageLoader";
+import { driveFormatLabel, drivePreviewKind } from "../utils/driveFormat.mjs";
 import { formatBytes } from "../utils/formatBytes";
 import { formatDate } from "../utils/formatDate";
 import useFetch from "../hooks/useFetch";
@@ -28,6 +29,10 @@ import { paymentAccessPath, paymentAccessPathFromError } from "../utils/paymentR
 
 const PdfPreview = lazy(function () {
   return import("../components/notes/PdfPreview");
+});
+
+const BasicDrivePreview = lazy(function () {
+  return import("../components/drive/BasicDrivePreview");
 });
 
 export default function DriveFilePage() {
@@ -122,6 +127,7 @@ export default function DriveFilePage() {
   }
 
   const node = data.node;
+  const previewKind = drivePreviewKind(node);
   const access = data.access || {};
   const canPreview = node.canPreview !== false && access.canPreview !== false;
   const canDownload = !!(isAdmin && (node.canDownload || access.canDownload));
@@ -201,7 +207,7 @@ export default function DriveFilePage() {
               {node.name}
             </h1>
             <div className="flex items-center gap-3 mt-2">
-              <Badge variant="primary">PDF</Badge>
+              <Badge variant="primary">{driveFormatLabel(node.mimeType)}</Badge>
             </div>
           </div>
         </div>
@@ -243,8 +249,10 @@ export default function DriveFilePage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
         <div className="xl:col-span-8 min-w-0">
+          {userId != null && node.nodeId === nodeId && canPreview && previewKind === "pdf" ? (
           <Suspense fallback={<PageLoader label="Loading PDF viewer..." />}>
             <PdfPreview
+              key={userId + ":" + nodeId + ":" + previewKind}
               noteId={nodeId}
               resourceType="drive"
               title={node.name}
@@ -256,6 +264,21 @@ export default function DriveFilePage() {
               }}
             />
           </Suspense>
+          ) : userId != null && node.nodeId === nodeId && canPreview && (previewKind === "image" || previewKind === "text") ? (
+            <Suspense fallback={<PageLoader label="Loading file viewer..." />}>
+              <BasicDrivePreview
+                key={userId + ":" + nodeId + ":" + previewKind}
+                kind={previewKind}
+                title={node.name}
+                url={getDrivePreviewUrl(nodeId)}
+                onAccessDenied={(err) => navigate(paymentAccessPathFromError(err), { replace: true })}
+              />
+            </Suspense>
+          ) : (
+            <p role="status" className="rounded-xl border border-border-subtle bg-white p-4">
+              A preview is not available for this file.
+            </p>
+          )}
         </div>
 
         <div className="xl:col-span-4 space-y-gutter">

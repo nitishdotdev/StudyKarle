@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { createRequire } from 'node:module';
 import react from '@vitejs/plugin-react';
 
 // Keep dependencies that are large / rarely used in their own chunks so the
@@ -8,7 +9,16 @@ const manualChunks = {
   axios: ['axios'],
 };
 
+const require = createRequire(import.meta.url);
+
 export default defineConfig({
+  // Keep PDF.js browser compatibility scoped to the lazy PDF routes.
+  resolve: {
+    alias: [{
+      find: /^pdfjs-dist$/,
+      replacement: require.resolve('pdfjs-dist/legacy/build/pdf.mjs'),
+    }],
+  },
   plugins: [react()],
   server: {
     port: 5173,

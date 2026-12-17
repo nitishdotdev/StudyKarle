@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import {
   canFetchPdfThumbnail,
   isPdfResource,

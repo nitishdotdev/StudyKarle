@@ -132,6 +132,34 @@ test("guest cards make zero thumbnail storage calls while authorized artwork rem
   assert.equal((await request("/api/drive/files/" + year3File + "/download")).status, 401);
 });
 
+test("two authorized reads share bytes while a warm cache cannot bypass the fresh material gate", async (t) => {
+  const model = require("../src/models/driveThumbnailModel");
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=", "base64");
+  const revision = new Date("2026-11-01T00:00:00.123Z");
+  await db("drive_nodes").where({ drive_id: year3File }).update({ modified_time: revision });
+  const read = t.mock.method(model, "findByDriveId", async () => ({
+    mime_type: "image/png", bytes, source_modified_time: revision,
+  }));
+  const path = "/api/drive/files/" + year3File + "/thumbnail";
+  const signedAdmin = { session: cookie(admin) };
+  const authorized = await Promise.all([request(path, signedAdmin), request(path, signedAdmin)]);
+  for (const response of authorized) {
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  }
+  assert.equal(read.mock.callCount(), 1);
+  const denied = await request(path, { session: cookie(student) });
+  assert.deepEqual(Buffer.from(await denied.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  assert.equal((await request(path)).status, 401);
+  assert.equal(read.mock.callCount(), 1);
+  await db("drive_nodes").where({ drive_id: year3File }).update({ modified_time: new Date(revision.getTime() + 1) });
+  read.mock.mockImplementation(async () => ({
+    mime_type: "image/png", bytes, source_modified_time: new Date(revision.getTime() + 1),
+  }));
+  assert.deepEqual(Buffer.from(await (await request(path, signedAdmin)).arrayBuffer()), bytes);
+  assert.equal(read.mock.callCount(), 2);
+});
+
 test("protected academic files cannot be shared publicly while unprotected reference files can", async () => {
   const forbidden = await request("/api/drive/files/" + year3File + "/share", {
     method: "POST", session: cookie(admin), body: { permission: "preview" },

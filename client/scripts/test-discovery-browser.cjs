@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole, thumbnailFixture = false } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
@@ -58,12 +58,17 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
     }
     if (path.startsWith("/drive/nodes/") || path.startsWith("/public/library/nodes/")) {
       const folder = folders.find((item) => item.nodeId === path.split("/").at(-1));
+      if (thumbnailFixture) return respond({
+        node: folder, folders: [], ancestors: [],
+        files: Array.from({ length: 18 }, (_, i) => ({ ...file, nodeId: "thumb-fixture-" + i, name: "Thumb " + i + ".pdf" })),
+      });
       return respond({ node: folder, folders: [], files: [file, { ...file, nodeId: "fixture-second", name: "A second.pdf", slug: "a-second-pdf" }], ancestors: [] });
     }
     if (resource && path === "/public/library/files/" + resource.node.nodeId) {
       return respond(resource);
     }
     if (path.endsWith("/thumbnail")) {
+      if (thumbnailFixture && path.includes("thumb-fixture-16")) return respond(null, 402);
       if (rootMode === "broken-thumbnail") return route.abort();
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
     }
@@ -1187,4 +1192,45 @@ test("an interrupted guest checkout confirms existing proof without offering ano
   assert.equal(await page.getByRole("link", { name: "Back to library", exact: true }).getByRole("button").count(), 0);
   assert.equal(submits, 1);
   assert.equal(refreshes, 1);
+});
+
+test("authenticated thumbnails fetch only in view and recheck authorization after scrolling away", async (t) => {
+  const { page } = await fixture(t, { student: true, mobile: true, thumbnailFixture: true });
+  let requests = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/drive/files/thumb-fixture-17/thumbnail") requests++;
+  });
+  await page.goto(origin + "/drive/folder/fixture-year-1");
+  const entitled = page.getByRole("link", { name: /Thumb 17\.pdf/ });
+  await entitled.waitFor();
+  assert.equal(requests, 0);
+  assert.equal(await entitled.locator("img").count(), 0);
+  const blocked = page.getByRole("link", { name: /Thumb 16\.pdf/ });
+  const deniedResponse = page.waitForResponse(response => response.url().endsWith("/thumb-fixture-16/thumbnail") && response.status() === 402);
+  await blocked.scrollIntoViewIfNeeded();
+  await deniedResponse;
+  assert.equal(await blocked.locator("img").count(), 0);
+  await entitled.scrollIntoViewIfNeeded();
+  await entitled.locator('img[src^="blob:"]').waitFor();
+  assert.equal(requests, 1);
+  await page.getByRole("heading", { name: "Year 1 Materials", exact: true }).scrollIntoViewIfNeeded();
+  await entitled.locator("img").waitFor({ state: "detached" });
+  await entitled.scrollIntoViewIfNeeded();
+  await entitled.locator('img[src^="blob:"]').waitFor();
+  assert.ok(requests >= 2, "returning to the viewport must use fresh server authorization");
+});
+
+test("pending thumbnail requests share only within the same session and are never retained", async () => {
+  const { createThumbnailFlights } = await import("../src/utils/thumbnailFlights.mjs");
+  const request = createThumbnailFlights(2);
+  const sessionA = { id: "same-account" };
+  const newSession = { id: "same-account" };
+  let loads = 0;
+  const load = () => ++loads;
+  const first = request(sessionA, "/fixture", load);
+  assert.equal(request(sessionA, "/fixture", load), first);
+  const replacement = request(newSession, "/fixture", load);
+  assert.notEqual(replacement, first);
+  assert.deepEqual(await Promise.all([first, replacement]), [1, 2]);
+  assert.equal(await request(sessionA, "/fixture", load), 3);
 });

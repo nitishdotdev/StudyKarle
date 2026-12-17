@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatBytes } from "../../utils/formatBytes";
-import useAuthenticatedImage from "../../hooks/useAuthenticatedImage";
+import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 
 // Props let the same card serve signed-in students (drive endpoints) and
 // guests (public endpoints) without a second implementation:
@@ -10,13 +10,10 @@ import useAuthenticatedImage from "../../hooks/useAuthenticatedImage";
 //   thumbnailUrl - public thumbnail URL; skips the authenticated image request
 //   onSelect     - called when the card is opened (used for recently viewed)
 export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, onSelect }) {
-  const authed = useAuthenticatedImage(
-    !thumbnailUrl && file.nodeId ? "/drive/files/" + encodeURIComponent(file.nodeId) + "/thumbnail" : null
-  );
+  const authed = useVisibleDriveThumbnail(thumbnailUrl ? null : file.nodeId);
   const [publicFailed, setPublicFailed] = useState(false);
 
   const src = thumbnailUrl ? (publicFailed ? null : thumbnailUrl) : authed.src;
-  const failed = thumbnailUrl ? publicFailed : authed.failed;
 
   const card = (
     <Link
@@ -24,8 +21,8 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
       onClick={onSelect ? function () { onSelect(file); } : undefined}
       className="group bg-white rounded-xl border border-border-subtle shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col"
     >
-      <div className="relative bg-surface-low aspect-[3/4] overflow-hidden">
-        {failed || !src ? (
+      <div ref={thumbnailUrl ? undefined : authed.ref} className="relative bg-surface-low aspect-[3/4] overflow-hidden">
+        {!src ? (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-primary">
             <span className="material-symbols-outlined text-[36px]" data-catalog-symbol="picture_as_pdf" aria-hidden="true">
               picture_as_pdf

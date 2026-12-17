@@ -15,6 +15,8 @@ process.env.GOOGLE_DRIVE_FOLDER_ID = "test-payment-root";
 process.env.GUEST_SUBMIT_RATE_LIMIT_MAX = "500";
 process.env.GUEST_CHECKOUT_RATE_LIMIT_MAX = "500";
 const db = require("../src/config/db");
+const bankConfirmation = row => ({ bankCreditConfirmed: true, bankReference: row.utr || "TESTBANK" + row.id });
+const approvePayment = row => payments.approve(admin, row.id, bankConfirmation(row));
 const payments = require("../src/services/paymentService");
 const auth = require("../src/services/authService");
 const token = require("../src/services/tokenService");
@@ -84,9 +86,58 @@ after(async () => {
   }
 });
 
+test("missing, string-valued or mismatched confirmation leaves the request pending", async () => {
+  const account = await student(address("bank-match"));
+  const row = await payment(account.email, account.id);
+  const reference = "BANKMATCH" + row.id;
+  await db("payment_requests").where({ id: row.id }).update({ utr: reference });
+  for (const confirmation of [undefined, { bankCreditConfirmed: "true", bankReference: reference },
+    { bankCreditConfirmed: true, bankReference: "MISMATCH" + row.id }]) {
+    const result = await request("/api/admin/payments/" + row.id + "/approve", {
+      method: "POST", session: cookie(admin), body: confirmation || {},
+    });
+    assert.ok([400, 409].includes(result.status));
+    assert.equal((await db("payment_requests").where({ id: row.id }).first()).status, "pending");
+    assert.equal(await db("semester_access").where({ user_id: account.id }).first(), undefined);
+  }
+  await payments.approve(admin, row.id, { bankCreditConfirmed: true, bankReference: reference.toLowerCase() });
+  await payments.approve(admin, row.id);
+  const audit = await db("admin_activity").where({ action: "payment.bank_credit_confirmed", entity_id: row.id });
+  assert.equal(audit.length, 1);
+  assert.deepEqual(audit[0].meta, { referenceSource: "matched_student_reference" });
+});
+
+test("duplicate bank references cannot provision two requests concurrently", async () => {
+  const a = await student(address("bank-duplicate-a"));
+  const b = await student(address("bank-duplicate-b"));
+  const first = await payment(a.email, a.id);
+  const second = await payment(b.email, b.id);
+  const confirmation = { bankCreditConfirmed: true, bankReference: "BANKDUPLICATE" + first.id };
+  const results = await Promise.allSettled([first, second].map(row => payments.approve(admin, row.id, confirmation)));
+  assert.equal(results.filter(x => x.status === "fulfilled").length, 1);
+  const rows = await db("payment_requests").whereIn("id", [first.id, second.id]);
+  assert.deepEqual(rows.map(row => row.status).sort(), ["approved", "pending"]);
+  assert.equal((await db("semester_access").whereIn("user_id", [a.id, b.id])).length, 1);
+});
+
+test("account deletion protects checkout history during approval but not a guest email claim", async () => {
+  const linked = await student(address("delete-linked"));
+  const row = await payment(linked.email, linked.id);
+  const deletePath = user => "/api/admin/users/" + user.id;
+  const options = {method: "DELETE", session: cookie(admin)};
+  const [removed] = await Promise.all([request(deletePath(linked), options), approvePayment(row)]);
+  assert.equal(removed.status, 409);
+  assert.equal((await db("payment_requests").where({ id: row.id }).first()).status, "approved");
+  assert.ok(await db("semester_access").where({ user_id: linked.id }).first());
+  const unrelated = await student(address("delete-unrelated"));
+  const guest = await payment(unrelated.email);
+  assert.equal((await request(deletePath(unrelated), options)).status, 200);
+  assert.equal((await db("payment_requests").where({ id: guest.id }).first()).user_id, null);
+});
+
 test("concurrent approvals of one payment issue one password and one entitlement", async () => {
   const row = await payment(address("same-payment"));
-  const results = await Promise.all([payments.approve(admin, row.id), payments.approve(admin, row.id)]);
+  const results = await Promise.all([approvePayment(row), approvePayment(row)]);
   assert.equal(results.filter((result) => result.temporaryPassword).length, 1);
   const account = await db("users").where({ email: row.guest_email }).first();
   assert.equal(results[0].payment.user_id, account.id);
@@ -100,7 +151,7 @@ test("concurrent guest and existing-account approvals serialize entitlement writ
   const first = await payment(email);
   const second = await payment(email);
   const third = await payment(null, account.id);
-  const result = await Promise.all([first, second, third].map((row) => payments.approve(admin, row.id)));
+  const result = await Promise.all([first, second, third].map((row) => approvePayment(row)));
   assert.deepEqual(result.map((r) => [r.payment.user_id, r.temporaryPassword]), Array(3).fill([account.id, null]));
   assert.equal((await db("semester_access").where({ user_id: account.id })).length, 1);
   assert.equal((await db("users").where({ id: account.id }).first()).password_hash, null);
@@ -110,7 +161,7 @@ test("different guest payments with the same email provision one account", async
   const email = address("same-email");
   const first = await payment(email);
   const second = await payment(email);
-  const results = await Promise.all([payments.approve(admin, first.id), payments.approve(admin, second.id)]);
+  const results = await Promise.all([approvePayment(first), approvePayment(second)]);
   const accounts = await db("users").where({ email });
   assert.equal(accounts.length, 1);
   assert.equal(results.filter((result) => result.temporaryPassword).length, 1);
@@ -120,7 +171,7 @@ test("different guest payments with the same email provision one account", async
 
 test("approval and rejection on one payment have exactly one winner", async () => {
   const row = await payment(address("race"));
-  const results = await Promise.allSettled([payments.reject(admin, row.id, "Fixture"), payments.approve(admin, row.id)]);
+  const results = await Promise.allSettled([payments.reject(admin, row.id, "Fixture"), approvePayment(row)]);
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   const stored = await db("payment_requests").where({ id: row.id }).first();
   assert.equal(stored.status, results[0].status === "fulfilled" ? "rejected" : "approved");
@@ -132,7 +183,7 @@ test("a failed entitlement write rolls back newly provisioned account and paymen
   const name = "test_rollback_" + randomUUID().replace(/-/g, "");
   await db.raw("ALTER TABLE semester_access ADD CONSTRAINT ?? CHECK (payment_request_id <> " + Number(row.id) + ")", [name]);
   try {
-    await assert.rejects(payments.approve(admin, row.id), { code: "23514" });
+    await assert.rejects(approvePayment(row), { code: "23514" });
     assert.equal(await db("users").where({ email: row.guest_email }).first(), undefined);
     const stored = await db("payment_requests").where({ id: row.id }).first();
     assert.equal(stored.status, "pending");
@@ -144,14 +195,14 @@ test("a failed entitlement write rolls back newly provisioned account and paymen
 
 test("a payment for a non-student cannot be approved", async () => {
   for (const row of [await payment(admin.email), await payment(null, admin.id)]) {
-    await assert.rejects(payments.approve(admin, row.id), /student account/);
+    await assert.rejects(approvePayment(row), /student account/);
     assert.equal((await db("payment_requests").where({ id: row.id }).first()).status, "pending");
   }
 });
 
 test("reissue is admin-only, expires old credentials and rotates sessions through mandatory password change", async () => {
   const row = await payment(address("reissue"));
-  const approved = await payments.approve(admin, row.id);
+  const approved = await approvePayment(row);
   const account = await db("users").where({ id: approved.payment.user_id }).first();
   const oldSession = cookie(account);
   const path = "/api/admin/payments/" + row.id + "/reissue-credentials";
@@ -197,7 +248,7 @@ test("reissue is admin-only, expires old credentials and rotates sessions throug
 test("credential-delivery marking is admin-only, validated, idempotent and audited without secrets", async () => {
   const row = await payment(address("delivery"));
   const unapproved = await payment(address("delivery-pending"));
-  const approved = await payments.approve(admin, row.id);
+  const approved = await approvePayment(row);
   const path = (id) => "/api/admin/payments/" + id + "/credentials-sent";
   const options = { method: "POST", body: {} };
   const plain = await student(address("plain-student"));
@@ -258,7 +309,7 @@ test("all four years expose public metadata while direct file endpoints require 
   }
 
   const row = await payment(null, account.id);
-  await payments.approve(admin, row.id);
+  await approvePayment(row);
   for (const driveId of files) {
     const response = await request("/api/drive/files/" + driveId, { session });
     assert.equal(response.status, 200);

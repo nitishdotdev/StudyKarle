@@ -64,8 +64,8 @@ export function getAdminPaymentScreenshotUrl(id) {
   return API_URL + "/admin/payments/" + encodeURIComponent(id) + "/screenshot";
 }
 
-export function approveAdminPayment(id) {
-  return axiosClient.post("/admin/payments/" + id + "/approve", {}).then(function (res) {
+export function approveAdminPayment(id, bankReference, bankCreditConfirmed) {
+  return axiosClient.post("/admin/payments/" + id + "/approve", { bankReference, bankCreditConfirmed }).then(function (res) {
     return res.data.data;
   });
 }

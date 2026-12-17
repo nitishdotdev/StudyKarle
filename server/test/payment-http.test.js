@@ -287,6 +287,7 @@ const paymentRequestModel = {
         created_at: new Date(),
         reviewed_at: null,
         reviewed_by: null,
+        currency: "INR",
         status: data.status || "pending",
       },
       data
@@ -353,9 +354,14 @@ const semesterAccessModel = {
 function createFakeTrx() {
   function trx(table) {
     const filters = {};
+    const exclusions = {};
     const query = {
       where(conditions) {
         Object.assign(filters, conditions);
+        return query;
+      },
+      whereNot(conditions) {
+        Object.assign(exclusions, conditions);
         return query;
       },
       forUpdate() {
@@ -365,7 +371,7 @@ function createFakeTrx() {
         if (table !== "payment_requests") return undefined;
         return paymentRequests.find(function (row) {
           // Route params arrive as strings; SQL compares them to integer ids.
-          return Object.keys(filters).every(function (key) {
+          return Object.keys(exclusions).every(key => String(row[key]) !== String(exclusions[key])) && Object.keys(filters).every(function (key) {
             return String(row[key]) === String(filters[key]);
           });
         });
@@ -403,6 +409,7 @@ stubRel("config/db.js", {
     }
   },
 });
+stubRel("models/adminActivityModel.js", { async log() {} });
 stubRel("models/userModel.js", userModel);
 stubRel("models/driveNodeModel.js", driveNodeModel);
 stubRel("models/driveShareModel.js", driveShareModel);
@@ -1145,6 +1152,7 @@ test("admin can list pending payments and approve using server expiry", async fu
   assert.equal(list.json.data.payments.length, 1);
 
   const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", {
+    bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id,
     endsAt: "2001-01-01T00:00:00.000Z",
   });
   assert.equal(approve.status, 200);
@@ -1305,7 +1313,7 @@ test("admin cannot approve a pending payment that has no screenshot", async func
     amount_rupees: 9,
     status: "pending",
   });
-  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", {});
+  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
   assert.equal(approve.status, 400);
   const row = await paymentRequestModel.findById(pay.id);
   assert.equal(row.status, "pending");
@@ -1325,7 +1333,7 @@ test("repeat approval of an already approved payment is safe", async function ()
     proof_size_bytes: 4,
     submitted_at: new Date(),
   });
-  const first = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", {});
+  const first = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
   assert.equal(first.status, 200);
   const ent = await semesterAccessModel.findByUserId(student.id);
   assert.ok(ent);
@@ -1358,7 +1366,7 @@ test("approval does not persist when entitlement write fails", async function ()
     throw new Error("entitlement write failed");
   };
   try {
-    const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", {});
+    const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
     assert.ok(approve.status >= 500);
     const row = await paymentRequestModel.findById(pay.id);
     assert.equal(row.status, "pending");
@@ -1455,7 +1463,7 @@ test("rejecting an approved payment does not leave an active entitlement", async
     proof_size_bytes: 4,
     submitted_at: new Date(),
   });
-  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", {});
+  const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", { bankCreditConfirmed: true, bankReference: "TESTBANK" + pay.id });
   assert.equal(approve.status, 200);
   assert.ok(await semesterAccessModel.findByUserId(student.id));
   const reject = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/reject", {

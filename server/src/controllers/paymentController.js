@@ -129,7 +129,7 @@ module.exports = {
   }),
 
   adminApprove: asyncHandler(async function (req, res) {
-    const result = await paymentService.approve(req.user, req.params.id);
+    const result = await paymentService.approve(req.user, req.params.id, req.body);
     res.set("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, {
       status: result.payment.status,

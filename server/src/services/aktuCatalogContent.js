@@ -80,7 +80,7 @@ module.exports = Object.freeze({
     slug: "coa",
     label: "Computer Organization and Architecture (COA, BCS302)",
     heading: "AKTU Computer Organization and Architecture (COA, BCS302) Notes and PYQs",
-    answer: "StudyKarle’s AKTU Semester 3 Computer Organization and Architecture (COA) collection includes notes, previous-year questions (PYQs), assignments and lab material. When revising instruction pipelines, draw the steps on a cycle-by-cycle timeline and show where a dependency or stall would change the total.",
+    answer: "BCS302 is Computer Organization and Architecture (COA), a Semester 3 theory course in AKTU’s B.Tech CSE and allied scheme effective from 2023–24. BCS352 is the separate COA lab. Use the BCS302 syllabus and unit guide below before choosing practice questions.",
   },
   "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9": {
     slug: "dstl",

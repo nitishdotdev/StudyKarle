@@ -64,7 +64,7 @@ const records = [
       {
         heading: "AKTU COA syllabus and unit notes",
         source: scheme(6),
-        text: "BCS302 is a B.Tech second-year subject in Semester 3 of the AKTU CSE and allied scheme effective from 2023–24. For Bitwise Learning notes, start with Unit 1. Compare MultiAtoms or older Quantum Series editions with this syllabus before revising.",
+        text: "Start with Unit 1 on buses, registers, stacks and addressing, then use the unit list to work through the rest of the BCS302 theory syllabus. If your material is labelled KCS302, it follows an older AKTU scheme; compare the unit topics before using it for BCS302.",
         links: syllabus,
       },
       {

@@ -93,16 +93,22 @@ jobs:
             if timeout --kill-after=3s 30s sudo -n unshare --net -- \
                 setpriv --reuid "$runner_uid" --regid "$runner_gid" --clear-groups --no-new-privs \
                 env -i PATH=/usr/bin:/bin HOME="$OFFICE_PROBE_DIR" TMPDIR="$OFFICE_PROBE_DIR" LANG=C.UTF-8 \
-                /bin/bash -ec 'test "$(id -u)" -ne 0; test "$(ip -o link show | cut -d: -f2 | xargs)" = lo; test "$(wc -l < /proc/net/route)" -eq 1; exec "$@"' probe \
+                /bin/bash -ec 'test "$(id -u)" -ne 0 || exit 70; test "$(tail -n +3 /proc/net/dev | cut -d: -f1 | xargs)" = lo || exit 71; routes="$(cat /proc/net/route)" || exit 72; test -z "$routes" || { test "$(printf "%s\n" "$routes" | wc -l)" -eq 1 && [[ "$routes" == Iface* ]]; } || exit 72; echo "namespace-ready: non-root, loopback-only, no IPv4 route"; echo "stable-engine-invoked"; exec "$@"' probe \
                 /opt/libreoffice26.8/program/soffice "-env:UserInstallation=file://$profile/$tag" \
                 --headless "$@" > "$OFFICE_PROBE_DIR/$tag.log" 2>&1; then
+              grep -x -e "namespace-ready: non-root, loopback-only, no IPv4 route" -e "stable-engine-invoked" "$OFFICE_PROBE_DIR/$tag.log"
               printf '%s passed in %ss\n' "$tag" "$((SECONDS-start))"
             else
               code="$?"
               printf '%s failed (exit %s); no network fallback\n' "$tag" "$code" >&2
+              LC_ALL=C grep -m 4 -ix -e "namespace-ready: non-root, loopback-only, no IPv4 route" -e "stable-engine-invoked" -e "Error: source file could not be loaded" -e "Error: Please verify input parameters..." "$OFFICE_PROBE_DIR/$tag.log" || true
+              case "$code" in 70) echo "Non-root assertion failed";; 71) echo "Loopback-only assertion failed";; 72) echo "No-route assertion failed";; *) echo "Converter or namespace-launch exit";; esac
               return "$code"
             fi
           }
+          printf '%s\n' 'Synthetic text startup marker' > startup.txt
+          offline startup --convert-to pdf --outdir "$PWD" "$PWD/startup.txt"
+          pdftotext startup.pdf - | grep -F 'Synthetic text startup marker'
           offline word97 --convert-to 'doc:MS Word 97' --outdir "$PWD" "$PWD/legacy-source.docx"
           mv legacy-source.doc fixture.doc
           offline powerPoint97 --convert-to 'ppt:MS PowerPoint 97' --outdir "$PWD" "$PWD/fixture.pptx"

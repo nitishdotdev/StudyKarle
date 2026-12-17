@@ -34,6 +34,11 @@ for (const { target, sections } of guides.values()) {
   register(target);
   for (const section of sections) for (const [ref] of section.links) register(ref);
 }
+// Curated Year 1 subjects are index-eligible only when populated.
+const physicsGroup = [...guides.values()].find(({ target }) => target.slug === "sem-1-physics-group");
+for (const [subject] of physicsGroup.sections[0].links) {
+  register({ id: "subject-fixture-child-" + subject.slug, slug: "unit-fixture", parent: subject, kind: "folder" });
+}
 let server, origin, seeded = false;
 before(async () => {
   await db("drive_nodes").insert([...fixtures.values()]);
@@ -53,7 +58,7 @@ after(async () => {
 const route = (ref) => "/seo/" + ref.kind.replace("file", "resource") + "/" + ref.id + "/" + ref.slug;
 
 test("all verified guides agree in public HTML and metadata, with canonical gated links", async () => {
-  assert.equal(guides.size, 10);
+  assert.equal(guides.size, 11);
   const sitemap = await (await fetch(origin + "/seo/sitemap.xml")).text();
   assert.equal(sitemap.split("<loc>" + site + "/tools/aktu-subject-code-finder</loc>").length - 1, 1);
   for (const { target, sections, summary } of guides.values()) {
@@ -68,7 +73,8 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     assert.ok(sitemap.includes("<loc>" + site + seo.path + "</loc>"));
     assert.match(html, /content="index, follow/);
     assert.doesNotMatch(html, /drive\.google\.com|googleusercontent\.com|\/api\/drive|\/drive\/file/);
-    assert.equal(seo.studySections.filter(s => s.source).length, target.kind === "folder" ? 1 : 0);
+    assert.equal(seo.studySections.filter(s => s.source).length,
+      target.kind === "folder" && target.slug !== "sem-1-physics-group" ? 1 : 0);
     for (const section of seo.studySections) {
       if (section.source) {
         const { href, label } = section.source;
@@ -90,6 +96,11 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     }
     if (target.kind === "folder") {
       assert.match(html, /href="#folder-contents"[\s\S]+id="folder-contents"/);
+    }
+    if (target.slug === "sem-1-physics-group") {
+      assert.match(html, /<h2>Semester 1 subject notes<\/h2>/);
+      assert.equal(seo.studySections[0].links.length, 5);
+      assert.doesNotMatch(sitemap, /1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR\/notes<\/loc>/);
     }
     if (target.slug === "coa") {
       assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);

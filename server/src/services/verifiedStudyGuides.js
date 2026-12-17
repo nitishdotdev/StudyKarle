@@ -3,6 +3,9 @@
 // against the current public subject tree, never against external Drive URLs.
 const folder = (id, slug, parent) => ({ id, slug, parent, kind: "folder" });
 const pdf = (id, slug, parent, modified) => ({ id, slug, parent, kind: "file", modified });
+const yearOne = folder("1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7", "year-1");
+const physicsGroup = folder("1yMZ9kcDADmkvh5ERadbfzRU1-SlZjSIU", "sem-1-physics-group", yearOne);
+const physicsNotes = folder("1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR", "notes", physicsGroup);
 const year = folder("1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc", "year-2");
 const sem3 = folder("1FIE4q0FyuWEYCpy0VKliahvgMyCYDrim", "sem-3", year);
 const sem4 = folder("1LMH0QWBeb7FdxvCPQzapNJ_zxAeKRMV1", "sem-4", year);
@@ -43,6 +46,19 @@ const scheme = (page) => ({
 });
 
 const records = [
+  [physicsGroup, {
+    sections: [{
+      heading: "Semester 1 subject notes",
+      text: "Choose a subject to open its notes collection directly. Use the question-paper collection separately for exam practice.",
+      links: [
+        [folder("18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU", "maths-1", physicsNotes), "Mathematics I notes"],
+        [folder("1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP", "physics", physicsNotes), "Engineering Physics notes"],
+        [folder("1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe", "electronics", physicsNotes), "Electronics Engineering notes"],
+        [folder("1E5yM68xuur9E2ZfuoQd9YIFy-Djc-VQ1", "mechanics", physicsNotes), "Engineering Mechanics notes"],
+        [folder("1LRoooDid1l6tO1a05tYhCkSu-pElJzBK", "soft-skills", physicsNotes), "Soft Skills notes"],
+      ],
+    }],
+  }],
   [coa, {
     sections: [
       {

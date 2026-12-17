@@ -673,7 +673,10 @@ export default function AccessPage() {
               <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
                 Do not pay again. If you need help, contact support with reference <strong>{checkout.paymentReference}</strong>.
               </p>
-              <Link to={libraryPath} className="mt-6 inline-flex"><Button variant="secondary">Back to library</Button></Link>
+              <div className="mt-6 flex flex-wrap gap-4">
+                <Link to="/contact" className="inline-flex min-h-[44px] items-center font-semibold text-primary underline">Contact support</Link>
+                <Link to={libraryPath} className="inline-flex min-h-[44px] items-center font-semibold text-primary underline">Back to library</Link>
+              </div>
             </Card>
           </section>
         ) : null}

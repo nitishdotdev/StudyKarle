@@ -1178,6 +1178,8 @@ test("an interrupted guest checkout confirms existing proof without offering ano
   assert.equal(await page.getByRole("button", { name: "Submit for verification" }).count(), 0);
   assert.equal(await page.getByText("wrong-recipient@example.invalid", { exact: false }).count(), 0);
   assert.equal(await page.getByText("SK-FIXTURE", { exact: true }).count(), 1);
+  assert.equal(await page.getByRole("link", { name: "Contact support", exact: true }).getAttribute("href"), "/contact");
+  assert.equal(await page.getByRole("link", { name: "Back to library", exact: true }).getByRole("button").count(), 0);
   assert.equal(submits, 1);
   assert.equal(refreshes, 1);
 });

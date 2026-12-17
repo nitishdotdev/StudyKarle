@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { driveFormatLabel } from "../../utils/driveFormat.mjs";
+import { approvedCardCover } from "../../utils/catalogCardVisuals.mjs";
+import CardFormatMark from "./CardFormatMark";
 import { formatBytes } from "../../utils/formatBytes";
 import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 
@@ -11,10 +12,12 @@ import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 //   thumbnailUrl - public thumbnail URL; skips the authenticated image request
 //   onSelect     - called when the card is opened (used for recently viewed)
 export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, onSelect }) {
-  const authed = useVisibleDriveThumbnail(thumbnailUrl ? null : file.nodeId);
-  const [publicFailed, setPublicFailed] = useState(false);
+  const cover = approvedCardCover(file);
+  const authed = useVisibleDriveThumbnail(thumbnailUrl || cover ? null : file.nodeId);
+  const [failedSrc, setFailedSrc] = useState(null);
 
-  const src = thumbnailUrl ? (publicFailed ? null : thumbnailUrl) : authed.src;
+  const preferredSrc = cover?.src || thumbnailUrl || authed.src;
+  const src = preferredSrc === failedSrc ? null : preferredSrc;
 
   const card = (
     <Link
@@ -22,32 +25,34 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
       onClick={onSelect ? function () { onSelect(file); } : undefined}
       className="group bg-white rounded-xl border border-border-subtle shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col"
     >
-      <div ref={thumbnailUrl ? undefined : authed.ref} className="relative bg-surface-low aspect-[3/4] overflow-hidden">
+      <div ref={thumbnailUrl || cover ? undefined : authed.ref} className="relative bg-surface-low aspect-[3/4] overflow-hidden">
         {!src || src === "/catalog-thumbnail.svg" ? (
           <div className="relative w-full h-full flex flex-col items-center justify-center gap-2 text-primary">
             {src === "/catalog-thumbnail.svg" ? (
               <img src={src} alt="" width="320" height="420" loading="lazy" decoding="async"
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
             ) : null}
-            <div className="relative flex flex-col items-center gap-2 rounded-lg bg-white/90 px-3 py-2">
-            <span className="material-symbols-outlined text-[36px]" data-catalog-symbol={file.mimeType === "application/pdf" ? "picture_as_pdf" : "description"} aria-hidden="true">
-              {file.mimeType === "application/pdf" ? "picture_as_pdf" : "description"}
-            </span>
-            <span className="text-label-sm font-semibold uppercase tracking-wide">{driveFormatLabel(file.mimeType)}</span>
-            </div>
+            <div className="relative"><CardFormatMark mimeType={file.mimeType} /></div>
           </div>
         ) : (
+          <>
           <img
             src={src}
+            srcSet={src === cover?.src ? cover.srcSet : undefined}
+            sizes={src === cover?.src ? "(max-width: 639px) 46vw, 240px" : undefined}
             alt=""
             width="320"
             height="420"
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
-            onError={thumbnailUrl ? function () { setPublicFailed(true); } : undefined}
+            onError={() => setFailedSrc(src)}
             className="w-full h-full object-cover object-top"
           />
+          <div className="pointer-events-none absolute bottom-2 left-2">
+            <CardFormatMark mimeType={file.mimeType} compact />
+          </div>
+          </>
         )}
       </div>
       <div className="p-4 flex-1 flex flex-col gap-1">

@@ -19,7 +19,7 @@ const driveNodeModel = require("../models/driveNodeModel");
 const driveShareModel = require("../models/driveShareModel");
 const driveShareService = require("../services/driveShareService");
 const driveService = require("../services/driveService");
-const { previewPolicy, assertSafePreviewBytes, isManagedOfficeSource, DERIVATIVE_LIMIT } = require("../services/nativePreviewPolicy");
+const { previewPolicy, assertSafePreviewBytes, isManagedDocumentSource, DERIVATIVE_LIMIT } = require("../services/nativePreviewPolicy");
 const privateDocumentPreview = require("../services/privateDocumentPreview");
 const pdfActivityService = require("../services/pdfActivityService");
 const materialGate = require("../services/materialGateService");
@@ -349,7 +349,7 @@ function driveVersion(node) {
 
 async function getPreviewPolicy(node) {
   const native = previewPolicy(node);
-  if (native || !isManagedOfficeSource(node)) return native;
+  if (native || !isManagedDocumentSource(node)) return native;
   const derivative = await privateDocumentPreview.resolvePrivateDocumentPreview(node);
   if (!derivative?.driveId || derivative.driveId === node.drive_id ||
       !Number.isSafeInteger(derivative.sizeBytes) ||

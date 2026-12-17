@@ -3,6 +3,7 @@ const formats = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "DOCX",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PPTX",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "XLSX",
+  "application/vnd.ms-excel": "XLS",
   "application/msword": "DOC",
   "application/vnd.ms-powerpoint": "PPT",
   "application/vnd.google-apps.document": "Google Docs",

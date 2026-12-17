@@ -127,7 +127,13 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
       assert.match(revision?.text ?? "", /Original Unit 1 practice:[^<]+4 and 6 are incomparable/);
       assert.match(html, /Original Unit 1 practice:[^<]+Their meet is 2 \(greatest lower bound\), and their join is 12 \(least upper bound\)\./);
     }
-    if (target.slug === "m4") assert.match(html, /Fourier transforms in Module 2/);
+    if (target.slug === "m4") {
+      assert.match(html, /Fourier transforms in Module 2/);
+      const practice = seo.studySections.find((section) => section.heading === "Mathematics IV Module 1 practice: a first-order PDE");
+      assert.match(practice?.text ?? "", /StudyKarle practice example\. This is not a past-paper solution\./);
+      assert.match(html, /Mathematics IV Module 1 practice: a first-order PDE[\s\S]+z\(x, y\) = \(y − 2x\)²/);
+      assert.equal(practice?.links?.length ?? 0, 0);
+    }
     if (target.slug === "tc") assert.match(html, /not past university papers/);
     if (target.slug === "dstl") assert.match(html, /2025–26 · BCS303[\s\S]+2024–25 · BCS303/);
     if (target.slug.includes("quantum")) assert.match(html, /older AKTU KCS302/);

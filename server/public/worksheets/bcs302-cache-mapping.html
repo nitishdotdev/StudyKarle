@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, follow">
+<meta name="referrer" content="no-referrer">
+<title>BCS302 cache mapping worksheet | StudyKarle</title>
+<style>
+:root{font:100%/1.45 system-ui,sans-serif;color:#132637}
+*{box-sizing:border-box}body{margin:0;background:#eef5f7}
+main{max-width:46rem;margin:1rem auto;padding:clamp(.75rem,4vw,2rem);background:#fff}
+h1{font-size:1.85rem;line-height:1.05;margin:.2em 0}
+h2{font-size:1.15rem;margin:1.2em 0 .35em}
+p{margin:.55em 0}.eyebrow{font-weight:700;color:#0a5863}
+.pdf-preview{display:block;margin:.5rem 0}.pdf-preview img{display:block;width:min(100%,160px);height:auto;border:1px solid #5d7380;margin:.25rem 0}a{color:#084c71;text-underline-offset:.15em}a:focus-visible{outline:3px solid}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.95rem}
+th,td{border:1px solid #5d7380;text-align:center;padding:.2em .15em}
+thead{background:#dfeef2}caption{text-align:left;padding-bottom:.3em}footer{margin-top:1.15em;border-top:1px solid #5d7380;padding-top:.5em;font-size:.875rem}
+@page{size:A4;margin:14mm}
+@media print{:root{font-size:10.4pt;line-height:1.32}body{background:#fff}main{max-width:none;margin:0;padding:0}table,footer{break-inside:avoid}.screen{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">StudyKarle · Original practice · Not an exam question</p>
+<h1>Trace a direct-mapped cache</h1>
+<p>Computer Organization and Architecture · BCS302 · Unit 4</p>
+</header>
+<section aria-labelledby="exercise">
+<h2 id="exercise">Exercise</h2>
+<p>An empty direct-mapped cache has four lines (numbered 0 to 3) and eight bytes per block. It reads byte addresses <strong>0, 4, 24, 32, 36 and 0</strong> in that order. Predict each hit or miss. On a miss, load the requested block into its mapped line.</p>
+<table>
+<caption>Fill in the block number, cache line and result before checking the key.</caption>
+<thead><tr><th scope="col">Address</th><th scope="col">Block</th><th scope="col">Line</th><th scope="col">Result</th></tr></thead>
+<tbody>
+<tr><th scope="row">0</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">4</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">24</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">32</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">36</th><td></td><td></td><td></td></tr>
+<tr><th scope="row">0</th><td></td><td></td><td></td></tr>
+</tbody></table>
+</section>
+<section aria-labelledby="solution">
+<h2 id="solution">Worked answer</h2>
+<p>Block = address divided by 8, rounded down. Line = block modulo 4. It is a hit only if the mapped line already holds that exact block.</p>
+<table>
+<caption>The cache trace, in access order.</caption>
+<thead><tr><th scope="col">Address</th><th scope="col">Block</th><th scope="col">Line</th><th scope="col">Result</th></tr></thead>
+<tbody>
+<tr><th scope="row">0</th><td>0</td><td>0</td><td>Miss</td></tr>
+<tr><th scope="row">4</th><td>0</td><td>0</td><td>Hit</td></tr>
+<tr><th scope="row">24</th><td>3</td><td>3</td><td>Miss</td></tr>
+<tr><th scope="row">32</th><td>4</td><td>0</td><td>Miss</td></tr>
+<tr><th scope="row">36</th><td>4</td><td>0</td><td>Hit</td></tr>
+<tr><th scope="row">0</th><td>0</td><td>0</td><td>Miss</td></tr>
+</tbody></table>
+<p>Address 32 loads block 4 and evicts block 0 because both map to line 0. That is why the final read of address 0 misses even though lines 1 and 2 never filled.</p>
+</section>
+<footer>Original StudyKarle exercise. Topic alignment: <a href="https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2324/B.Tech_2nd_Yr_CSE_v3.pdf#page=6">AKTU second-year CSE syllabus (2023–24), BCS302 Unit 4</a>. <div class="screen pdf-preview"><a href="./bcs302-cache-mapping.pdf">
+<img src="./bcs302-cache-mapping-a99d7e826be9-160.webp" srcset="./bcs302-cache-mapping-a99d7e826be9-160.webp 160w, ./bcs302-cache-mapping-e4018294e728-320.webp 320w" sizes="160px" width="160" height="226" loading="lazy" decoding="async" alt="">
+Open the printable PDF (A4)</a></div></footer>
+</main>
+</body>
+</html>

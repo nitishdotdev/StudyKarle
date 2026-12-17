@@ -1,0 +1,38 @@
+const express = require("express");
+const path = require("node:path");
+const { createThumbnailReader, variants } = require("../services/worksheetThumbnailDelivery");
+const readThumbnail = createThumbnailReader();
+
+const router = express.Router({ caseSensitive: true, strict: true });
+const root = path.resolve(__dirname, "../../public/worksheets");
+
+// Only the independently authored, explicitly approved worksheet is public.
+// Never mount a directory or interpolate request paths; Drive and gated catalog
+// assets are not served by this router.
+const files = [
+  ["bcs302-cache-mapping.html", "text/html; charset=utf-8", false],
+  ["bcs302-cache-mapping.pdf", "application/pdf", false],
+  ...variants.map(({ width, sha }) => [`bcs302-cache-mapping-${sha.slice(0, 12)}-${width}.webp`, "image/webp", true, width, sha]),
+];
+
+for (const [filename, type, immutable, width, sha] of files) {
+  router.get("/" + filename.replace(/\./g, "\\."), (req, res, next) => {
+    res.set({
+      "Content-Type": type,
+      "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "public, max-age=300, must-revalidate",
+      "X-Robots-Tag": "noindex, follow",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    });
+    if (width) res.set("ETag", '"' + sha + '"');
+    const sendLocal = () => res.sendFile(filename, { root, cacheControl: false }, (error) => {
+      if (error) next(error);
+    });
+    // HEAD/range use on-disk metadata. Both paths serve exact same encoded
+    // bytes, so the fingerprint remains immutable even during a rollback.
+    if (!width || req.method === "HEAD" || req.headers.range || req.headers["if-none-match"] || req.headers["if-modified-since"]) return sendLocal();
+    readThumbnail(width).then((image) => image ? res.send(image) : sendLocal(), next);
+  });
+}
+
+module.exports = router;

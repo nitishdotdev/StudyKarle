@@ -71,6 +71,7 @@ const records = [
         heading: "BCS302 Unit 4 practice: trace direct-mapped cache hits",
         text: "Original practice, not an exam question. An empty direct-mapped cache has four lines and eight bytes per block. Read byte addresses 0, 4, 24, 32, 36 and 0 in that order. Predict each hit or miss. Answer: miss, hit, miss, miss, hit, miss. Divide an address by eight and round down to get its block number; the block number modulo four gives the line. Blocks 0 and 4 both map to line 0, so reading address 32 evicts block 0 even though some other lines are empty.",
         links: [],
+        worksheet: { path: "https://studykarle-backend.onrender.com/worksheets/bcs302-cache-mapping.html", label: "Open the printable BCS302 cache-mapping worksheet" },
       },
       {
         heading: "COA PYQs and practice",

@@ -97,7 +97,7 @@ test("identifier manipulation returns not found and never returns the wrong kind
   assert.notEqual(wrongKind.status, 200, "a folder id cannot be previewed as a file");
 });
 
-test("guest cards use the authorized student thumbnail image, never PDF bytes", async (t) => {
+test("guest cards make zero thumbnail storage calls while authorized artwork remains unchanged", async (t) => {
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=", "base64");
   const getThumbnail = t.mock.method(thumbnailService, "getThumbnail", async (node) => {
     assert.equal(node.drive_id, year3File);
@@ -105,20 +105,18 @@ test("guest cards use the authorized student thumbnail image, never PDF bytes", 
   });
   const anonymous = await request("/api/public/library/files/" + year3File + "/thumbnail");
   assert.equal(anonymous.status, 200);
-  assert.equal(anonymous.headers.get("content-type"), "image/png");
+  assert.equal(anonymous.headers.get("content-type"), "image/svg+xml");
+  assert.equal(anonymous.headers.get("referrer-policy"), "no-referrer");
   assert.equal(anonymous.headers.get("cache-control"), "no-store");
-  assert.deepEqual(Buffer.from(await anonymous.arrayBuffer()), png);
+  assert.deepEqual(Buffer.from(await anonymous.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  assert.equal(getThumbnail.mock.callCount(), 0);
   const authorized = await request("/api/drive/files/" + year3File + "/thumbnail", { session: cookie(admin) });
   assert.equal(authorized.status, 200);
   assert.deepEqual(Buffer.from(await authorized.arrayBuffer()), png);
-  assert.equal(getThumbnail.mock.callCount(), 2);
-  getThumbnail.mock.mockImplementation(async () => ({ mimeType: "image/png", bytes: Buffer.from("%PDF-1.7") }));
-  const rejected = await request("/api/public/library/files/" + year3File + "/thumbnail");
-  assert.equal(rejected.headers.get("content-type"), "image/svg+xml");
-  assert.deepEqual(Buffer.from(await rejected.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
-  getThumbnail.mock.mockImplementation(async () => ({ mimeType: "image/svg+xml", bytes: Buffer.from("<svg><script/></svg>") }));
-  const fallback = await request("/api/public/library/files/" + year3File + "/thumbnail");
-  assert.deepEqual(Buffer.from(await fallback.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  assert.equal(getThumbnail.mock.callCount(), 1);
+  const again = await request("/api/public/library/files/" + year3File + "/thumbnail");
+  assert.deepEqual(Buffer.from(await again.arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  assert.equal(getThumbnail.mock.callCount(), 1);
   assert.equal((await request("/api/public/library/files/" + year3Folder + "/thumbnail")).status, 404);
   const detachedId = prefix + "-detached-thumbnail";
   await db("drive_nodes").insert({ drive_id: detachedId, parent_drive_id: "outside-library", name: "Detached.pdf", kind: "file", mime_type: "application/pdf", depth: 1, path: "Detached.pdf" });

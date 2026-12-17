@@ -66,6 +66,12 @@ export default function PublicResourcePage() {
           height={293}
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
+          onError={(event) => {
+            if (!event.currentTarget.src.endsWith("/catalog-thumbnail.svg")) {
+              event.currentTarget.src = "/catalog-thumbnail.svg";
+            }
+          }}
           alt=""
         />
       </article>

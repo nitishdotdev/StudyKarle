@@ -56,17 +56,20 @@ async function getThumbnail(node, width = 320) {
   if (!Number.isFinite(version)) return loadThumbnail(node);
   const receipt = privateDelivery.match(node, width);
   const key = node.drive_id + ":" + version + (receipt ? ":private:" + width : "");
-  const load = receipt
-    ? () => privateDelivery.read(receipt).then(image => image || placeholder())
-    : () => loadThumbnail(node);
-  const entry = hot.get(key);
-  if (entry && entry.until > Date.now()) return entry.image;
-  if (entry) remove(key);
+  let entry = hot.get(key);
+  if (entry && entry.until <= Date.now()) {
+    remove(key);
+    entry = null;
+  }
+  if (entry && !receipt) return entry.image;
   if (flights.has(key)) return flights.get(key);
-  if (flights.size >= MAX_ENTRIES) return receipt ? placeholder() : load();
-  const pending = load().then(image => {
-    remember(key, image);
-    return image;
+  if (flights.size >= MAX_ENTRIES) return receipt ? placeholder() : loadThumbnail(node);
+  const load = receipt ? privateDelivery.read(receipt, entry?.image.bytes) : loadThumbnail(node);
+  const pending = load.then(image => {
+    if (!image && hot.has(key)) remove(key);
+    // Keep the original expiry when revalidating warm bytes.
+    if (image && !entry) remember(key, image);
+    return image || placeholder();
   }).finally(() => flights.delete(key));
   flights.set(key, pending);
   return pending;

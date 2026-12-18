@@ -1,6 +1,7 @@
 // Two generated flat-color WebP fixtures; no academic source content.
 const bytes = { 160: Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64"), 320: Buffer.from("UklGRigAAABXRUJQVlA4TBsAAAAvP8EfAAdQlRrWqv8BBWkbMPVvvzsR/U/uv/8A", "base64") };
 const { createHash } = require("node:crypto");
+const { Readable } = require("node:stream");
 const fixture = (sourceId, parentId, modifiedTime) => ({
   sourceId, parentId, modifiedTime, driveVersion: "7",
   assets: Object.fromEntries([160, 320].map(width => [width, {
@@ -10,14 +11,28 @@ const fixture = (sourceId, parentId, modifiedTime) => ({
 });
 const root = "test_my_drive_root";
 const folder = "test_private_thumb_folder";
-function provider(receipt, mode = "ok") {
+function provider(receipt, initialMode = "ok") {
+  let mode = initialMode;
   const base = { trashed: false, shared: false };
   const reads = [];
   return {
     reads,
+    setMode: value => { mode = value; },
     getDriveClient() {
       return {
-        files: { async get({ fileId }) {
+        files: { async get({ fileId, alt }, { signal } = {}) {
+          if (mode === "hang") await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+          if (alt === "media") {
+            reads.push(fileId);
+            const output = bytes[fileId.endsWith("160") ? 160 : 320];
+            if (mode === "wrong-bytes") {
+              const different = Buffer.from(output);
+              different[different.length - 1] ^= 1;
+              return { data: Readable.from([different]) };
+            }
+            if (mode === "oversize") return { data: Readable.from([output, output]) };
+            return { data: Readable.from([output]) };
+          }
           if (mode === "unavailable") throw new Error("Provider unavailable");
           if (fileId === "root") return { data: { id: root } };
           if (fileId === folder) return { data: {
@@ -31,6 +46,7 @@ function provider(receipt, mode = "ok") {
           const variant = Object.values(receipt.assets).find(item => item.driveId === fileId);
           return { data: variant && { ...base, id: fileId, parents: [folder],
             mimeType: "image/webp", size: String(variant.sizeBytes),
+            sha256Checksum: mode === "changed-same-size" ? "b".repeat(64) : variant.sha256,
             shared: mode === "shared", driveId: mode === "shared-drive" ? "shared-drive" : undefined,
           } };
         } },
@@ -42,16 +58,6 @@ function provider(receipt, mode = "ok") {
           } };
         } },
       };
-    },
-    async readBoundedPreview(id, cap) {
-      reads.push([id, cap]);
-      const output = bytes[id.endsWith("160") ? 160 : 320];
-      if (mode === "wrong-bytes") {
-        const different = Buffer.from(output);
-        different[different.length - 1] ^= 1;
-        return different;
-      }
-      return output;
     },
   };
 }

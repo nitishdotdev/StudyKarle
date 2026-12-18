@@ -20,7 +20,8 @@ worksheet are unchanged. This does not enable guest access to protected covers.
    folders. Confirm that the existing backend Drive credential can read metadata,
    list permissions, and read the two private children without requesting broad
    new access. Check the existing project’s [Drive API quota and billing status](https://developers.google.com/workspace/drive/api/guides/quotas) and available storage; do not enable billing or widen scopes. Upload only the two approved derivatives as private children.
-   Check SHA-256, byte count, width (160 or 320), and viewer legibility on copies.
+   Check the Drive metadata SHA-256 against the actual derivative, byte count, width (160 or 320), a single static frame (maximum height 1280px),
+   and viewer legibility on copies.
 3. Set these separately on the backend; never commit real Drive IDs or receipts:
    - `PRIVATE_THUMBNAIL_DRIVE_ENABLED=true` (single pilot only).
    - `PRIVATE_THUMBNAIL_DRIVE_FOLDER_ID`: private derivative folder.
@@ -33,12 +34,15 @@ worksheet are unchanged. This does not enable guest access to protected covers.
    widths and first-page appearance on mobile and desktop, recheck after access
    revocation, and confirm no public redirect, persistent browser cache or
    binary query for the enrolled request. Check Drive and Render load before
-   expanding. Measure Neon transfer separately; do not infer savings from the
+   expanding, including Drive metadata/permission calls and OAuth reservations. Measure Neon transfer separately; do not infer savings from the
    fixture test.
 
 Cache hits stay behind fresh application authorization and the bounded in-memory
-cache remains keyed by source revision and width. Cache misses verify the source
-version, derivative ACL/folder, byte ceiling, width and expected SHA-256. Eligible
+cache remains keyed by source revision and width. Every enrolled response
+rechecks current Drive source version and derivative/folder privacy (including
+on warm-byte hits), plus the static image limits and expected SHA-256. The
+thumbnail lane allows at most two upstream operations and gives each whole
+operation a five-second deadline, without borrowing document-preview slots. Eligible
 receipt failures return the placeholder; they do not fall back to fetching a
 Neon binary. If the mirrored source no longer matches the receipt, the previous
 legacy thumbnail policy applies until a new approved receipt is installed.

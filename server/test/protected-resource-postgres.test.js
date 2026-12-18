@@ -240,7 +240,6 @@ test("enrolled protected thumbnail serves both variants without Neon binaries an
   const driveService = require("../src/services/driveService");
   const fixture = privateFixture.provider(privateReceipt);
   t.mock.method(driveService, "getDriveClient", fixture.getDriveClient);
-  t.mock.method(driveService, "readBoundedPreview", fixture.readBoundedPreview);
   const select = t.mock.method(model, "findByDriveId", async () => null);
   const upsert = t.mock.method(model, "upsert", async () => {});
   const path = "/api/drive/files/" + enrolled + "/thumbnail";
@@ -253,6 +252,14 @@ test("enrolled protected thumbnail serves both variants without Neon binaries an
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), privateFixture.bytes[width]);
     }
   }
+  assert.equal(fixture.reads.length, 2);
+  assert.deepEqual(Buffer.from(await (await request(path, { session: cookie(admin) })).arrayBuffer()),
+    privateFixture.bytes[320]);
+  assert.equal(fixture.reads.length, 2);
+  fixture.setMode("stale");
+  assert.deepEqual(Buffer.from(await (await request(path, { session: cookie(admin) })).arrayBuffer()),
+    thumbnailService.PLACEHOLDER_SVG);
+  fixture.setMode("ok");
   assert.equal(fixture.reads.length, 2);
   assert.equal((await request(path)).status, 401);
   const signedStudent = { session: cookie(student) };
@@ -281,9 +288,64 @@ test("enrolled protected thumbnail serves both variants without Neon binaries an
   }
   assert.deepEqual(Buffer.from(await (await request("/api/public/library/files/" + enrolled + "/thumbnail")).arrayBuffer()),
     thumbnailService.PLACEHOLDER_SVG);
-  assert.equal(fixture.reads.length, 2);
+  assert.equal(fixture.reads.length, 3, "stale result evicted before authorized refill");
   assert.equal(select.mock.callCount(), 0);
   assert.equal(upsert.mock.callCount(), 0);
+});
+
+test("document preview remains available while two authorized thumbnail media reads are held", async (t) => {
+  const { PassThrough, Readable } = require("node:stream");
+  const { google } = require("googleapis");
+  const driveService = require("../src/services/driveService");
+  const provider = privateFixture.provider(privateReceipt);
+  const fake = provider.getDriveClient();
+  const get = fake.files.get;
+  const txt = Buffer.from("Name,Value\nPractice,2\n");
+  const previewId = prefix + "-thumb-concurrency-csv";
+  await db("drive_nodes").insert({ drive_id: previewId, parent_drive_id: year3Folder,
+    name: "Concurrency.csv", kind: "file", mime_type: "text/csv", depth: 2,
+    path: "Year 3/Concurrency.csv", size_bytes: txt.length });
+  const held = new Map();
+  let mediaStarted;
+  const both = new Promise(resolve => { mediaStarted = resolve; });
+  fake.files.get = async (options, config) => {
+    if (options.fileId === previewId && options.alt === "media") return { data: Readable.from([txt]) };
+    if (options.alt === "media") {
+      const source = new PassThrough();
+      held.set(options.fileId, source);
+      if (held.size === 2) mediaStarted();
+      return { data: source };
+    }
+    return get(options, config);
+  };
+  // The existing document method creates its own Drive client. Mock that
+  // client factory, not the preview read or its admission counter.
+  t.mock.method(google, "drive", () => fake);
+  t.mock.method(driveService, "getDriveClient", () => fake);
+  const owner = { session: cookie(admin) };
+  // Previous test populated cache; flip ACL to evict both receipts first.
+  provider.setMode("shared");
+  const path = "/api/drive/files/" + enrolled + "/thumbnail?width=";
+  for (const width of [160, 320]) {
+    assert.deepEqual(Buffer.from(await (await request(path + width, owner)).arrayBuffer()), thumbnailService.PLACEHOLDER_SVG);
+  }
+  provider.setMode("ok");
+  const thumbnails = [160, 320].map(width => request(path + width, owner));
+  const signal = AbortSignal.timeout(2500);
+  const timedOut = () => { throw new Error("Both private media reads did not enter the isolated thumbnail lane"); };
+  try {
+    await Promise.race([both, new Promise((resolve, reject) => signal.addEventListener("abort", () => {
+      try { timedOut(); } catch (error) { reject(error); }
+    }, { once: true }))]);
+    const preview = await request("/api/drive/files/" + previewId + "/preview", owner);
+    assert.equal(preview.status, 200);
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), txt);
+    assert.equal(held.size, 2);
+  } finally {
+    for (const width of [160, 320]) held.get(privateReceipt.assets[width].driveId)?.end(privateFixture.bytes[width]);
+    const results = await Promise.all(thumbnails);
+    for (const response of results) assert.equal(response.headers.get("content-type"), "image/webp");
+  }
 });
 
 test("thumbnail storage reuse expires and obeys byte, entry and single-image ceilings", async (t) => {

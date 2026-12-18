@@ -12,18 +12,34 @@ const revision = (value) => {
 const isPrivate = (file, expectedId) =>
   file?.id === expectedId && file.trashed === false && file.shared === false && !file.driveId;
 
-function webpWidth(bytes) {
+function isStaticWebp(bytes, width) {
   if (bytes.length < 30 || bytes.toString("ascii", 0, 4) !== "RIFF" ||
-      bytes.toString("ascii", 8, 12) !== "WEBP" || bytes.readUInt32LE(4) !== bytes.length - 8) return null;
-  const tag = bytes.toString("ascii", 12, 16);
-  const size = bytes.readUInt32LE(16);
-  if (size + 20 + (size % 2) > bytes.length) return null;
-  if (tag === "VP8X" && size === 10) return bytes.readUIntLE(24, 3) + 1;
-  if (tag === "VP8L" && size >= 5 && bytes[20] === 0x2f) return (bytes.readUInt32LE(21) & 0x3fff) + 1;
-  if (tag === "VP8 " && size >= 10 && bytes.toString("hex", 23, 26) === "9d012a") {
-    return bytes.readUInt16LE(26) & 0x3fff;
+      bytes.toString("ascii", 8, 12) !== "WEBP" || bytes.readUInt32LE(4) !== bytes.length - 8) return false;
+  let canvas, frame;
+  let offset = 12;
+  while (offset + 8 <= bytes.length) {
+    const tag = bytes.toString("ascii", offset, offset + 4);
+    const size = bytes.readUInt32LE(offset + 4);
+    const data = offset + 8;
+    const end = data + size + (size % 2);
+    if (end > bytes.length) return false;
+    // Only a single still frame; strip ICC, EXIF, XMP and any unknown chunks.
+    if (tag === "VP8X" && offset === 12 && size === 10 && (bytes[data] & ~0x10) === 0) {
+      canvas = [bytes.readUIntLE(data + 4, 3) + 1, bytes.readUIntLE(data + 7, 3) + 1];
+    } else if (tag === "ALPH" && canvas && !frame) {
+      // Optional alpha plane; frame dimensions must still equal the canvas.
+    } else if (tag === "VP8L" && !frame && size >= 5 && bytes[data] === 0x2f) {
+      const dim = bytes.readUInt32LE(data + 1);
+      frame = [(dim & 0x3fff) + 1, ((dim >>> 14) & 0x3fff) + 1];
+    } else if (tag === "VP8 " && !frame && size >= 10 && bytes.toString("hex", data + 3, data + 6) === "9d012a") {
+      frame = [bytes.readUInt16LE(data + 6) & 0x3fff, bytes.readUInt16LE(data + 8) & 0x3fff];
+    } else {
+      return false;
+    }
+    offset = end;
   }
-  return null;
+  return offset === bytes.length && frame?.[0] === width && frame[1] > 0 &&
+    frame[1] <= 1280 && (!canvas || (canvas[0] === frame[0] && canvas[1] === frame[1]));
 }
 
 function loadManifest(raw) {
@@ -76,51 +92,101 @@ function createPrivateThumbnailDelivery(env = process.env, deps = {}) {
       driveVersion: entry.driveVersion, width, ...asset };
   }
 
-  async function read(receipt) {
+  async function read(receipt, warmBytes) {
+    // Limit the whole operation, not the main document preview pool. No cached
+    // Drive permission, location or current-source decision survives a request.
     if (active >= 2) return null;
     active++;
-    try {
-      const service = deps.service || require("./driveService");
-      const drive = service.getDriveClient();
-      const request = { timeout: 1500, retry: false, signal: AbortSignal.timeout(5000) };
-      const get = async (fileId, fields) => (await drive.files.get({ fileId, fields }, request)).data;
-      async function ownerOnly(fileId) {
-        const { data } = await drive.permissions.list({
-          fileId, pageSize: 100, fields: "nextPageToken,permissions(type,role,deleted)",
-        }, request);
-        const principals = data?.permissions?.filter(p => p?.deleted !== true);
-        return !data?.nextPageToken && principals?.length === 1 &&
-          principals[0]?.type === "user" && principals[0]?.role === "owner";
-      }
-      const root = await get("root", "id");
-      if (!id(root?.id) || [receipt.sourceId, receipt.driveId, folder, library, review].includes(root.id)) return null;
-      const base = "id,mimeType,parents,trashed,shared,driveId";
-      const box = await get(folder, base);
-      if (!isPrivate(box, folder) || box.mimeType !== FOLDER ||
-          box.parents?.length !== 1 || box.parents[0] !== root.id || !await ownerOnly(folder)) return null;
-      const file = await get(receipt.driveId, base + ",size");
-      if (!isPrivate(file, receipt.driveId) || file.mimeType !== "image/webp" ||
-          file.parents?.length !== 1 || file.parents[0] !== folder || file.size !== String(receipt.sizeBytes) ||
-          !await ownerOnly(receipt.driveId)) return null;
-
-      // Confirm the enrolled source version in Drive as well as in the local mirror.
-      const source = await get(receipt.sourceId, "id,mimeType,parents,trashed,modifiedTime,version");
-      if (source?.id !== receipt.sourceId || source.trashed !== false || source.mimeType !== "application/pdf" ||
-          source.parents?.length !== 1 || source.parents[0] !== receipt.parentId ||
-          revision(source.modifiedTime) !== receipt.modifiedTime || source.version !== receipt.driveVersion) return null;
-      const bytes = await service.readBoundedPreview(receipt.driveId, receipt.sizeBytes);
-      if (!Buffer.isBuffer(bytes) || bytes.length !== receipt.sizeBytes ||
-          webpWidth(bytes) !== receipt.width ||
-          createHash("sha256").update(bytes).digest("hex") !== receipt.sha256) return null;
-      return { mimeType: "image/webp", bytes, versioned: true };
-    } catch {
-      return null;
-    } finally {
+    const signal = AbortSignal.timeout(deps.timeoutMs ?? 5000);
+    const request = { timeout: 1500, retry: false, signal };
+    let finish;
+    const timeout = new Promise(resolve => {
+      finish = () => resolve(null);
+      signal.addEventListener("abort", finish, { once: true });
+    });
+    const work = verifyAndRead(receipt, warmBytes, request).catch(() => null).finally(() => {
       active--;
+      signal.removeEventListener("abort", finish);
+    });
+    // Even if authentication or a metadata client ignores cancellation, the
+    // response deadline still applies; do not free that slot until it settles.
+    return Promise.race([work, timeout]);
+  }
+
+  async function verifyAndRead(receipt, warmBytes, request) {
+    const service = deps.service || require("./driveService");
+    const drive = service.getDriveClient();
+    const { signal } = request;
+    const get = async (fileId, fields) => {
+      signal.throwIfAborted();
+      return (await drive.files.get({ fileId, fields }, request)).data;
+    };
+    async function ownerOnly(fileId) {
+      signal.throwIfAborted();
+      const { data } = await drive.permissions.list({
+        fileId, pageSize: 100, fields: "nextPageToken,permissions(type,role,deleted)",
+      }, request);
+      const principals = data?.permissions?.filter(p => p?.deleted !== true);
+      return !data?.nextPageToken && principals?.length === 1 &&
+        principals[0]?.type === "user" && principals[0]?.role === "owner";
     }
+    const root = await get("root", "id");
+    if (!id(root?.id) || [receipt.sourceId, receipt.driveId, folder, library, review].includes(root.id)) return null;
+    const base = "id,mimeType,parents,trashed,shared,driveId";
+    const box = await get(folder, base);
+    if (!isPrivate(box, folder) || box.mimeType !== FOLDER ||
+        box.parents?.length !== 1 || box.parents[0] !== root.id || !await ownerOnly(folder)) return null;
+    const file = await get(receipt.driveId, base + ",size,sha256Checksum");
+    if (!isPrivate(file, receipt.driveId) || file.mimeType !== "image/webp" ||
+        file.parents?.length !== 1 || file.parents[0] !== folder || file.size !== String(receipt.sizeBytes) ||
+        file.sha256Checksum !== receipt.sha256 ||
+        !await ownerOnly(receipt.driveId)) return null;
+
+    // Confirm the enrolled source revision in Drive even on warm-byte hits.
+    const source = await get(receipt.sourceId, "id,mimeType,parents,trashed,modifiedTime,version");
+    if (source?.id !== receipt.sourceId || source.trashed !== false || source.mimeType !== "application/pdf" ||
+        source.parents?.length !== 1 || source.parents[0] !== receipt.parentId ||
+        revision(source.modifiedTime) !== receipt.modifiedTime || source.version !== receipt.driveVersion) return null;
+    signal.throwIfAborted();
+    const bytes = warmBytes ?? await readThumbnailBytes(drive, receipt, request);
+    signal.throwIfAborted();
+    if (!Buffer.isBuffer(bytes) || bytes.length !== receipt.sizeBytes ||
+        !isStaticWebp(bytes, receipt.width) ||
+        createHash("sha256").update(bytes).digest("hex") !== receipt.sha256) return null;
+    return { mimeType: "image/webp", bytes, versioned: true };
   }
 
   return { match, read };
+}
+
+// Separate from driveService.readBoundedPreview: thumbnail work cannot occupy
+// the application's two document-preview slots.
+async function readThumbnailBytes(drive, receipt, request) {
+  const { signal } = request;
+  const response = await drive.files.get({ fileId: receipt.driveId, alt: "media" }, {
+    ...request, responseType: "stream",
+  });
+  const stream = response.data;
+  const cancel = () => stream.destroy();
+  if (signal.aborted) {
+    cancel();
+    signal.throwIfAborted();
+  }
+  signal.addEventListener("abort", cancel, { once: true });
+  const parts = [];
+  let total = 0;
+  try {
+    for await (const chunk of stream) {
+      signal.throwIfAborted();
+      total += chunk.length;
+      if (total > receipt.sizeBytes) return null;
+      parts.push(chunk);
+    }
+    return Buffer.concat(parts, total);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    stream.destroy();
+  }
 }
 
 module.exports = { createPrivateThumbnailDelivery };

@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { after, before, test } = require("node:test");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 
 if (process.env.DATABASE_URL || !/^studykarle_course_test_[a-z0-9_]+$/i.test(process.env.DB_NAME || "")) {
   throw new Error("Run against a dedicated studykarle_course_test_ database");
@@ -556,6 +556,100 @@ test("native and verified Office previews preserve original authorization and ne
   find.mock.mockImplementation(async () => null);
   assert.equal((await request(path(officeId) + "/preview", owner)).status, 415);
   assert.equal(read.mock.callCount(), 2);
+});
+
+test("Office pilot authorizes the original and rejects same-sized replacement PDF bytes", async (t) => {
+  const drive = require("../src/services/driveService");
+  const { artifactName } = require("../src/services/privateDocumentPreview");
+  const sourceId = prefix + "-office-pilot-source";
+  const derivative = "synthetic-pinned-office-pdf";
+  const output = "synthetic-office-output-folder";
+  const rootDrive = "synthetic-office-drive-root";
+  const dir = "application/vnd.google-apps.folder";
+  const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const ownerId = "office-pilot-owner";
+  const readerId = "office-pilot-reader";
+  const ownerEntry = { id:ownerId,type:"user",role:"owner" };
+  const readerEntry = { id:readerId,type:"user",role:"reader" };
+  const content = Buffer.from("%PDF-1.7\\n% approved synthetic PDF A\\n%%EOF");
+  const altered = Buffer.from(content.toString().replace("PDF A","PDF B"));
+  const hash = input => createHash("sha256").update(input).digest("hex");
+  const version = "25";
+  const ancestry = [sourceId,year3Folder,ROOT,rootDrive];
+  const shared = [sourceId,year3Folder,ROOT];
+  const source = {
+    id:sourceId,mimeType:mime,parents:[year3Folder],modifiedTime:cdnModified,version,
+  };
+  const config = {
+    GOOGLE_DOCUMENT_PREVIEW_FOLDER_ID:output,
+    GOOGLE_DOCUMENT_PREVIEW_SOURCE_PILOT:JSON.stringify({ ownerPermissionId:ownerId,sources:[{
+      sourceId,version,derivative:{id:derivative,sha256:hash(content)},
+      chain:ancestry.map(id => ({
+        id,aclSha256:hash(JSON.stringify([[ownerId,["owner",[]]],
+          ...(shared.includes(id) ? [[readerId,["reader",[]]]] : [])])),
+      })),
+    }] }),
+  };
+  const old = Object.fromEntries(Object.keys(config).map(key => [key,process.env[key]]));
+  t.after(() => {
+    for (const [key,value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env,config);
+  await db("drive_nodes").insert({
+    drive_id:sourceId,parent_drive_id:year3Folder,name:"Pilot.docx",kind:"file",mime_type:mime,
+    modified_time:cdnModified,depth:2,path:"Year 3/Pilot.docx",size_bytes:920,
+  });
+  const entries = {
+    [sourceId]:source,
+    [year3Folder]:{id:year3Folder,mimeType:dir,parents:[ROOT]},
+    [ROOT]:{id:ROOT,mimeType:dir,parents:[rootDrive]},
+    [rootDrive]:{id:rootDrive,mimeType:dir},
+    [output]:{id:output,mimeType:dir,parents:[rootDrive]},
+    [derivative]:{id:derivative,mimeType:"application/pdf",parents:[output],
+      name:artifactName(sourceId,version),size:String(content.length),sha256Checksum:hash(content)},
+  };
+  const getClient = t.mock.method(drive,"getDriveClient",() => ({
+    about:{get:async () => ({data:{user:{permissionId:ownerId}}})},
+    files:{
+      get:async ({fileId}) => ({data:fileId === "root" ? {id:rootDrive} : {
+        ...entries[fileId],owners:[{permissionId:ownerId}],trashed:false,shared:shared.includes(fileId),
+      }}),
+      list:async () => ({data:{incompleteSearch:false,files:[{id:derivative}]}}),
+    },
+    permissions:{list:async ({fileId}) => ({data:{permissions:shared.includes(fileId)
+      ? [ownerEntry,readerEntry] : [ownerEntry]}})},
+  }));
+  let fixture = content;
+  const read = t.mock.method(drive,"readBoundedPreview",async (fileId) => {
+    assert.equal(fileId,derivative,"Office source bytes are never requested");
+    return fixture;
+  });
+  const filePath = "/api/drive/files/" + sourceId;
+  const headers = { Range:"bytes=0-7" };
+  assert.equal((await request(filePath + "/preview",{extraHeaders:headers})).status,401);
+  assert.equal((await request(filePath + "/preview",{session:cookie(student),extraHeaders:headers})).status,402);
+  assert.equal(getClient.mock.callCount(),0);
+  assert.equal(read.mock.callCount(),0);
+  const auth = {session:cookie(admin)};
+  const meta = await (await request(filePath,auth)).json();
+  assert.equal(meta.data.node.previewKind,"pdf");
+  assert.ok(!JSON.stringify(meta).includes(derivative));
+  assert.ok(!JSON.stringify(meta).includes(hash(content)));
+  const ok = await request(filePath + "/preview",{...auth,extraHeaders:headers});
+  assert.equal(ok.status,200,"Range receives the complete, verified PDF, never a partial response");
+  assert.equal(ok.headers.get("accept-ranges"),"none");
+  assert.equal(ok.headers.get("content-range"),null);
+  assert.equal(ok.headers.get("cache-control"),"private, no-store");
+  assert.deepEqual(Buffer.from(await ok.arrayBuffer()),content);
+  fixture = altered;
+  assert.equal(fixture.length,content.length);
+  const rejected = await request(filePath + "/preview",{...auth,extraHeaders:headers});
+  assert.equal(rejected.status,415);
+  assert.ok(!(await rejected.text()).includes("synthetic PDF B"));
+  assert.equal(read.mock.callCount(),2);
 });
 
 test("Excel and Google-native originals stay private even when PDF derivatives are approved", async (t) => {

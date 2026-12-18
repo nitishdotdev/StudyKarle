@@ -38,6 +38,7 @@ const BasicDrivePreview = lazy(function () {
 export default function DriveFilePage() {
   const route = useParams();
   const nodeId = route.nodeId;
+  const officePilotAlias = nodeId === "private-office-bfs-docx" || nodeId === "private-office-bfs-pptx";
   const navigate = useNavigate();
   const toast = useToast();
   const { isAdmin, user } = useAuth();
@@ -67,7 +68,7 @@ export default function DriveFilePage() {
       let cancelled = false;
       setSaved(false);
       setSavedChecked(false);
-      if (data?.node?.privateOfficePilot) return;
+      if (officePilotAlias) return;
       checkDriveFileSaved(nodeId)
         .then(function (res) {
           if (!cancelled) {
@@ -82,7 +83,7 @@ export default function DriveFilePage() {
         cancelled = true;
       };
     },
-    [nodeId, data?.node?.privateOfficePilot]
+    [nodeId, officePilotAlias]
   );
 
   if (loading && !data) {

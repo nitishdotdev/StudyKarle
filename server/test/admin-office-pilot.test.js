@@ -82,8 +82,8 @@ test("one-shot Office storage bootstrap gives a status only and verifies private
  };
  for(const f of files) metadata[f.id]={id:f.id,mimeType:"application/pdf",parents:[folderId],trashed:false,shared:false,sha256Checksum:f.sha256,size:String(f.size),owners:[{permissionId:owner}]};
  let calls=0;
- const make=(config=c)=>createAdminOfficeStorageCheck({
-   env:{NODE_ENV:"production",GOOGLE_DRIVE_FOLDER_ID:"public-library-root",STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK:JSON.stringify(config)},
+ const make=(config=c,library="public-library-root")=>createAdminOfficeStorageCheck({
+   env:{NODE_ENV:"production",GOOGLE_DRIVE_FOLDER_ID:library,STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK:JSON.stringify(config)},
    now:()=>now,getDriveClient:()=>({
      about:{get:async()=>{calls++;return{data:{user:{permissionId:owner,emailAddress:"verified@example.com"}}}}},
      files:{get:async({fileId,alt})=>{assert.equal(alt,undefined);return{data:metadata[fileId]}}},
@@ -95,6 +95,7 @@ test("one-shot Office storage bootstrap gives a status only and verifies private
  assert.equal(await verify(),null);
  const expired=make({...c,until:new Date(now-1000).toISOString()});
  assert.deepEqual(await expired(),{status:"configuration-rejected"});
+ assert.deepEqual(await make(c,"")(),{status:"configuration-rejected"});
  assert.equal(calls,1);
  assert.deepEqual(await make({...c,ownerEmail:"other@example.com"})(),{status:"identity-not-verified"});
  metadata[files[1].id].sha256Checksum="b".repeat(64);

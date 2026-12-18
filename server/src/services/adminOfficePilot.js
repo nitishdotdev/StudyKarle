@@ -129,6 +129,7 @@ function createAdminOfficeStorageCheck({env,getDriveClient,now=Date.now}) {
     if (started || env.NODE_ENV !== "production" || !env.STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK) return null;
     started=true;
     try {
+      if (!matches(ID,env.GOOGLE_DRIVE_FOLDER_ID)) return {status:"configuration-rejected"};
       const raw=env.STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK;
       if (typeof raw !== "string" || Buffer.byteLength(raw)>2048) return {status:"configuration-rejected"};
       const c=JSON.parse(raw);

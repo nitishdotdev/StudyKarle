@@ -14,6 +14,7 @@
  * frontend.
  */
 
+const { createHash } = require("node:crypto");
 const driveNodeService = require("../services/driveNodeService");
 const driveNodeModel = require("../models/driveNodeModel");
 const driveShareModel = require("../models/driveShareModel");
@@ -85,7 +86,8 @@ module.exports = {
     } else {
       const bytes = await driveService.readBoundedPreview(policy.derivativeId || node.drive_id, policy.limit);
       if (policy.derivativeId) {
-        if (bytes.length !== policy.expectedSize || bytes.toString("ascii", 0, 5) !== "%PDF-") {
+        if (bytes.length !== policy.expectedSize || bytes.toString("ascii", 0, 5) !== "%PDF-" ||
+            (policy.expectedSha256 && createHash("sha256").update(bytes).digest("hex") !== policy.expectedSha256)) {
           throw new ApiError(415, "The document preview is not available.");
         }
       } else {
@@ -360,6 +362,7 @@ async function getPreviewPolicy(node) {
     mime: "application/pdf",
     derivativeId: derivative.driveId,
     expectedSize: derivative.sizeBytes,
+    expectedSha256: derivative.sha256,
     limit: DERIVATIVE_LIMIT,
   };
 }

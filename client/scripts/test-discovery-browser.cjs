@@ -1213,8 +1213,13 @@ test("an interrupted guest checkout confirms existing proof without offering ano
 test("authenticated thumbnails fetch only in view and recheck authorization after scrolling away", async (t) => {
   const { page } = await fixture(t, { student: true, mobile: true, thumbnailFixture: true });
   let requests = 0;
+  const widths = [];
   page.on("request", request => {
-    if (new URL(request.url()).pathname === "/api/drive/files/thumb-fixture-17/thumbnail") requests++;
+    const url = new URL(request.url());
+    if (url.pathname === "/api/drive/files/thumb-fixture-17/thumbnail") {
+      requests++;
+      widths.push(url.searchParams.get("width"));
+    }
   });
   await page.goto(origin + "/drive/folder/fixture-year-1");
   const entitled = page.getByRole("link", { name: /Thumb 17\.pdf/ });
@@ -1222,13 +1227,15 @@ test("authenticated thumbnails fetch only in view and recheck authorization afte
   assert.equal(requests, 0);
   assert.equal(await entitled.locator("img").count(), 0);
   const blocked = page.getByRole("link", { name: /Thumb 16\.pdf/ });
-  const deniedResponse = page.waitForResponse(response => response.url().endsWith("/thumb-fixture-16/thumbnail") && response.status() === 402);
+  const deniedResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/thumb-fixture-16/thumbnail") && response.status() === 402);
   await blocked.scrollIntoViewIfNeeded();
   await deniedResponse;
   assert.equal(await blocked.locator("img").count(), 0);
   await entitled.scrollIntoViewIfNeeded();
   await entitled.locator('img[src^="blob:"]').waitFor();
   assert.equal(requests, 1);
+  const pixels = await entitled.locator("img").evaluate(img => img.parentElement.clientWidth * window.devicePixelRatio);
+  assert.deepEqual(widths, [pixels > 0 && pixels <= 160 ? "160" : "320"]);
   await page.getByRole("heading", { name: "Year 1 Materials", exact: true }).scrollIntoViewIfNeeded();
   await entitled.locator("img").waitFor({ state: "detached" });
   await entitled.scrollIntoViewIfNeeded();

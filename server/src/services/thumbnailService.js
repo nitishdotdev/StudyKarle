@@ -2,6 +2,8 @@ const { assertReadable } = require("./academicReviewHold");
 const driveThumbnailModel = require("../models/driveThumbnailModel");
 const driveService = require("./driveService");
 const logger = require("../utils/logger");
+const { createPrivateThumbnailDelivery } = require("./privateThumbnailDelivery");
+const privateDelivery = createPrivateThumbnailDelivery();
 
 const PLACEHOLDER_SVG = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="420" viewBox="0 0 320 420">' +
@@ -48,17 +50,21 @@ function remember(key, image) {
   heldBytes += image.bytes.length;
 }
 
-async function getThumbnail(node) {
+async function getThumbnail(node, width = 320) {
   assertReadable(node.drive_id);
   const version = node.modified_time && new Date(node.modified_time).getTime();
   if (!Number.isFinite(version)) return loadThumbnail(node);
-  const key = node.drive_id + ":" + version;
+  const receipt = privateDelivery.match(node, width);
+  const key = node.drive_id + ":" + version + (receipt ? ":private:" + width : "");
+  const load = receipt
+    ? () => privateDelivery.read(receipt).then(image => image || placeholder())
+    : () => loadThumbnail(node);
   const entry = hot.get(key);
   if (entry && entry.until > Date.now()) return entry.image;
   if (entry) remove(key);
   if (flights.has(key)) return flights.get(key);
-  if (flights.size >= MAX_ENTRIES) return loadThumbnail(node);
-  const pending = loadThumbnail(node).then(image => {
+  if (flights.size >= MAX_ENTRIES) return receipt ? placeholder() : load();
+  const pending = load().then(image => {
     remember(key, image);
     return image;
   }).finally(() => flights.delete(key));
@@ -105,10 +111,11 @@ async function loadThumbnail(node) {
     }
   }
 
-  return {
-    mimeType: "image/svg+xml",
-    bytes: PLACEHOLDER_SVG,
-  };
+  return placeholder();
+}
+
+function placeholder() {
+  return { mimeType: "image/svg+xml", bytes: PLACEHOLDER_SVG };
 }
 
 module.exports = {

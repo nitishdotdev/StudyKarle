@@ -37,7 +37,9 @@ export default function useVisibleDriveThumbnail(nodeId) {
     if (!visible || !nodeId || !user || loading || !element) return;
     let cancelled = false;
     let src = null;
-    const path = "/drive/files/" + encodeURIComponent(nodeId) + "/thumbnail";
+    const pixels = element.clientWidth * (window.devicePixelRatio || 1);
+    const width = pixels > 0 && pixels <= 160 ? 160 : 320;
+    const path = "/drive/files/" + encodeURIComponent(nodeId) + "/thumbnail?width=" + width;
     request(user, path, () => axiosClient.get(path, {
       responseType: "blob", skipCache: true, timeout: 10000,
     })).then(({ data }) => {

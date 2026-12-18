@@ -1,0 +1,48 @@
+# Protected PDF thumbnail pilot (off by default)
+
+The signed-in thumbnail endpoint can serve an explicitly enrolled PDF's 160px and
+320px first-page WebPs from private My Drive via the existing server-side Drive
+credential. It never returns a storage URL or ID. Existing file, entitlement and
+review-hold checks run before private caching or media reads. A valid receipt
+skips the legacy Neon binary SELECT and UPSERT. The public Cloudinary catalog and
+worksheet are unchanged. This does not enable guest access to protected covers.
+
+## Operator checklist before separate activation
+
+1. Choose one available, rights-cleared pilot source. Do not choose a resource on
+   a review hold or download an inventory. Reuse an already-authorized first-page
+   image if verified; otherwise in an isolated, network-disabled, capped process,
+   rasterize only page 1 of that approved version and make 160px and 320px WebP
+   copies. Strip metadata. Record the exact source parent's ID and Drive source
+   `version` / canonical UTC `modifiedTime`. Do not write to the original.
+2. Use a dedicated, owner-only folder directly under the authorized Drive owner's
+   My Drive root, separate from the academic library, Office previews, and review
+   folders. Confirm that the existing backend Drive credential can read metadata,
+   list permissions, and read the two private children without requesting broad
+   new access. Check the existing project’s [Drive API quota and billing status](https://developers.google.com/workspace/drive/api/guides/quotas) and available storage; do not enable billing or widen scopes. Upload only the two approved derivatives as private children.
+   Check SHA-256, byte count, width (160 or 320), and viewer legibility on copies.
+3. Set these separately on the backend; never commit real Drive IDs or receipts:
+   - `PRIVATE_THUMBNAIL_DRIVE_ENABLED=true` (single pilot only).
+   - `PRIVATE_THUMBNAIL_DRIVE_FOLDER_ID`: private derivative folder.
+   - `PRIVATE_THUMBNAIL_ASSET_MANIFEST`: JSON array of up to 20 explicit receipts.
+     The entry has `sourceId`, `parentId`, ISO `modifiedTime`, string
+     `driveVersion`, and `assets` containing keys `160` and `320`. Each asset
+     has `driveId`, integer `sizeBytes`, and SHA-256 `sha256`. Per-variant byte
+     ceilings are 32 KiB and 80 KiB. Do not use any public CDN for protected bytes.
+4. Compare signed-out, non-entitled, entitled, and admin requests. Verify WebP
+   widths and first-page appearance on mobile and desktop, recheck after access
+   revocation, and confirm no public redirect, persistent browser cache or
+   binary query for the enrolled request. Check Drive and Render load before
+   expanding. Measure Neon transfer separately; do not infer savings from the
+   fixture test.
+
+Cache hits stay behind fresh application authorization and the bounded in-memory
+cache remains keyed by source revision and width. Cache misses verify the source
+version, derivative ACL/folder, byte ceiling, width and expected SHA-256. Eligible
+receipt failures return the placeholder; they do not fall back to fetching a
+Neon binary. If the mirrored source no longer matches the receipt, the previous
+legacy thumbnail policy applies until a new approved receipt is installed.
+
+Rollback: switch off `PRIVATE_THUMBNAIL_DRIVE_ENABLED` and restore the previous
+backend configuration. The existing authorized thumbnail lane is unchanged.
+Nothing deletes old binary rows, changes Cloudinary, or exposes private assets.

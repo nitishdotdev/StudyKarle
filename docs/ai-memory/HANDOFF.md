@@ -321,3 +321,10 @@ offline PDF/library/search/download (no service worker).
 - The organic discovery document records competing pages, current keyword targets, mobile lab baselines and verified Gemini and Perplexity samples. Remote ai-memory tools were unavailable and this handoff uses repository documentation.
 - PR #68 went live on `84dcd7062453b4c2fd51f8c444b9181709f3efc2`. The immediately pre-release sitemap had 341 unique URLs. The release added only Electrical Engineering, EVS and Soft Skills, yielding 344. IndexNow accepted a separate 10-URL update with HTTP 200.
 - Post-release Chromium traced a repeatable Year 2 layout shift to stylesheet timing and fallback icon widths. The follow-up waits for catalog styles before React starts and reserves icon space. See the organic discovery document for the before-release trace and the browser regression.
+
+### Protected PDF thumbnail pilot (draft)
+A disabled-by-default private Drive WebP lane reuses the existing Drive
+credential and authorization. No catalogs/assets were migrated. See
+[the pilot runbook](../protected-thumbnail-pilot.md) for receipt/ACL checks,
+release prerequisites, and rollback. Do not activate or delete legacy bytes
+without authorization and verified target state.

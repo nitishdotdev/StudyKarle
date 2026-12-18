@@ -15,8 +15,8 @@ process.env.GOOGLE_DRIVE_FOLDER_ID = "test-payment-root";
 process.env.GUEST_SUBMIT_RATE_LIMIT_MAX = "500";
 process.env.GUEST_CHECKOUT_RATE_LIMIT_MAX = "500";
 const db = require("../src/config/db");
-const bankConfirmation = row => ({ bankCreditConfirmed: true, bankReference: row.utr || "TESTBANK" + row.id });
-const approvePayment = row => payments.approve(admin, row.id, bankConfirmation(row));
+const bankConfirmation = { bankCreditConfirmed: true };
+const approvePayment = row => payments.approve(admin, row.id, bankConfirmation);
 const payments = require("../src/services/paymentService");
 const auth = require("../src/services/authService");
 const token = require("../src/services/tokenService");
@@ -86,37 +86,53 @@ after(async () => {
   }
 });
 
-test("missing, string-valued or mismatched confirmation leaves the request pending", async () => {
+test("only literal confirmation approves a proof while preserving its submitted reference", async () => {
   const account = await student(address("bank-match"));
   const row = await payment(account.email, account.id);
   const reference = "BANKMATCH" + row.id;
   await db("payment_requests").where({ id: row.id }).update({ utr: reference });
-  for (const confirmation of [undefined, { bankCreditConfirmed: "true", bankReference: reference },
-    { bankCreditConfirmed: true, bankReference: "MISMATCH" + row.id }]) {
-    const result = await request("/api/admin/payments/" + row.id + "/approve", {
-      method: "POST", session: cookie(admin), body: confirmation || {},
-    });
-    assert.ok([400, 409].includes(result.status));
+  const endpoint = "/api/admin/payments/" + row.id + "/approve";
+  for (const body of [{}, { bankCreditConfirmed: false }, { bankCreditConfirmed: "true" }]) {
+    const result = await request(endpoint, { method: "POST", session: cookie(admin), body });
+    assert.equal(result.status, 400);
     assert.equal((await db("payment_requests").where({ id: row.id }).first()).status, "pending");
     assert.equal(await db("semester_access").where({ user_id: account.id }).first(), undefined);
   }
-  await payments.approve(admin, row.id, { bankCreditConfirmed: true, bankReference: reference.toLowerCase() });
+  const result = await request(endpoint, { method: "POST", session: cookie(admin), body: bankConfirmation });
+  assert.equal(result.status, 200);
+  assert.equal((await db("payment_requests").where({ id: row.id }).first()).utr, reference);
   await payments.approve(admin, row.id);
   const audit = await db("admin_activity").where({ action: "payment.bank_credit_confirmed", entity_id: row.id });
   assert.equal(audit.length, 1);
-  assert.deepEqual(audit[0].meta, { referenceSource: "matched_student_reference" });
+  assert.deepEqual(audit[0].meta, { referenceSource: "existing_reference" });
 });
 
-test("duplicate bank references cannot provision two requests concurrently", async () => {
+test("approval without a submitted reference preserves null and ignores an extra reference field", async () => {
+  const account = await student(address("no-reference"));
+  const row = await payment(account.email, account.id);
+  const result = await request("/api/admin/payments/" + row.id + "/approve", {
+    method: "POST", session: cookie(admin),
+    body: { ...bankConfirmation, bankReference: "IGNORED" },
+  });
+  assert.equal(result.status, 200);
+  assert.equal((await db("payment_requests").where({ id: row.id }).first()).utr, null);
+  const audit = await db("admin_activity").where({ action: "payment.bank_credit_confirmed", entity_id: row.id }).first();
+  assert.deepEqual(audit.meta, { referenceSource: "no_reference" });
+});
+
+test("duplicate stored references block both pending requests until reconciled", async () => {
   const a = await student(address("bank-duplicate-a"));
   const b = await student(address("bank-duplicate-b"));
   const first = await payment(a.email, a.id);
   const second = await payment(b.email, b.id);
-  const confirmation = { bankCreditConfirmed: true, bankReference: "BANKDUPLICATE" + first.id };
-  const results = await Promise.allSettled([first, second].map(row => payments.approve(admin, row.id, confirmation)));
-  assert.equal(results.filter(x => x.status === "fulfilled").length, 1);
-  const rows = await db("payment_requests").whereIn("id", [first.id, second.id]);
-  assert.deepEqual(rows.map(row => row.status).sort(), ["approved", "pending"]);
+  const reference = "BANKDUPLICATE" + first.id;
+  await db("payment_requests").whereIn("id", [first.id, second.id]).update({ utr: reference });
+  const results = await Promise.allSettled([first, second].map(approvePayment));
+  assert.equal(results.filter(x => x.status === "rejected").length, 2);
+  assert.equal((await db("semester_access").whereIn("user_id", [a.id, b.id])).length, 0);
+  await payments.reject(admin, second.id, "Duplicate review fixture");
+  await approvePayment(first);
+  assert.equal((await db("payment_requests").where({id: first.id}).first()).utr, reference);
   assert.equal((await db("semester_access").whereIn("user_id", [a.id, b.id])).length, 1);
 });
 

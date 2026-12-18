@@ -1131,42 +1131,51 @@ test("admin shows first password setup with a name and time, attributing only re
   assert.ok(await link.evaluate(el => el.scrollWidth <= el.clientWidth));
 });
 
-test("mobile payment review requires a fresh independent bank reference and attestation", async (t) => {
-  const { page, writes } = await fixture(t, { mobile: true, viewerRole: "admin" });
-  const template = {
-    studentName: "Synthetic Student", studentEmail: "fixture@example.invalid", utr: "STUDENTCLAIM",
-    amountRupees: 9, status: "pending", createdAt: "2026-12-17T00:00:00Z", hasScreenshot: true,
-  };
-  await page.route("**/api/admin/payments?*", route => route.fulfill({ json: { success: true, data: {
-    payments: [{...template, id: 88, paymentReference: "SK-FIRST"}, {...template, id: 89, paymentReference: "SK-SECOND"}],
-  } } }));
-  const attempts = [];
-  await page.route("**/api/admin/payments/88/approve", route => {
-    attempts.push(route.request().postDataJSON());
-    return route.fulfill({json: {success: true, data: {status: "approved"}}});
+for (const mobile of [true, false]) {
+  test(`${mobile ? "mobile" : "desktop"} payment review enables approval only after a fresh attestation`, async (t) => {
+    const { page, writes } = await fixture(t, { mobile, viewerRole: "admin" });
+    const template = {
+      studentName: "Synthetic Student", studentEmail: "fixture@example.invalid", utr: "STUDENTCLAIM",
+      amountRupees: 9, status: "pending", createdAt: "2026-12-17T00:00:00Z", hasScreenshot: true,
+    };
+    await page.route("**/api/admin/payments?*", route => route.fulfill({ json: { success: true, data: {
+      payments: [{...template, id: 88, paymentReference: "SK-FIRST"}, {...template, id: 89, paymentReference: "SK-SECOND"},
+        {...template, id: 90, paymentReference: "SK-NOPROOF", hasScreenshot: false}],
+    } } }));
+    const attempts = [];
+    await page.route("**/api/admin/payments/88/approve", route => {
+      attempts.push(route.request().postDataJSON());
+      return route.fulfill({json: {success: true, data: {status: "approved"}}});
+    });
+    await page.goto(origin + "/admin/payments");
+    const open = page.getByRole("button", { name: "Open", exact: true });
+    await open.first().click();
+    const confirm = page.getByRole("checkbox", {name: "I have verified and received the payment."});
+    const approve = page.getByRole("button", {name: "Approve", exact: true});
+    assert.equal(await page.getByRole("textbox", {name: "Reference from your bank"}).count(), 0);
+    assert.equal(await approve.isDisabled(), true);
+    await confirm.check();
+    assert.equal(await approve.isEnabled(), true);
+    await confirm.uncheck();
+    assert.equal(await approve.isDisabled(), true);
+    await confirm.check();
+    await page.getByRole("button", {name: "Close dialog", exact: true}).last().click();
+    await open.nth(1).click();
+    assert.equal(await confirm.isChecked(), false);
+    assert.equal(await approve.isDisabled(), true);
+    await page.getByRole("button", {name: "Close dialog", exact: true}).last().click();
+    await open.last().click();
+    assert.equal(await confirm.count(), 0);
+    assert.equal(await approve.isDisabled(), true);
+    await page.getByRole("button", {name: "Close dialog", exact: true}).last().click();
+    await open.first().click();
+    await confirm.check();
+    await approve.click();
+    await approve.waitFor({state: "hidden"});
+    assert.deepEqual(attempts, [{bankCreditConfirmed: true}]);
+    assert.deepEqual(writes, []);
   });
-  await page.goto(origin + "/admin/payments");
-  await page.getByRole("button", { name: "Open", exact: true }).first().click();
-  const reference = page.getByRole("textbox", {name: "Reference from your bank"});
-  const confirm = page.getByRole("checkbox", {name: /checked the settled/});
-  const approve = page.getByRole("button", {name: "Approve", exact: true});
-  assert.equal(await reference.inputValue(), "");
-  assert.equal(await approve.isDisabled(), true);
-  await reference.fill("SYNTHETICB91");
-  await confirm.check();
-  assert.equal(await approve.isEnabled(), true);
-  await reference.fill("SYNTHETICB92");
-  assert.equal(await approve.isDisabled(), true);
-  await confirm.check();
-  await approve.click();
-  await approve.waitFor({state: "hidden"});
-  assert.deepEqual(attempts, [{bankCreditConfirmed: true, bankReference: "SYNTHETICB92"}]);
-  assert.deepEqual(writes, []);
-  await page.getByRole("button", {name: "Open", exact: true}).last().click();
-  assert.equal(await reference.inputValue(), "");
-  assert.equal(await confirm.isChecked(), false);
-  assert.equal(await approve.isDisabled(), true);
-});
+}
 
 test("an interrupted guest checkout confirms existing proof without offering another payment", async (t) => {
   const { page } = await fixture(t, { mobile: true });

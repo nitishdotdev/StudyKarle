@@ -17,8 +17,8 @@ Object.assign(process.env, {
 });
 
 const db = require("../src/config/db");
-const bankConfirmation = row => ({ bankCreditConfirmed: true, bankReference: row.utr || "TESTBANK" + row.id });
-const approvePayment = row => payments.approve(admin, row.id, bankConfirmation(row));
+const bankConfirmation = { bankCreditConfirmed: true };
+const approvePayment = row => payments.approve(admin, row.id, bankConfirmation);
 const mailer = require("../src/services/emailService");
 const payments = require("../src/services/paymentService");
 const auth = require("../src/services/authService");

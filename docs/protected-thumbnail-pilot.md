@@ -50,3 +50,14 @@ legacy thumbnail policy applies until a new approved receipt is installed.
 Rollback: switch off `PRIVATE_THUMBNAIL_DRIVE_ENABLED` and restore the previous
 backend configuration. The existing authorized thumbnail lane is unchanged.
 Nothing deletes old binary rows, changes Cloudinary, or exposes private assets.
+
+## Search and Saved lists (separate opt-in)
+`PRIVATE_LIST_THUMBNAILS_ENABLED=true` is a separate gate, off unless set.
+The existing authenticated Search and Saved responses expose only an opaque
+eligibility boolean for authorized, version-matched private receipts. A decoded
+cover requires viewport visibility, the live session, and a new server-side
+access check. Offline Saved results never request thumbnails. A stale or
+unavailable receipt shows the existing icon without a legacy Neon binary read.
+Enable only after the one-item real pilot demonstrates acceptable capacity for
+visible list traffic. Revert by unsetting this list gate; grid delivery is
+unchanged. No new access is granted to public or unentitled users.

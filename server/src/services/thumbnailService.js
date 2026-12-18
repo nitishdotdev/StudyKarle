@@ -50,11 +50,21 @@ function remember(key, image) {
   heldBytes += image.bytes.length;
 }
 
-async function getThumbnail(node, width = 320) {
+// Metadata only: do not probe Drive or the legacy binary cache for list rows.
+function hasPrivateListThumbnail(node, decision) {
+  return process.env.PRIVATE_LIST_THUMBNAILS_ENABLED === "true" &&
+    decision?.canPreview === true && Boolean(privateDelivery.match(node, 160));
+}
+
+async function getThumbnail(node, width = 320, { privateOnly = false } = {}) {
   assertReadable(node.drive_id);
   const version = node.modified_time && new Date(node.modified_time).getTime();
-  if (!Number.isFinite(version)) return loadThumbnail(node);
   const receipt = privateDelivery.match(node, width);
+  // A stale or absent list receipt must never trigger a legacy binary fetch.
+  if (privateOnly && (process.env.PRIVATE_LIST_THUMBNAILS_ENABLED !== "true" || !receipt || !Number.isFinite(version))) {
+    return placeholder();
+  }
+  if (!Number.isFinite(version)) return loadThumbnail(node);
   const key = node.drive_id + ":" + version + (receipt ? ":private:" + width : "");
   let entry = hot.get(key);
   if (entry && entry.until <= Date.now()) {
@@ -123,5 +133,6 @@ function placeholder() {
 
 module.exports = {
   getThumbnail,
+  hasPrivateListThumbnail,
   PLACEHOLDER_SVG,
 };

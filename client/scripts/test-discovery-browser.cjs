@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole, thumbnailFixture = false, formatFixture } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole, thumbnailFixture = false, listThumbnails = false, formatFixture } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
@@ -67,7 +67,22 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
     if (resource && path === "/public/library/files/" + resource.node.nodeId) {
       return respond(resource);
     }
+    if (listThumbnails && path === "/search") {
+      const items = Array.from({ length: 20 }, (_, i) => ({
+        title: "Private result " + i + ".pdf", nodeId: "list-" + i, source: "drive", kind: "file",
+        canPreview: i !== 1, hasPrivateThumbnail: i > 0,
+      }));
+      return route.fulfill({ status: 200, json: { success: true, data: items, meta: { total: items.length, totalPages: 1 } } });
+    }
+    if (listThumbnails && path === "/saved") return respond({ notes: [], files: [
+      { driveId: "saved-private", name: "Saved private.pdf", canPreview: true, hasPrivateThumbnail: true },
+      { driveId: "saved-unenrolled", name: "Saved unenrolled.pdf", canPreview: true, hasPrivateThumbnail: false },
+    ] });
     if (path.endsWith("/thumbnail")) {
+      if (listThumbnails && path.endsWith("/saved-private/thumbnail")) return route.fulfill({
+        contentType: "image/webp",
+        body: Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64"),
+      });
       if (thumbnailFixture && path.includes("thumb-fixture-16")) return respond(null, 402);
       if (rootMode === "broken-thumbnail") return route.abort();
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
@@ -1395,4 +1410,30 @@ test("public thumbnail negotiates an approved width locally and falls back if de
     assert.equal(await page.getByRole("link", { name: "Open File", exact: true }).getAttribute("href"),
       "/access/guest?resource=fixture-notes");
   }
+});
+
+test("private Search and Saved covers request only eligible visible rows, using the no-legacy lane", async (t) => {
+  const { page } = await fixture(t, { student: true, mobile: true, listThumbnails: true });
+  const urls = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/thumbnail")) urls.push(new URL(request.url()));
+  });
+  await page.goto(origin + "/search?q=private");
+  const offscreen = page.getByRole("heading", { name: "Private result 19.pdf" });
+  await offscreen.waitFor();
+  assert.equal(urls.some(url => url.pathname.endsWith("/list-19/thumbnail")), false);
+  const offscreenFetch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/list-19/thumbnail"));
+  await offscreen.scrollIntoViewIfNeeded();
+  await offscreenFetch;
+  assert.equal(urls.some(url => /\/list-[01]\/thumbnail$/.test(url.pathname)), false);
+  assert.ok(urls.every(url => url.searchParams.get("source") === "private"));
+  const savedFetch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/saved-private/thumbnail"));
+  await page.goto(origin + "/saved");
+  await savedFetch;
+  const savedImage = page.locator('img[src^="blob:"]');
+  await savedImage.waitFor();
+  assert.equal(await savedImage.evaluate(img => img.decode().then(() => img.naturalWidth)), 160);
+  await page.getByRole("heading", { name: "Saved unenrolled.pdf" }).scrollIntoViewIfNeeded();
+  assert.equal(urls.some(url => url.pathname.endsWith("/saved-unenrolled/thumbnail")), false);
+  assert.ok(urls.every(url => url.searchParams.get("source") === "private"));
 });

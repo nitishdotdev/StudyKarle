@@ -7,6 +7,7 @@ const asyncHandler = require('../middleware/asyncHandler');
 const ApiResponse = require('../utils/ApiResponse');
 const ApiError = require('../utils/ApiError');
 const { isHeld } = require('../services/academicReviewHold');
+const { hasPrivateListThumbnail } = require('../services/thumbnailService');
 
 function applyDecision(row, decision) {
   row.protected = decision.protected;
@@ -48,7 +49,9 @@ async function decorateFiles(user, files) {
     const raw = Object.assign({}, rawById.get(row.driveId), {
       ancestors: ancestorsById.get(row.driveId) || [],
     });
-    applyDecision(row, await materialGate.authorizeDriveNode(user, raw, entitlement));
+    const decision = await materialGate.authorizeDriveNode(user, raw, entitlement);
+    applyDecision(row, decision);
+    row.hasPrivateThumbnail = hasPrivateListThumbnail(raw, decision);
   }
   return rows;
 }

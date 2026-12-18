@@ -22,6 +22,16 @@ const server = app.listen(env.port, function () {
     });
   }
 
+  if (process.env.NODE_ENV === "production" && process.env.STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK) {
+    const { createAdminOfficeStorageCheck } = require("./src/services/adminOfficePilot");
+    const driveService = require("./src/services/driveService");
+    const check = createAdminOfficeStorageCheck({ env: process.env, getDriveClient: driveService.getDriveClient });
+    setImmediate(async () => {
+      const verdict = await check();
+      if (verdict) logger.info("Private Office storage check " + verdict.status);
+    });
+  }
+
   // Google Drive is the single source of truth: mirror it on boot and on a
   // periodic interval (when configured). Failures are logged, never fatal.
   let syncScheduler = null;

@@ -21,3 +21,41 @@ Before activation, verify the production OAuth identity by opaque Drive permissi
 A configuration receipt pins the OAuth owner, source ID, positive decimal Drive version, and ordered chain of file/folder identifiers from source through the configured library to that owner's actual My Drive root. Each source entry also pins the reviewed derivative by its exact Drive ID and SHA‑256 under a derivative object with keys id and sha256. Both an exact provider checksum and a digest of the bytes immediately before delivery must match; same-name replacement or missing provider checksum fails closed. The existing two-slot, ten-second bounded media reader and 8 MiB limit remain; digest verification adds one synchronous pass over the bounded bytes, no extra retained copy, and no first byte is sent before verification. A Range request receives the full verified PDF with Accept-Ranges: none (or fails authorization/integrity); no partial bytes are served. Each chain entry pins a SHA‑256 over the verified permission snapshot: a lexicographically sorted array of `[permissionId,[role,details]]` entries (each details array contains sorted JSON strings of `[role,inherited]` for validated individual Drive file grants; absent details produce an empty array). Exact positive enrollment, ownership, version, path and ACL are verified per request. The resolver refuses missing or partial results, unknown owners/roles, groups, domains, anyone/public views, expiration, pending ownership changes, limited access and unsupported inheritance visibility. It rejects changed principal, role or inheritance details instead of accepting the new state automatically. The app still authorizes the original and enforces academic holds; the derivative's folder, ancestry and file all remain owner-only, same owner, and closed to public views.
 
 Use only with reviewed private conversions on the approved runner. Preserve current metadata and transfer limits, and verify original download semantics plus signed-out, held, revoked and allowed rendering against real previews only after separate approval. Rollback: unset the pilot key (and if necessary the derivative folder key), leaving originals, existing catalog ACLs and derivative binaries untouched.
+
+## Two-file admin-only Office pilot outside the catalog
+
+This path is independent of the library pilot. It is off unless
+`STUDYKARLE_ADMIN_OFFICE_PILOT` exists with exact two-file enrollment. It uses
+the existing authenticated drive file page, preview reader and bounded download:
+go directly to `/drive/file/private-office-bfs-docx` or
+`/drive/file/private-office-bfs-pptx` as a signed-in administrator after
+activation. Students cannot discover or access either file. Nothing is put in
+the catalog mirror, added to search, linked in guest pages, or opened to
+public sharing. The two paths are not Drive IDs. Ordinary library controls
+and academic review holds remain unchanged.
+
+The server-only receipt requires `ownerPermissionId`, `rootId`,
+`sourceFolderId`, `derivativeFolderId`, and `entries` with exactly one
+row per slot named above. Each row pins `slot`, `sourceId`, the positive
+decimal Drive `version`, `sourceSha256`, `derivative: {id, sha256}`, and
+`chain` in the exact order source, private source folder, My Drive root,
+using the existing per-entry `{id, aclSha256}` format. Both private
+folders must be owner-only direct children of the same actual My Drive root,
+and cannot overlap or contain the public catalog or review trees. They are
+not the configured library preview folder. The production runtime OAuth
+owner, current source version and checksum, full applicable ACLs, and
+exact PDF derivative are rechecked at request time. The administration
+download validates the complete original bytes before returning an
+attachment (maximum 256 KiB). Never place receipt values, material bytes,
+or Drive IDs in the repository, publicly shared evidence, or logs.
+
+Before activation, verify current Drive runtime ownership and permissions
+in place; never broaden OAuth scopes or share either private folder.
+Register the exact originals only in the verified owner-only source
+folder. Use only already-verified derivative bytes; the existing reader
+requires the version-derived private PDF name. Move or rename no material
+without verifying the target ownership and version. Verify both mobile
+and desktop preview and original download, signed-out and student denial,
+absence from public listings, and invalid receipt/version denial.
+To roll back, remove `STUDYKARLE_ADMIN_OFFICE_PILOT`, then verify the direct
+paths no longer return metadata or bytes. No Drive asset deletion is needed.

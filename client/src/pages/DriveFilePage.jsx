@@ -67,6 +67,7 @@ export default function DriveFilePage() {
       let cancelled = false;
       setSaved(false);
       setSavedChecked(false);
+      if (data?.node?.privateOfficePilot) return;
       checkDriveFileSaved(nodeId)
         .then(function (res) {
           if (!cancelled) {
@@ -81,7 +82,7 @@ export default function DriveFilePage() {
         cancelled = true;
       };
     },
-    [nodeId]
+    [nodeId, data?.node?.privateOfficePilot]
   );
 
   if (loading && !data) {
@@ -224,7 +225,7 @@ export default function DriveFilePage() {
               Share
             </Button>
           ) : null}
-          <Button
+          {!node.privateOfficePilot ? <Button
             variant="secondary"
             icon="bookmark"
             onClick={handleToggleSave}
@@ -233,7 +234,7 @@ export default function DriveFilePage() {
             className="flex-1 md:flex-none"
           >
             {saved ? "Saved" : "Save"}
-          </Button>
+          </Button> : null}
           {canDownload ? (
             <Button
               icon="download"

@@ -755,3 +755,57 @@ test("Excel and Google-native originals stay private even when PDF derivatives a
   }
   assert.equal(read.mock.callCount(), formats.length);
 });
+
+test("admin Office alias reuses authenticated metadata, PDF and original download without catalog exposure", async t => {
+  const pilot = require("../src/services/adminOfficePilot");
+  const media = require("../src/services/driveService");
+  const alias = "private-office-bfs-docx";
+  const route = "/api/drive/files/" + alias;
+  const pdf = Buffer.from("%PDF-synthetic HTTP contract fixture");
+  const original = Buffer.from("synthetic original network contract fixture");
+  const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+  const outputId = "isolated-office-output";
+  const sourceId = "isolated-office-source";
+  const resolution = {
+    pdf:{driveId:outputId,sizeBytes:pdf.length,sha256:hash(pdf)},
+    original:{size:original.length,sha256:hash(original)},
+    node:{drive_id:sourceId,mime_type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      modified_time:"2026-01-01T00:00:00Z"},
+  };
+  const resolver = t.mock.method(pilot,"resolveAdminOfficePilot", async () => resolution);
+  const body = t.mock.method(media,"readBoundedPreview", async id => id===outputId ? pdf : original);
+  for (const suffix of ["","/preview","/download"]) {
+    assert.equal((await request(route+suffix)).status,401);
+    assert.equal((await request(route+suffix,{session:cookie(student)})).status,404);
+  }
+  assert.equal(resolver.mock.callCount(),0);
+  assert.equal(body.mock.callCount(),0);
+  for (const id of [alias,sourceId,outputId]) {
+    assert.equal((await request("/api/public/library/files/"+id)).status,404);
+  }
+  const session = cookie(admin);
+  const metadata = await request(route,{session});
+  assert.equal(metadata.status,200);
+  assert.equal(metadata.headers.get("cache-control"),"private, no-store");
+  assert.equal(metadata.headers.get("x-robots-tag"),"noindex, nofollow");
+  const raw = await metadata.text();
+  assert.equal(JSON.parse(raw).data.node.nodeId,alias);
+  assert.ok(!raw.includes(sourceId) && !raw.includes(outputId));
+  const preview = await request(route+"/preview",{session,extraHeaders:{range:"bytes=0-4"}});
+  assert.equal(preview.status,200);
+  assert.equal(preview.headers.get("accept-ranges"),"none");
+  assert.equal(preview.headers.get("content-type"),"application/pdf");
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()),pdf);
+  const download = await request(route+"/download",{session});
+  assert.equal(download.status,200);
+  assert.match(download.headers.get("content-disposition"),/attachment;.*BFS Queue Lab\.docx/);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()),original);
+  body.mock.mockImplementation(async ()=>Buffer.from("wrong bytes"));
+  for (const suffix of ["/preview","/download"]) {
+    assert.equal((await request(route+suffix,{session})).status,415);
+  }
+  resolver.mock.mockImplementation(async ()=>null);
+  for (const suffix of ["","/preview","/download"]) {
+    assert.equal((await request(route+suffix,{session})).status,404);
+  }
+});

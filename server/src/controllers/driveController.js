@@ -68,7 +68,7 @@ module.exports = {
     const decision = await materialGate.authorizeDriveNode(req.user, node);
     const width = req.query.width === "160" ? 160 : 320;
     const thumb = decision.canPreview
-      ? await thumbnailService.getThumbnail(node, width)
+      ? await thumbnailService.getThumbnail(node, width, { privateOnly: req.query.source === "private" })
       : { mimeType: "image/svg+xml", bytes: thumbnailService.PLACEHOLDER_SVG };
     res.setHeader("Content-Type", thumb.mimeType);
     res.setHeader("Cache-Control", "private, no-store");

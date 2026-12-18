@@ -6,7 +6,7 @@ import { createThumbnailFlights } from "../utils/thumbnailFlights.mjs";
 const request = createThumbnailFlights();
 const MAX_IMAGE_BYTES = 512 * 1024;
 
-export default function useVisibleDriveThumbnail(nodeId) {
+export default function useVisibleDriveThumbnail(nodeId, { privateOnly = false } = {}) {
   const { user, loading } = useAuthContext();
   const [element, setElement] = useState(null);
   const [observed, setObserved] = useState(null);
@@ -39,12 +39,12 @@ export default function useVisibleDriveThumbnail(nodeId) {
     let src = null;
     const pixels = element.clientWidth * (window.devicePixelRatio || 1);
     const width = pixels > 0 && pixels <= 160 ? 160 : 320;
-    const path = "/drive/files/" + encodeURIComponent(nodeId) + "/thumbnail?width=" + width;
+    const path = "/drive/files/" + encodeURIComponent(nodeId) + "/thumbnail?width=" + width + (privateOnly ? "&source=private" : "");
     request(user, path, () => axiosClient.get(path, {
       responseType: "blob", skipCache: true, timeout: 10000,
     })).then(({ data }) => {
       if (cancelled || !data || data.size > MAX_IMAGE_BYTES ||
-          !/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(data.type)) return;
+          (privateOnly ? data.type !== "image/webp" : !/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(data.type))) return;
       src = URL.createObjectURL(data);
       setImage({ ticket: visible, src });
     }).catch(() => { /* A declined, unavailable, or missing image stays a placeholder. */ });
@@ -53,7 +53,7 @@ export default function useVisibleDriveThumbnail(nodeId) {
       if (src) URL.revokeObjectURL(src);
       setImage(null);
     };
-  }, [element, loading, nodeId, user, visible]);
+  }, [element, loading, nodeId, privateOnly, user, visible]);
 
   return {
     ref: setElement,

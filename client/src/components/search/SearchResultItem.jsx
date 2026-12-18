@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import PrivateListThumbnail from "../drive/PrivateListThumbnail";
 import { formatBytes } from "../../utils/formatBytes";
 import { formatDate } from "../../utils/formatDate";
 
@@ -29,13 +30,14 @@ export default function SearchResultItem({ item }) {
       data-search-key={resultKey(item)}
       className="flex min-w-0 items-start gap-3 rounded-xl border border-border-subtle bg-white p-3 sm:items-center sm:p-4"
     >
-      <span
-        aria-hidden="true"
-        className={"material-symbols-outlined shrink-0 rounded-lg p-2 " +
+      <PrivateListThumbnail
+        nodeId={item.nodeId}
+        eligible={item.source === "drive" && item.canPreview === true && item.hasPrivateThumbnail === true}
+        className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg " +
           (isFolder ? "bg-indigo-50 text-indigo-600" : "bg-error-container/30 text-error")}
       >
-        {isFolder ? "folder" : "picture_as_pdf"}
-      </span>
+        <span className="material-symbols-outlined">{isFolder ? "folder" : "picture_as_pdf"}</span>
+      </PrivateListThumbnail>
 
       <div className="min-w-0 flex-1">
         <h3 className="break-words font-semibold text-text-primary">{item.title}</h3>

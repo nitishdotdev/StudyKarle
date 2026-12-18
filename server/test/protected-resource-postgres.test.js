@@ -293,6 +293,53 @@ test("enrolled protected thumbnail serves both variants without Neon binaries an
   assert.equal(upsert.mock.callCount(), 0);
 });
 
+test("private list hints require authorization and a current receipt without legacy fallback", async (t) => {
+  const saved = require("../src/models/savedFileModel");
+  const model = require("../src/models/driveThumbnailModel");
+  const driveService = require("../src/services/driveService");
+  const fixture = privateFixture.provider(privateReceipt);
+  t.mock.method(driveService, "getDriveClient", fixture.getDriveClient);
+  const read = t.mock.method(model, "findByDriveId", async () => null);
+  const write = t.mock.method(model, "upsert", async () => {});
+  const owner = { session: cookie(admin) };
+  const unpaid = { session: cookie(student) };
+  await saved.create(admin.id, enrolled);
+  await saved.create(student.id, enrolled);
+  async function hint(path, key, auth) {
+    const response = await request(path, auth);
+    assert.equal(response.status, 200);
+    const envelope = await response.json();
+    const row = (Array.isArray(envelope.data) ? envelope.data : envelope.data?.[key]).find(
+      (item) => item.nodeId === enrolled || item.driveId === enrolled);
+    assert.ok(row);
+    assert.equal(JSON.stringify(row).includes(privateReceipt.assets[160].driveId), false);
+    return row.hasPrivateThumbnail;
+  }
+  const search = "/api/search?q=Enrolled";
+  const thumb = (id) => "/api/drive/files/" + id + "/thumbnail?width=160&source=private";
+  try {
+    assert.equal(await hint(search, "items", owner), false);
+    assert.equal((await request(thumb(enrolled), owner)).headers.get("content-type"), "image/svg+xml");
+    process.env.PRIVATE_LIST_THUMBNAILS_ENABLED = "true";
+    assert.equal(await hint(search, "items", owner), true);
+    assert.equal(await hint(search, "items", unpaid), false);
+    assert.equal(await hint("/api/saved", "files", owner), true);
+    assert.equal(await hint("/api/saved", "files", unpaid), false);
+    assert.equal((await request(thumb(enrolled))).status, 401);
+    assert.equal((await request(thumb(enrolled), owner)).headers.get("content-type"), "image/webp");
+    assert.equal((await request(thumb(year3File), owner)).headers.get("content-type"), "image/svg+xml");
+    await db("drive_nodes").where({ drive_id: enrolled }).update({ modified_time: new Date(Date.parse(cdnModified) + 1) });
+    assert.equal(await hint(search, "items", owner), false);
+    assert.equal(await hint("/api/saved", "files", owner), false);
+    assert.equal((await request(thumb(enrolled), owner)).headers.get("content-type"), "image/svg+xml");
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(write.mock.callCount(), 0);
+  } finally {
+    delete process.env.PRIVATE_LIST_THUMBNAILS_ENABLED;
+    await db("drive_nodes").where({ drive_id: enrolled }).update({ modified_time: new Date(cdnModified) });
+  }
+});
+
 test("document preview remains available while two authorized thumbnail media reads are held", async (t) => {
   const { PassThrough, Readable } = require("node:stream");
   const { google } = require("googleapis");

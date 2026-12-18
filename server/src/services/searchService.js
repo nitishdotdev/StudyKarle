@@ -4,6 +4,7 @@ const { authorizeMaterial } = require("./materialAccessService");
 const { getEntitlementState } = require("./accessEntitlementService");
 const ranking = require("./searchRanking");
 const noteService = require("./noteService");
+const { hasPrivateListThumbnail } = require("./thumbnailService");
 
 const CANDIDATE_CAP = 200;
 
@@ -96,6 +97,13 @@ function decorateHit(user, hit, ancestorsById, entitlement) {
   return {
     ...publicHit,
     ancestors,
+    hasPrivateThumbnail: hit.source === "drive" && hasPrivateListThumbnail({
+      drive_id: hit.nodeId,
+      parent_drive_id: parentDriveId,
+      kind: hit.kind,
+      mime_type: hit.mimeType,
+      modified_time: hit.modifiedTime,
+    }, decision),
     protected: decision.protected,
     canPreview: decision.canPreview,
     canDownload: decision.canDownload,

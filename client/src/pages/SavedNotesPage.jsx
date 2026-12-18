@@ -116,7 +116,7 @@ export default function SavedNotesPage() {
             return <NoteListItem key={"note-" + note.id} note={note} />;
           })}
           {files.map(function (file) {
-            return <SavedFileItem key={"file-" + file.driveId} file={file} />;
+            return <SavedFileItem key={"file-" + file.driveId} file={file} live={source === "live"} />;
           })}
         </div>
       )}

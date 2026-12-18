@@ -73,7 +73,7 @@ test("one-shot Office storage bootstrap gives a status only and verifies private
  const {createAdminOfficeStorageCheck}=require("../src/services/adminOfficePilot");
  const now=Date.parse("2026-01-01T00:00:00Z"), owner="owner-1", root="private-root-id", folderId="private-folder-id";
  const files=["office-out-a","office-out-b"].map(id=>({id,sha256:"a".repeat(64),size:123}));
- const c={until:new Date(now+1000).toISOString(),ownerEmail:"verified@example.com",folderId,files};
+ const c={until:new Date(now+1000).toISOString(),ownerEmail:"verified@example.com",expectedRootId:root,folderId,files};
  const metadata={
   root:{id:root},
   "public-library-root":{id:"public-library-root",mimeType:"application/vnd.google-apps.folder",parents:[root],trashed:false},
@@ -82,10 +82,10 @@ test("one-shot Office storage bootstrap gives a status only and verifies private
  };
  for(const f of files) metadata[f.id]={id:f.id,mimeType:"application/pdf",parents:[folderId],trashed:false,shared:false,sha256Checksum:f.sha256,size:String(f.size),owners:[{permissionId:owner}]};
  let calls=0;
- const make=(config=c,library="public-library-root")=>createAdminOfficeStorageCheck({
+ const make=(config=c,library="public-library-root",principal={permissionId:owner,emailAddress:"verified@example.com"})=>createAdminOfficeStorageCheck({
    env:{NODE_ENV:"production",GOOGLE_DRIVE_FOLDER_ID:library,STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK:JSON.stringify(config)},
    now:()=>now,getDriveClient:()=>({
-     about:{get:async()=>{calls++;return{data:{user:{permissionId:owner,emailAddress:"verified@example.com"}}}}},
+     about:{get:async()=>{calls++;return{data:{user:principal}}}},
      files:{get:async({fileId,alt})=>{assert.equal(alt,undefined);return{data:metadata[fileId]}}},
      permissions:{list:async()=>({data:{permissions:[{id:owner,type:"user",role:"owner"}]}})},
    }),
@@ -97,7 +97,11 @@ test("one-shot Office storage bootstrap gives a status only and verifies private
  assert.deepEqual(await expired(),{status:"configuration-rejected"});
  assert.deepEqual(await make(c,"")(),{status:"configuration-rejected"});
  assert.equal(calls,1);
- assert.deepEqual(await make({...c,ownerEmail:"other@example.com"})(),{status:"identity-not-verified"});
+ assert.deepEqual(await make({...c,ownerEmail:"other@example.com"})(),{status:"runtime-owner-mismatch"});
+ assert.deepEqual(await make({...c,expectedRootId:"different-root-id"})(),{status:"runtime-root-mismatch"});
+ assert.deepEqual(await make(c,"public-library-root",{emailAddress:"verified@example.com"})(),{status:"provider-principal-unavailable"});
+ assert.deepEqual(await make(c,"public-library-root",{permissionId:owner})(),{status:"verified"});
+ assert.deepEqual(await make(c,"public-library-root",{permissionId:"wrong-owner"})(),{status:"private-storage-not-verified"});
  metadata[files[1].id].sha256Checksum="b".repeat(64);
  assert.deepEqual(await make()(),{status:"private-storage-not-verified"});
 });

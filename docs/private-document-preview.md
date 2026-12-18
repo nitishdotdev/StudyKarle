@@ -65,7 +65,8 @@ If the hosting plan has no existing safe shell, an independent preflight can
 prove ownership before uploading originals. In the protected hosting
 configuration set `STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK` for at most 15
 minutes. Supply `until` as an exact ISO UTC timestamp, the verified owner's
-`ownerEmail`, the existing private output `folderId`, and precisely two
+`ownerEmail`, independently verified My Drive `expectedRootId`, the existing
+private output `folderId`, and precisely two
 `files` entries with `id`, integer `size`, and `sha256`. This is a
 one-shot read-only startup metadata check, not enrollment. It logs only a
 status and checks the actual Drive identity, both approved derivative

@@ -59,3 +59,15 @@ and desktop preview and original download, signed-out and student denial,
 absence from public listings, and invalid receipt/version denial.
 To roll back, remove `STUDYKARLE_ADMIN_OFFICE_PILOT`, then verify the direct
 paths no longer return metadata or bytes. No Drive asset deletion is needed.
+
+If the hosting plan has no existing safe shell, an independent preflight can
+prove ownership before uploading originals. In the protected hosting
+configuration set `STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK` for at most 15
+minutes. Supply `until` as an exact ISO UTC timestamp, the verified owner's
+`ownerEmail`, the existing private output `folderId`, and precisely two
+`files` entries with `id`, integer `size`, and `sha256`. This is a
+one-shot read-only startup metadata check, not enrollment. It logs only a
+status and checks the actual Drive identity, both approved derivative
+checksums, permissions, the owner-only folder and isolation from the
+catalog and review roots. Remove the setting immediately after verification.
+Do not configure or use this preflight for any other assets.

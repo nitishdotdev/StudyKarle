@@ -67,3 +67,35 @@ test("original bytes must match exact digest and length before serving",()=>{
  assert.equal(matchesOriginal(Buffer.from("isolated synthetic bytez"),{sha256:hash,size:b.length}),false);
 });
 
+
+test("one-shot Office storage bootstrap gives a status only and verifies private exact artifacts",async()=>{
+ const {createAdminOfficeStorageCheck}=require("../src/services/adminOfficePilot");
+ const now=Date.parse("2026-01-01T00:00:00Z"), owner="owner-1", root="private-root-id", folderId="private-folder-id";
+ const files=["office-out-a","office-out-b"].map(id=>({id,sha256:"a".repeat(64),size:123}));
+ const c={until:new Date(now+1000).toISOString(),ownerEmail:"verified@example.com",folderId,files};
+ const metadata={
+  root:{id:root},
+  "public-library-root":{id:"public-library-root",mimeType:"application/vnd.google-apps.folder",parents:[root],trashed:false},
+  [root]:{id:root,mimeType:"application/vnd.google-apps.folder",trashed:false},
+  [folderId]:{id:folderId,mimeType:"application/vnd.google-apps.folder",parents:[root],trashed:false,shared:false,owners:[{permissionId:owner}]},
+ };
+ for(const f of files) metadata[f.id]={id:f.id,mimeType:"application/pdf",parents:[folderId],trashed:false,shared:false,sha256Checksum:f.sha256,size:String(f.size),owners:[{permissionId:owner}]};
+ let calls=0;
+ const make=(config=c)=>createAdminOfficeStorageCheck({
+   env:{NODE_ENV:"production",GOOGLE_DRIVE_FOLDER_ID:"public-library-root",STUDYKARLE_ADMIN_OFFICE_STORAGE_CHECK:JSON.stringify(config)},
+   now:()=>now,getDriveClient:()=>({
+     about:{get:async()=>{calls++;return{data:{user:{permissionId:owner,emailAddress:"verified@example.com"}}}}},
+     files:{get:async({fileId,alt})=>{assert.equal(alt,undefined);return{data:metadata[fileId]}}},
+     permissions:{list:async()=>({data:{permissions:[{id:owner,type:"user",role:"owner"}]}})},
+   }),
+ });
+ const verify=make();
+ assert.deepEqual(await verify(),{status:"verified"});
+ assert.equal(await verify(),null);
+ const expired=make({...c,until:new Date(now-1000).toISOString()});
+ assert.deepEqual(await expired(),{status:"configuration-rejected"});
+ assert.equal(calls,1);
+ assert.deepEqual(await make({...c,ownerEmail:"other@example.com"})(),{status:"identity-not-verified"});
+ metadata[files[1].id].sha256Checksum="b".repeat(64);
+ assert.deepEqual(await make()(),{status:"private-storage-not-verified"});
+});

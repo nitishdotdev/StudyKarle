@@ -232,4 +232,4 @@ async function resolvePrivateDocumentPreview(node, options = {}) {
     inFlight--;
   }
 }
-module.exports = { resolvePrivateDocumentPreview, artifactName, permissionDigest };
+module.exports = { resolvePrivateDocumentPreview, artifactName, permissionDigest, COMPLETE_PERMISSION_FIELDS };

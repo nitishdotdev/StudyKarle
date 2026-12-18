@@ -6,7 +6,8 @@ const {resolveAdminOfficePilot,fileName,matchesOriginal}=require("../src/service
 
 function setup(){
   const slots=["private-office-bfs-docx","private-office-bfs-pptx"];
-  const config={ownerPermissionId:"owner-1",sourceFolderId:"private-source-folder",derivativeFolderId:"private-output-folder",rootId:"opaque-root-id",entries:slots.map((slot,i)=>({
+  const ownerPermissionId="owner-1";
+  const config={ownerEmail:"verified@example.com",sourceFolderId:"private-source-folder",derivativeFolderId:"private-output-folder",rootId:"opaque-root-id",entries:slots.map((slot,i)=>({
     slot,sourceId:"office-source-"+i,version:"21234567890123",sourceSha256:"a".repeat(64),
     derivative:{id:"office-output-"+i,sha256:"b".repeat(64)},
     chain:["office-source-"+i,"private-source-folder","opaque-root-id"].map(id=>({id,aclSha256:"c".repeat(64)}))
@@ -14,15 +15,15 @@ function setup(){
   const env={GOOGLE_DRIVE_FOLDER_ID:"public-library-root",GOOGLE_COMMUNITY_REVIEW_FOLDER_ID:"private-review-root"};
   const source={id:config.entries[0].sourceId,mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
    version:config.entries[0].version,modifiedTime:"2026-01-01T00:00:00Z",sha256Checksum:"a".repeat(64),size:"123",shared:false,
-   parents:[config.sourceFolderId],owners:[{permissionId:config.ownerPermissionId}],trashed:false,capabilities:{canDownload:true}};
+   parents:[config.sourceFolderId],owners:[{permissionId:ownerPermissionId}],trashed:false,capabilities:{canDownload:true}};
   const table={root:{id:config.rootId},[source.id]:source};
   for(const id of [env.GOOGLE_DRIVE_FOLDER_ID,env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID,config.sourceFolderId,config.derivativeFolderId,config.rootId]) table[id]={
     id,mimeType:"application/vnd.google-apps.folder",shared:false,trashed:false,parents:id===config.rootId?[]:[config.rootId],
-    owners:[{permissionId:config.ownerPermissionId}],
+    owners:[{permissionId:ownerPermissionId}],
   };
-  let calls=0; let owner=config.ownerPermissionId; let badAcl=false; let faultOutput=false;
-  const drive={about:{get:async()=>{calls++;return{data:{user:{permissionId:owner}}}}},files:{get:async({fileId})=>({data:table[fileId]})},
-    permissions:{list:async()=>({data:{permissions:[{id:config.ownerPermissionId,type:"user",role:"owner"}].concat(
+  let calls=0; let owner=ownerPermissionId; let badAcl=false; let faultOutput=false;
+  const drive={about:{get:async()=>{calls++;return{data:{user:{permissionId:owner,emailAddress:"verified@example.com"}}}}},files:{get:async({fileId})=>({data:table[fileId]})},
+    permissions:{list:async()=>({data:{permissions:[{id:ownerPermissionId,type:"user",role:"owner"}].concat(
       badAcl?[{id:"reader2",type:"user",role:"reader"}]:[])}})}};
   const resolve=async (node, options)=>{
     assert.equal(node.drive_id,source.id);

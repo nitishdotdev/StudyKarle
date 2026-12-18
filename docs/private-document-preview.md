@@ -34,12 +34,13 @@ the catalog mirror, added to search, linked in guest pages, or opened to
 public sharing. The two paths are not Drive IDs. Ordinary library controls
 and academic review holds remain unchanged.
 
-The server-only receipt requires `ownerPermissionId`, `rootId`,
+The server-only receipt requires the previously verified `ownerEmail`, `rootId`,
 `sourceFolderId`, `derivativeFolderId`, and `entries` with exactly one
 row per slot named above. Each row pins `slot`, `sourceId`, the positive
-decimal Drive `version`, `sourceSha256`, `derivative: {id, sha256}`, and
-`chain` in the exact order source, private source folder, My Drive root,
-using the existing per-entry `{id, aclSha256}` format. Both private
+decimal Drive `version`, `sourceSha256`, `derivative: {id, sha256}`. The runtime derives the existing ordered ACL
+receipt for source, private source folder, and My Drive root only after
+checking each has precisely the same verified runtime owner. The reader
+then rechecks those ACL digests before delivery. Both private
 folders must be owner-only direct children of the same actual My Drive root,
 and cannot overlap or contain the public catalog or review trees. They are
 not the configured library preview folder. The production runtime OAuth

@@ -10,6 +10,7 @@ const SLOT_TYPES = new Map([
 const FOLDER = "application/vnd.google-apps.folder";
 const ID = /^[A-Za-z0-9_-]{10,128}$/;
 const OWNER = /^[A-Za-z0-9_-]{1,128}$/;
+const EMAIL = /^[^@\s]{1,100}@[^@\s]{1,150}$/;
 const SHA = /^[a-f0-9]{64}$/;
 const VERSION = /^[1-9][0-9]{0,29}$/;
 const ORIGINAL_LIMIT = 256 * 1024;
@@ -24,16 +25,14 @@ function receipt(raw, alias, env) {
     env.GOOGLE_DOCUMENT_PREVIEW_FOLDER_ID].filter(Boolean);
   const ids = [c.sourceFolderId,c.derivativeFolderId,c.rootId];
   if (!env.GOOGLE_DRIVE_FOLDER_ID || ids.some(id => !matches(ID,id) || reserved.includes(id)) ||
-      new Set(ids).size !== ids.length || !matches(OWNER,c.ownerPermissionId) ||
+      new Set(ids).size !== ids.length || !matches(EMAIL,c.ownerEmail) ||
       !Array.isArray(c.entries) || c.entries.length !== SLOT_TYPES.size) return null;
   const aliases = new Set();
   for (const e of c.entries) {
     if (!isPilotAlias(e.slot) || aliases.has(e.slot) ||
         !matches(ID,e.sourceId) || !matches(ID,e.derivative?.id) ||
         [e.sourceId,e.derivative.id].some(id=>ids.includes(id) || reserved.includes(id)) ||
-        !matches(SHA,e.sourceSha256) || !matches(SHA,e.derivative.sha256) || !matches(VERSION,e.version) ||
-        !Array.isArray(e.chain) || e.chain.length !== 3 ||
-        e.chain.some((x,i)=>x?.id !== [e.sourceId,c.sourceFolderId,c.rootId][i] || !matches(SHA,x.aclSha256))) return null;
+        !matches(SHA,e.sourceSha256) || !matches(SHA,e.derivative.sha256) || !matches(VERSION,e.version)) return null;
     ids.push(e.sourceId,e.derivative.id);
     if (new Set(ids).size !== ids.length) return null;
     aliases.add(e.slot);
@@ -71,14 +70,15 @@ async function resolveAdminOfficePilot(user, alias, deps = {}) {
     const request = {timeout:1200,retry:false,signal:AbortSignal.timeout(3000)};
     const get = async (id, fields) => (await drive.files.get({fileId:id,fields},request)).data;
     const [identity,root,src] = await Promise.all([
-      drive.about.get({fields:"user(permissionId)"},request),
+      drive.about.get({fields:"user(permissionId,emailAddress)"},request),
       get("root","id"),
       get(e.sourceId,"id,name,mimeType,version,modifiedTime,parents,owners(permissionId),sha256Checksum,size,trashed,shared,driveId,capabilities(canDownload)")
     ]);
-    if (identity.data?.user?.permissionId !== c.ownerPermissionId || root?.id !== c.rootId ||
+    const owner = identity.data?.user?.permissionId;
+    if (!matches(OWNER,owner) || identity.data?.user?.emailAddress?.toLowerCase() !== c.ownerEmail.toLowerCase() || root?.id !== c.rootId ||
         src?.id !== e.sourceId || src.version !== e.version || src.mimeType !== SLOT_TYPES.get(alias) ||
         src.shared !== false || src.trashed !== false || src.driveId || src.owners?.length !== 1 ||
-        src.owners[0]?.permissionId !== c.ownerPermissionId ||
+        src.owners[0]?.permissionId !== owner ||
         src.parents?.length !== 1 || src.parents[0] !== c.sourceFolderId ||
         src.sha256Checksum !== e.sourceSha256 || src.capabilities?.canDownload !== true ||
         !VERSION.test(src.size ?? "") || Number(src.size)>ORIGINAL_LIMIT ||
@@ -86,22 +86,33 @@ async function resolveAdminOfficePilot(user, alias, deps = {}) {
     const privateRoots = new Set([c.sourceFolderId,c.derivativeFolderId]);
     if (!await separatedFromCatalog(env,privateRoots,c.rootId,get)) return null;
     const privateFolderFlags = "id,mimeType,parents,trashed,shared,driveId,owners(permissionId)";
+    const getAcl = id => drive.permissions.list({fileId:id,pageSize:100,includePermissionsForView:"published",
+      fields: COMPLETE_PERMISSION_FIELDS},request);
+    const digests = new Map();
     for(const id of privateRoots) {
       const [meta,acl] = await Promise.all([
         get(id,privateFolderFlags),
-        drive.permissions.list({fileId:id,pageSize:100,includePermissionsForView:"published",
-          fields: COMPLETE_PERMISSION_FIELDS},request)
+        getAcl(id)
       ]);
       if (meta?.id !== id || meta.mimeType !== FOLDER || meta.shared !== false || meta.trashed !== false ||
           meta.driveId || meta.parents?.length !== 1 || meta.parents[0] !== c.rootId ||
-          meta.owners?.length !== 1 || meta.owners[0]?.permissionId !== c.ownerPermissionId ||
-          !permissionDigest(acl.data,c.ownerPermissionId,false)) return null;
+          meta.owners?.length !== 1 || meta.owners[0]?.permissionId !== owner ||
+          !permissionDigest(acl.data,owner,false)) return null;
+      digests.set(id,permissionDigest(acl.data,owner,false));
     }
+    const sourceAndRoot = [e.sourceId,c.rootId];
+    const acls = await Promise.all(sourceAndRoot.map(getAcl));
+    for (let i=0;i<acls.length;i++) {
+      const digest = permissionDigest(acls[i].data,owner,false);
+      if (!digest) return null;
+      digests.set(sourceAndRoot[i],digest);
+    }
+    const chain = [e.sourceId,c.sourceFolderId,c.rootId].map(id=>({id,aclSha256:digests.get(id)}));
     const node={drive_id:e.sourceId,mime_type:src.mimeType,modified_time:src.modifiedTime,parent_drive_id:c.sourceFolderId};
     const pdf=await (deps.resolve ?? resolvePrivateDocumentPreview)(node,{
       folderId:c.derivativeFolderId,libraryId:c.sourceFolderId,reviewId:env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID,drive,
-      sourcePilot:JSON.stringify({ownerPermissionId:c.ownerPermissionId,
-        sources:[{sourceId:e.sourceId,version:e.version,chain:e.chain,derivative:e.derivative}]})
+      sourcePilot:JSON.stringify({ownerPermissionId:owner,
+        sources:[{sourceId:e.sourceId,version:e.version,chain,derivative:e.derivative}]})
     });
     if (pdf?.driveId !== e.derivative.id || pdf.sha256 !== e.derivative.sha256) return null;
     return {node,pdf,original:{size:Number(src.size),sha256:e.sourceSha256}};
@@ -123,7 +134,7 @@ function createAdminOfficeStorageCheck({env,getDriveClient,now=Date.now}) {
       const c=JSON.parse(raw);
       const ms=Date.parse(c.until), time=now();
       if (!Number.isFinite(ms) || c.until!==new Date(ms).toISOString() || ms<=time || ms-time>900000 ||
-          !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(c.ownerEmail??"") || !matches(ID,c.folderId) ||
+          !matches(EMAIL,c.ownerEmail) || !matches(ID,c.folderId) ||
           !Array.isArray(c.files) || c.files.length!==2) return {status:"configuration-rejected"};
       const ids=new Set([c.folderId]);
       for(const file of c.files) {

@@ -104,6 +104,7 @@ async function loadThumbnail(node) {
     try {
       const fetched = await driveService.getThumbnail(node.drive_id);
       if (fetched && fetched.buffer) {
+        let versioned = false;
         try {
           await driveThumbnailModel.upsert({
             drive_id: node.drive_id,
@@ -111,12 +112,15 @@ async function loadThumbnail(node) {
             bytes: fetched.buffer,
             source_modified_time: node.modified_time || null,
           });
+          versioned = Boolean(node.modified_time &&
+            Number.isFinite(new Date(node.modified_time).getTime()));
         } catch (err) {
           logger.error("Thumbnail cache write failed", err);
         }
         return {
           mimeType: fetched.mimeType || "image/png",
           bytes: fetched.buffer,
+          versioned,
         };
       }
     } catch (err) {

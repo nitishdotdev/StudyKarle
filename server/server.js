@@ -8,6 +8,20 @@ const { startCommunityRetention } = require('./src/services/communityRetentionSe
 const server = app.listen(env.port, function () {
   logger.info('StudyKarle API running on port ' + env.port + ' [' + env.nodeEnv + ']');
 
+  if (process.env.NODE_ENV === "production" && process.env.PRIVATE_THUMBNAIL_PREFLIGHT) {
+    const { createThumbnailPreflight } = require('./src/services/thumbnailPreflight');
+    const driveService = require('./src/services/driveService');
+    const preflight = createThumbnailPreflight({ env: process.env, getDriveClient: driveService.getDriveClient });
+    setImmediate(async () => {
+      try {
+        const verdict = await preflight();
+        if (verdict) logger.info('Thumbnail Drive preflight ' + JSON.stringify(verdict));
+      } catch {
+        logger.warn('Thumbnail Drive preflight could not complete');
+      }
+    });
+  }
+
   // Google Drive is the single source of truth: mirror it on boot and on a
   // periodic interval (when configured). Failures are logged, never fatal.
   let syncScheduler = null;

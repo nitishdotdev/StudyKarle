@@ -36,3 +36,117 @@ for (const type of ['application/octet-stream','application/vnd.ms-excel.sheet.m
   assert.equal(await checks('ok',type),null,type);
 }
 console.log('55 synthetic resolver assertions passed');})().catch(e=>{console.error(e);process.exitCode=1;});
+
+const test = require("node:test");
+const { createHash } = require("node:crypto");
+const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const owner = "fake_owner";
+const collaborator = "fake_named_reader";
+const ownerPerm = { id:owner, type:"user", role:"owner" };
+const namedPerm = { id:collaborator, type:"user", role:"reader",
+  permissionDetails:[{ permissionType:"file",role:"reader",inherited:true }] };
+const expectedOwner = [[owner,["owner",[]]]];
+const expectedShared = [[collaborator,["reader",['["reader",true]']]],...expectedOwner];
+const checksum = rows => createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+function pilotFixture(mode = "ok", sourceMime = docx) {
+  const receipt = {
+    ownerPermissionId:owner,
+    sources:[{
+      sourceId:source,version:"17",
+      chain:[source,intermediate,library,root].map(id => ({
+        id,aclSha256:checksum(id===root ? expectedOwner : expectedShared),
+      })),
+    }],
+  };
+  if (mode === "stale-version") receipt.sources[0].version = "18";
+  if (mode === "wrong-order") receipt.sources[0].chain.splice(1,2,receipt.sources[0].chain[2],receipt.sources[0].chain[1]);
+  if (mode === "unknown-receipt-field") receipt.sources[0].ownership = "asserted";
+  if (mode === "unenrolled") {
+    receipt.sources[0].chain[0].id = outside;
+    receipt.sources[0].sourceId = outside;
+  }
+  if (mode === "over-batch") receipt.sources.push(receipt.sources[0],receipt.sources[0]);
+  let sourceReads = 0;
+  let ancestorReads = 0;
+  const objects = {
+    [root]:{ id:root,mimeType:dir,shared:false },
+    [source]:{ id:source,mimeType:sourceMime,parents:[intermediate],version:"17",modifiedTime:time,shared:true },
+    [intermediate]:{ id:intermediate,mimeType:dir,parents:[library],shared:true },
+    [library]:{ id:library,mimeType:dir,parents:[root],shared:true },
+    [folder]:{ id:folder,mimeType:dir,parents:[root],shared:mode==="shared-output" },
+    [pdf]:{ id:pdf,mimeType:"application/pdf",parents:[folder],name:artifactName(source,"17"),size:"1024",shared:false },
+  };
+  const drive = {
+    about:{get:async () => ({data:{user:{permissionId:mode==="wrong-oauth-owner" ? "wrong_owner" : owner}}})},
+    files:{
+      get:async ({fileId,fields}) => {
+        assert.ok(!fields.includes("emailAddress"));
+        if (fileId==="root") return { data:{id:mode==="wrong-root" ? outside : root} };
+        const item = {...objects[fileId],trashed:false,owners:[{permissionId:owner}]};
+        if (fileId===source && ++sourceReads>1 && mode==="late-version") item.version = "18";
+        if (fileId===intermediate && ++ancestorReads>1 && mode==="late-move") item.parents = [outside];
+        if (fileId===library && mode==="wrong-catalog-owner") item.owners = [{permissionId:"foreign_owner"}];
+        if (fileId===library && mode==="external-drive") item.driveId = outside;
+        if (fileId===library && mode==="unknown-sharing") delete item.shared;
+        if (fileId===folder && mode==="output-in-source") item.parents = [library];
+        if (fileId===source && mode==="wrong-parent") item.parents = [outside];
+        if (fileId===source && mode==="stale-modified") item.modifiedTime = "2026-12-16T00:00:00Z";
+        return { data:item };
+      },
+      list:async ({q}) => {
+        assert.ok(q.includes(artifactName(source,"17")));
+        return { data:{incompleteSearch:false,files:[{id:pdf}]} };
+      },
+    },
+    permissions:{
+      list:async ({fileId,includePermissionsForView}) => {
+        const pin = includePermissionsForView==="published";
+        const shared = pin && [source,intermediate,library].includes(fileId);
+        let permissions = shared ? [ownerPerm,{...namedPerm}] : [ownerPerm];
+        if (pin && fileId===library) {
+          const other = permissions[1];
+          if (mode==="permuted") permissions.reverse();
+          if (mode==="new-user") permissions.push({...namedPerm,id:"unexpected"});
+          if (mode==="changed-role") other.role = "writer";
+          if (mode==="group" || mode==="domain" || mode==="anyone") other.type = mode;
+          if (mode==="ownership-pending") other.pendingOwner = true;
+          if (mode==="expiring-grant") other.expirationTime = "2027-01-01T00:00:00Z";
+          if (mode==="inherited-changed") other.permissionDetails = [{...namedPerm.permissionDetails[0],inherited:false}];
+          if (mode==="inherited-unknown") other.permissionDetails = [{...namedPerm.permissionDetails[0],inheritedFrom:outside}];
+          if (mode==="limited-access") other.inheritedPermissionsDisabled = true;
+          if (mode==="published-view") other.view = "published";
+          if (mode==="deleted-collaborator") other.deleted = true;
+          if (mode==="duplicate-opaque-id") permissions.push({...namedPerm});
+          if (mode==="permission-denied") throw new Error("403");
+          if (mode==="permission-page") return {data:{nextPageToken:"unseen",permissions}};
+          if (mode==="acl-missing") return {data:{}};
+        }
+        if (fileId===pdf && mode==="derivative-acl-open")
+          permissions.push({...namedPerm,type:"anyone",view:"published"});
+        if (fileId===folder && mode==="foreign-output-owner")
+          permissions = [{...ownerPerm,id:"other_output_owner"}];
+        return {data:{permissions}};
+      },
+    },
+  };
+  return run({drive_id:source,parent_drive_id:intermediate,mime_type:sourceMime,modified_time:time},{
+    drive,folderId:folder,libraryId:library,
+    sourcePilot: mode==="no-opt-in" ? "" : mode==="malformed-json" ? "{" : JSON.stringify(receipt),
+  });
+}
+test("explicit DOCX/PPTX private source receipts allow the exact owned path and named ACL only", async () => {
+  for (const [mode, format] of [["ok",docx],["permuted",docx],["ok",pptx]]) {
+    assert.deepEqual(await pilotFixture(mode,format),{driveId:pdf,sizeBytes:1024}, mode+" "+format);
+  }
+});
+test("Office pilot rejects unknown ACL, published access, stale receipts, version and ancestry change", async () => {
+  for (const mode of ["no-opt-in","malformed-json","wrong-oauth-owner","wrong-root","wrong-catalog-owner","external-drive",
+    "unknown-sharing","wrong-parent","wrong-order","stale-modified","stale-version","late-version","late-move","unknown-receipt-field",
+    "unenrolled","over-batch","new-user","changed-role","group","domain","anyone","expiring-grant","ownership-pending",
+    "inherited-changed","inherited-unknown","limited-access","published-view","deleted-collaborator","duplicate-opaque-id",
+    "permission-denied","permission-page","acl-missing","shared-output","output-in-source","derivative-acl-open","foreign-output-owner"]) {
+    assert.equal(await pilotFixture(mode),null,mode);
+  }
+  assert.equal(await pilotFixture("ok","application/vnd.google-apps.document"),null);
+});

@@ -49,16 +49,19 @@ const namedPerm = { id:collaborator, type:"user", role:"reader",
 const expectedOwner = [[owner,["owner",[]]]];
 const expectedShared = [[collaborator,["reader",['["reader",true]']]],...expectedOwner];
 const checksum = rows => createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+const derivativeSha = "a".repeat(64);
 function pilotFixture(mode = "ok", sourceMime = docx) {
   const receipt = {
     ownerPermissionId:owner,
     sources:[{
-      sourceId:source,version:"17",
+      sourceId:source,version:"17",derivative:{id:pdf,sha256:derivativeSha},
       chain:[source,intermediate,library,root].map(id => ({
         id,aclSha256:checksum(id===root ? expectedOwner : expectedShared),
       })),
     }],
   };
+  if (mode === "missing-receipt-checksum") delete receipt.sources[0].derivative.sha256;
+  if (mode === "invalid-receipt-checksum") receipt.sources[0].derivative.sha256 = "a".repeat(32);
   if (mode === "stale-version") receipt.sources[0].version = "18";
   if (mode === "wrong-order") receipt.sources[0].chain.splice(1,2,receipt.sources[0].chain[2],receipt.sources[0].chain[1]);
   if (mode === "unknown-receipt-field") receipt.sources[0].ownership = "asserted";
@@ -75,7 +78,11 @@ function pilotFixture(mode = "ok", sourceMime = docx) {
     [intermediate]:{ id:intermediate,mimeType:dir,parents:[library],shared:true },
     [library]:{ id:library,mimeType:dir,parents:[root],shared:true },
     [folder]:{ id:folder,mimeType:dir,parents:[root],shared:mode==="shared-output" },
-    [pdf]:{ id:pdf,mimeType:"application/pdf",parents:[folder],name:artifactName(source,"17"),size:"1024",shared:false },
+    [pdf]:{ id:pdf,mimeType:"application/pdf",
+      parents:[mode==="moved-derivative" ? outside : folder],
+      name:mode==="renamed-derivative" ? "renamed.pdf" : artifactName(source,"17"),size:"1024",shared:false,
+      sha256Checksum:mode==="missing-provider-checksum" ? undefined : mode==="wrong-provider-checksum" ? "b".repeat(64) : derivativeSha,
+    },
   };
   const drive = {
     about:{get:async () => ({data:{user:{permissionId:mode==="wrong-oauth-owner" ? "wrong_owner" : owner}}})},
@@ -96,7 +103,7 @@ function pilotFixture(mode = "ok", sourceMime = docx) {
       },
       list:async ({q}) => {
         assert.ok(q.includes(artifactName(source,"17")));
-        return { data:{incompleteSearch:false,files:[{id:pdf}]} };
+        return { data:{incompleteSearch:false,files:[{id:mode==="same-name-replacement" ? outside : pdf}]} };
       },
     },
     permissions:{
@@ -137,7 +144,7 @@ function pilotFixture(mode = "ok", sourceMime = docx) {
 }
 test("explicit DOCX/PPTX private source receipts allow the exact owned path and named ACL only", async () => {
   for (const [mode, format] of [["ok",docx],["permuted",docx],["ok",pptx]]) {
-    assert.deepEqual(await pilotFixture(mode,format),{driveId:pdf,sizeBytes:1024}, mode+" "+format);
+    assert.deepEqual(await pilotFixture(mode,format),{driveId:pdf,sizeBytes:1024,sha256:derivativeSha}, mode+" "+format);
   }
 });
 test("Office pilot rejects unknown ACL, published access, stale receipts, version and ancestry change", async () => {
@@ -145,7 +152,9 @@ test("Office pilot rejects unknown ACL, published access, stale receipts, versio
     "unknown-sharing","wrong-parent","wrong-order","stale-modified","stale-version","late-version","late-move","unknown-receipt-field",
     "unenrolled","over-batch","new-user","changed-role","group","domain","anyone","expiring-grant","ownership-pending",
     "inherited-changed","inherited-unknown","limited-access","published-view","deleted-collaborator","duplicate-opaque-id",
-    "permission-denied","permission-page","acl-missing","shared-output","output-in-source","derivative-acl-open","foreign-output-owner"]) {
+    "permission-denied","permission-page","acl-missing","shared-output","output-in-source","derivative-acl-open","foreign-output-owner",
+    "moved-derivative","renamed-derivative","missing-provider-checksum","wrong-provider-checksum","same-name-replacement",
+    "missing-receipt-checksum","invalid-receipt-checksum"]) {
     assert.equal(await pilotFixture(mode),null,mode);
   }
   assert.equal(await pilotFixture("ok","application/vnd.google-apps.document"),null);

@@ -23,7 +23,9 @@ function parseSourcePilot(raw) {
       parsed.sources.length < 1 || parsed.sources.length > 2) throw new Error("Invalid Office source pilot");
   const sources = new Map();
   for (const item of parsed.sources) {
-    if (!keys(item, "chain,sourceId,version") || !validId(item.sourceId) || sources.has(item.sourceId) ||
+    if (!keys(item, "chain,derivative,sourceId,version") || !validId(item.sourceId) || sources.has(item.sourceId) ||
+        !keys(item.derivative, "id,sha256") || !validId(item.derivative.id) ||
+        typeof item.derivative.sha256 !== "string" || !SHA256.test(item.derivative.sha256) ||
         typeof item.version !== "string" || !VERSION.test(item.version) ||
         !Array.isArray(item.chain) || item.chain.length < 3 || item.chain.length > 9 ||
         item.chain[0]?.id !== item.sourceId) throw new Error("Invalid Office source receipt");
@@ -192,9 +194,10 @@ async function resolvePrivateDocumentPreview(node, options = {}) {
     },request)).data;
     if (!listed || listed.nextPageToken || listed.incompleteSearch !== false || listed.files?.length !== 1) return null;
     const id = listed.files[0]?.id;
-    if (!validId(id) || id === sourceId || seen.has(id)) return null;
-    const pdf = await get(id,base + ",name,size");
+    if (!validId(id) || id === sourceId || seen.has(id) || (receipt && id !== receipt.derivative.id)) return null;
+    const pdf = await get(id,base + ",name,size" + (receipt ? ",sha256Checksum" : ""));
     if (!privateMeta(pdf,id) || pdf.name !== name || pdf.mimeType !== "application/pdf" ||
+        (receipt && pdf.sha256Checksum !== receipt.derivative.sha256) ||
         pdf.parents?.length !== 1 || pdf.parents[0] !== folder ||
         typeof pdf.size !== "string" || !/^[1-9][0-9]{0,7}$/.test(pdf.size) ||
         Number(pdf.size) > LIMIT || !await privateAcl(id)) return null;
@@ -219,7 +222,10 @@ async function resolvePrivateDocumentPreview(node, options = {}) {
           fresh.mimeType !== source.mimeType || fresh.modifiedTime !== source.modifiedTime ||
           fresh.parents?.length !== 1 || fresh.parents[0] !== source.parents[0]) return null;
     }
-    return {driveId:id,sizeBytes:Number(pdf.size)};
+    return {
+      driveId:id,sizeBytes:Number(pdf.size),
+      ...(receipt ? {sha256:receipt.derivative.sha256} : {}),
+    };
   } catch {
     return null;
   } finally {

@@ -96,7 +96,7 @@ module.exports = {
       return sendBufferedPreview(res, {
         kind: "pdf", mime: "application/pdf", derivativeId: pilot.pdf.driveId,
         expectedSize: pilot.pdf.sizeBytes, expectedSha256: pilot.pdf.sha256, limit: DERIVATIVE_LIMIT,
-      }, pilot.node);
+      }, pilot.readPreview);
     }
     const node = await requireLibraryFile(req);
     await materialGate.assertDrivePreview(req.user, node);
@@ -105,7 +105,7 @@ module.exports = {
     if (policy.kind === "pdf" && !policy.derivativeId) {
       await streamFileNode(node, res, req, "inline");
     } else {
-      await sendBufferedPreview(res, policy, node);
+      await sendBufferedPreview(res, policy, () => driveService.readBoundedPreview(policy.derivativeId || node.drive_id, policy.limit));
     }
     // Record AFTER the stream completes (or a cached 304 is served) so the
     // event reflects a real open. The service never rejects, so a logging
@@ -116,7 +116,7 @@ module.exports = {
   download: asyncHandler(async function (req, res) {
     if (adminOfficePilot.isPilotAlias(req.params.nodeId)) {
       const pilot = await requireAdminOffice(req, res);
-      const bytes = await driveService.readBoundedPreview(pilot.node.drive_id, adminOfficePilot.ORIGINAL_LIMIT);
+      const bytes = await pilot.readOriginal();
       if (!adminOfficePilot.matchesOriginal(bytes, pilot.original)) {
         throw new ApiError(415, "The original document is not available.");
       }
@@ -286,8 +286,8 @@ async function requireAdminOffice(req, res) {
   return pilot;
 }
 
-async function sendBufferedPreview(res, policy, node) {
-  const bytes = await driveService.readBoundedPreview(policy.derivativeId || node.drive_id, policy.limit);
+async function sendBufferedPreview(res, policy, readBytes) {
+  const bytes = await readBytes();
   if (policy.derivativeId) {
     if (bytes.length !== policy.expectedSize || bytes.toString("ascii", 0, 5) !== "%PDF-" ||
         (policy.expectedSha256 && createHash("sha256").update(bytes).digest("hex") !== policy.expectedSha256)) {

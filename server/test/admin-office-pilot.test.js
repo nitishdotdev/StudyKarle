@@ -3,71 +3,157 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {createHash}=require("node:crypto");
 const {resolveAdminOfficePilot,fileName,matchesOriginal}=require("../src/services/adminOfficePilot");
+const {permissionDigest}=require("../src/services/privateDocumentPreview");
+const {createOfficeDriveReader,createTokenProvider,officeCredentials,SCOPE}=require("../src/services/officeDriveClient");
 
 function setup(){
   const slots=["private-office-bfs-docx","private-office-bfs-pptx"];
   const ownerPermissionId="owner-1";
-  const config={ownerEmail:"verified@example.com",sourceFolderId:"private-source-folder",derivativeFolderId:"private-output-folder",rootId:"opaque-root-id",entries:slots.map((slot,i)=>({
-    slot,sourceId:"office-source-"+i,version:"21234567890123",sourceSha256:"a".repeat(64),
-    derivative:{id:"office-output-"+i,sha256:"b".repeat(64)},
-    chain:["office-source-"+i,"private-source-folder","opaque-root-id"].map(id=>({id,aclSha256:"c".repeat(64)}))
-  }))};
+  const ownerAcl={permissions:[{id:ownerPermissionId,type:"user",role:"owner"}]};
+  const aclHash=permissionDigest(ownerAcl,ownerPermissionId,false);
+  const config={ownerEmail:"verified@example.com",ownerPermissionId,sourceFolderId:"private-source-folder",derivativeFolderId:"private-output-folder",
+    rootId:"opaque-root-id",folderAclSha256:[aclHash,aclHash,aclHash],entries:slots.map((slot,i)=>({
+      slot,sourceId:"office-source-"+i,version:"21234567890123",sourceSha256:"a".repeat(64),sourceSize:123,
+      derivative:{id:"office-output-"+i,sha256:"b".repeat(64),version:"72",size:99},
+    }))};
   const env={GOOGLE_DRIVE_FOLDER_ID:"public-library-root",GOOGLE_COMMUNITY_REVIEW_FOLDER_ID:"private-review-root"};
-  const source={id:config.entries[0].sourceId,mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-   version:config.entries[0].version,modifiedTime:"2026-01-01T00:00:00Z",sha256Checksum:"a".repeat(64),size:"123",shared:false,
-   parents:[config.sourceFolderId],owners:[{permissionId:ownerPermissionId}],trashed:false,capabilities:{canDownload:true}};
-  const table={root:{id:config.rootId},[source.id]:source};
-  for(const id of [env.GOOGLE_DRIVE_FOLDER_ID,env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID,config.sourceFolderId,config.derivativeFolderId,config.rootId]) table[id]={
-    id,mimeType:"application/vnd.google-apps.folder",shared:false,trashed:false,parents:id===config.rootId?[]:[config.rootId],
-    owners:[{permissionId:ownerPermissionId}],
+  const owner={ownedByMe:true,owners:[{permissionId:ownerPermissionId}],shared:false,trashed:false};
+  const table={};
+  for(const id of [config.sourceFolderId,config.derivativeFolderId,config.rootId]) table[id]={
+    ...owner,id,mimeType:"application/vnd.google-apps.folder",parents:id===config.rootId?[]:[config.rootId],
   };
-  let calls=0; let owner=ownerPermissionId; let badAcl=false; let faultOutput=false;
-  const drive={about:{get:async()=>{calls++;return{data:{user:{permissionId:owner,emailAddress:"verified@example.com"}}}}},files:{get:async({fileId})=>({data:table[fileId]})},
-    permissions:{list:async()=>({data:{permissions:[{id:ownerPermissionId,type:"user",role:"owner"}].concat(
-      badAcl?[{id:"reader2",type:"user",role:"reader"}]:[])}})}};
-  const resolve=async (node, options)=>{
-    assert.equal(node.drive_id,source.id);
-    assert.equal(options.libraryId,config.sourceFolderId);
-    assert.equal(options.folderId,config.derivativeFolderId);
-    assert.equal(JSON.parse(options.sourcePilot).sources[0].version,config.entries[0].version);
-    return {driveId:config.entries[0].derivative.id,sha256:faultOutput?"f".repeat(64):"b".repeat(64),sizeBytes:99};
+  for (const [i,e] of config.entries.entries()) {
+    const stat={...owner,capabilities:{canDownload:true},isAppAuthorized:true,modifiedTime:"2026-01-01T00:00:00Z"};
+    table[e.sourceId]={...stat,id:e.sourceId,version:e.version,mimeType:i===0?
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      parents:[config.sourceFolderId],size:String(e.sourceSize),sha256Checksum:e.sourceSha256};
+    table[e.derivative.id]={...stat,id:e.derivative.id,version:e.derivative.version,mimeType:"application/pdf",
+      parents:[config.derivativeFolderId],size:String(e.derivative.size),sha256Checksum:e.derivative.sha256};
+  }
+  let calls=0; let identity=ownerPermissionId; let root=config.rootId; let badAcl=false; const reads=[];
+  const drive={
+    identity:async()=>{calls++;return {permissionId:identity,emailAddress:"verified@example.com"}},
+    root:async()=>root,
+    metadata:async id=>{assert.ok(table[id],"unbound file or catalog metadata requested");return table[id]},
+    acl:async id=>{assert.ok(table[id],"unbound ACL requested");return badAcl?
+      {permissions:[...ownerAcl.permissions,{id:"reader2",type:"user",role:"reader"}]}:ownerAcl},
+    read:async(id,limit)=>{reads.push([id,limit]);return Buffer.from(id);},
   };
-  const run=(role="admin",slot=slots[0],active=true,isHeld=()=>false)=>resolveAdminOfficePilot(role?{role}:null,slot,{
-    env:{...env,STUDYKARLE_ADMIN_OFFICE_PILOT:active?JSON.stringify(config):undefined},drive,resolve,isHeld,
+  const run=(role="admin",slot=slots[0],active=true,isHeld=()=>false,isolated=drive)=>resolveAdminOfficePilot(role?{role}:null,slot,{
+    env:{...env,STUDYKARLE_ADMIN_OFFICE_PILOT:active?JSON.stringify(config):undefined},drive:isolated,isHeld,
   });
-  return {run,calls:()=>calls,source,table,config,env,wrongOwner:()=>{owner="other-runtime"},share:()=>{badAcl=true},wrongOutput:()=>{faultOutput=true}};
+  return {run,calls:()=>calls,source:table[config.entries[0].sourceId],output:table[config.entries[0].derivative.id],table,
+    config,env,reads,wrongOwner:()=>{identity="other-runtime"},wrongRoot:()=>{root="another-root"},share:()=>{badAcl=true}};
 }
-test("unset, unauthorized, and unknown aliases do not contact Drive", async()=>{
+test("disabled, unauthorized and unknown Office aliases do not access Drive", async()=>{
  const x=setup();for(const [role,alias,active] of [[null],[ "student" ],["admin","office-source-0"],["admin",undefined,false]])
    assert.equal(await x.run(role,alias,active),null);
  assert.equal(x.calls(),0);
 });
-test("admin resolves exact version, original, and private derivative without exposing provider ids as aliases",async()=>{
+test("catalog credentials alone never enable Office Drive", async()=>{
+ const x=setup();
+ assert.equal(await x.run("admin",undefined,true,()=>false,null),null);
+ assert.equal(x.calls(),0);
+});
+test("administrator gets pinned sources and private derivative bytes only from the Office client",async()=>{
  const x=setup(),r=await x.run();assert.equal(r.original.size,123);assert.equal(r.pdf.sizeBytes,99);
  assert.equal(fileName("private-office-bfs-docx"),"BFS Queue Lab.docx");
+ assert.equal((await r.readOriginal()).toString(),"office-source-0");
+ assert.equal((await r.readPreview()).toString(),"office-output-0");
+ assert.deepEqual(x.reads,[["office-source-0",123],["office-output-0",99]]);
+ assert.equal((await x.run("admin","private-office-bfs-pptx")).node.drive_id,"office-source-1");
 });
-test("runtime identity mismatch rejects",async()=>{const x=setup();x.wrongOwner();assert.equal(await x.run(),null)});
-test("original version or hash differs from receipt: reject before preview",async()=>{
- const x=setup();x.source.version="2";assert.equal(await x.run(),null);
- const y=setup();y.source.sha256Checksum="c".repeat(64);assert.equal(await y.run(),null);
+test("runtime identity or root mismatch rejects without reading content",async()=>{
+ for(const fail of [x=>x.wrongOwner(),x=>x.wrongRoot()]) {
+   const x=setup();fail(x);assert.equal(await x.run(),null);assert.deepEqual(x.reads,[]);
+ }
 });
-test("public ancestry overlap or expanded staging ACL rejects",async()=>{
- const x=setup();x.table[x.env.GOOGLE_DRIVE_FOLDER_ID].parents=[x.config.sourceFolderId];assert.equal(await x.run(),null);
- const y=setup();y.share();assert.equal(await y.run(),null);
+test("changed version, revoked file selection, wrong digest, size or parent fail closed",async()=>{
+ for(const fail of [x=>x.source.version="2",x=>x.source.sha256Checksum="c".repeat(64),x=>x.output.version="8",
+  x=>x.output.isAppAuthorized=false,x=>x.output.sha256Checksum="f".repeat(64),x=>x.output.size="100",
+  x=>x.output.parents=["unverified-parent"],x=>x.source.capabilities.canDownload=false]) {
+   const x=setup();fail(x);assert.equal(await x.run(),null);assert.deepEqual(x.reads,[]);
+ }
 });
-test("exact output pin, two slots, and duplicate aliases fail closed",async()=>{
- const x=setup();x.wrongOutput();assert.equal(await x.run(),null);
- const y=setup();y.config.entries[1].slot=y.config.entries[0].slot;assert.equal(await y.run(),null);
- const z=setup();z.config.entries.push(z.config.entries[0]);assert.equal(await z.run(),null);
+test("private topology, full ACL, public catalog separation and duplicate slots fail closed",async()=>{
+ for(const fail of [x=>x.table[x.config.sourceFolderId].parents=["unverified-parent"],
+   x=>x.config.sourceFolderId=x.env.GOOGLE_DRIVE_FOLDER_ID,x=>x.share(),
+   x=>x.config.folderAclSha256[1]="e".repeat(64),x=>x.config.entries[1].slot=x.config.entries[0].slot,
+   x=>x.config.entries.push(x.config.entries[0])]) {
+   const x=setup();fail(x);assert.equal(await x.run(),null);assert.deepEqual(x.reads,[]);
+ }
 });
-test("academic holds deny access before contacting Drive",async()=>{const x=setup();assert.equal(await x.run("admin",undefined,true,id=>id===x.config.entries[0].sourceId),null);assert.equal(x.calls(),0)});
-test("original bytes must match exact digest and length before serving",()=>{
+test("a file-only grant that cannot prove root or ancestor ACLs cannot enroll",async()=>{
+ const x=setup();
+ for (const key of ["root","metadata","acl"]) {
+   const denied={identity:async()=>({permissionId:x.config.ownerPermissionId,emailAddress:x.config.ownerEmail}),
+    root:async()=>x.config.rootId,metadata:async(id)=>x.table[id],acl:async()=>({permissions:[
+      {id:x.config.ownerPermissionId,type:"user",role:"owner"}]}),
+    read:async()=>assert.fail("Bytes requested without topology proof")};
+   denied[key]=async()=>{throw new Error("Provider access denied");};
+   assert.equal(await x.run("admin",undefined,true,()=>false,denied),null);
+ }
+});
+test("academic holds deny access before contacting Drive",async()=>{
+ const x=setup();assert.equal(await x.run("admin",undefined,true,id=>id===x.config.entries[0].sourceId),null);assert.equal(x.calls(),0);
+});
+test("original content must match exact byte count and digest",()=>{
  const b=Buffer.from("isolated synthetic bytes");
  const hash=createHash("sha256").update(b).digest("hex");
  assert.equal(matchesOriginal(b,{sha256:hash,size:b.length}),true);
  assert.equal(matchesOriginal(Buffer.from("isolated synthetic bytez"),{sha256:hash,size:b.length}),false);
 });
-
+const fixtureCredentials={clientId:"fixture-office-client.apps.googleusercontent.com",clientSecret:"office-fixture-secret",refreshToken:"office-fixture-refresh"};
+test("Office credential must differ from every catalog or login OAuth client",()=>{
+ const env={GOOGLE_CLIENT_ID:"fixture-catalog-client.apps.googleusercontent.com",GOOGLE_OAUTH_CLIENT_ID:"fixture-login-client.apps.googleusercontent.com",
+  GOOGLE_CLIENT_SECRET:"catalog-fixture-secret",GOOGLE_REFRESH_TOKEN:"catalog-fixture-refresh",
+  STUDYKARLE_OFFICE_DRIVE_CLIENT_ID:fixtureCredentials.clientId,STUDYKARLE_OFFICE_DRIVE_CLIENT_SECRET:fixtureCredentials.clientSecret,
+  STUDYKARLE_OFFICE_DRIVE_REFRESH_TOKEN:fixtureCredentials.refreshToken};
+ assert.deepEqual(officeCredentials(env),fixtureCredentials);
+ for (const changes of [
+  {STUDYKARLE_OFFICE_DRIVE_CLIENT_ID:env.GOOGLE_CLIENT_ID},{STUDYKARLE_OFFICE_DRIVE_CLIENT_ID:env.GOOGLE_OAUTH_CLIENT_ID},
+  {STUDYKARLE_OFFICE_DRIVE_REFRESH_TOKEN:env.GOOGLE_REFRESH_TOKEN},{STUDYKARLE_OFFICE_DRIVE_CLIENT_SECRET:undefined},
+ ]) assert.equal(officeCredentials({...env,...changes}),null);
+});
+test("each refreshed Office token must have exactly drive.file and the dedicated audience",async()=>{
+ const cases=[{scope:SCOPE,aud:fixtureCredentials.clientId,ok:true},{scope:SCOPE+" https://www.googleapis.com/auth/drive.readonly"},
+  {scope:"https://www.googleapis.com/auth/drive"}, {scope:""}, {aud:"another-client"}, {azp:"another-client"}];
+ for(const {ok,...fields} of cases) {
+   const requests=[];
+   const fetcher=async(url,init)=>{requests.push([url,init.method]);assert.equal(init.redirect,"error");
+    return new Response(JSON.stringify(url.endsWith("/token")?
+      {access_token:"fixture-access-token",token_type:"Bearer",expires_in:3600}:
+      {scope:SCOPE,aud:fixtureCredentials.clientId,expires_in:"3600",...fields}));};
+   const grant=createTokenProvider(fixtureCredentials,fetcher);
+   if (ok) {
+     assert.deepEqual(await Promise.all([grant(),grant()]),["fixture-access-token","fixture-access-token"]);
+     assert.equal(await grant(),"fixture-access-token");
+   } else await assert.rejects(grant,/Office Drive access unavailable/);
+   assert.deepEqual(requests.map(([url,method])=>[new URL(url).pathname,method]),[["/token","POST"],["/tokeninfo","POST"]]);
+ }
+});
+test("the Office transport permits only selected-file bytes and fixed metadata GETs",async()=>{
+ const x=setup(),requests=[];
+ const drive=createOfficeDriveReader(x.config,{getToken:async()=>"fixture-access-token",fetcher:async(url,init)=>{
+   const u=new URL(url);requests.push([u.pathname,u.searchParams.get("alt")]);
+   assert.equal(u.origin,"https://www.googleapis.com");assert.equal(init.method,"GET");assert.equal(init.redirect,"error");
+   return new Response(u.searchParams.has("alt")?"four":JSON.stringify({id:"mock"}));
+ }});
+ assert.throws(()=>drive.metadata("public-library-root"),/unavailable/);
+ assert.throws(()=>drive.acl("unselected-private"),/unavailable/);
+ await assert.rejects(drive.read(x.config.rootId,8),/unavailable/);
+ await assert.rejects(drive.read(x.config.derivativeFolderId,8),/unavailable/);
+ await assert.rejects(drive.read("unselected-private",8),/unavailable/);
+ assert.equal(requests.length,0);
+ await drive.root();await drive.metadata(x.config.derivativeFolderId);
+ assert.equal((await drive.read(x.config.entries[1].derivative.id,4)).toString(),"four");
+ await assert.rejects(drive.read(x.config.entries[0].sourceId,3),/unavailable/);
+ assert.deepEqual(requests,[["/drive/v3/files/root",null],["/drive/v3/files/private-output-folder",null],
+   ["/drive/v3/files/office-output-1","media"],["/drive/v3/files/office-source-0","media"]]);
+ assert.equal(drive.list,undefined);
+ assert.equal(drive.update,undefined);
+});
 
 test("one-shot Office storage bootstrap gives a status only and verifies private exact artifacts",async()=>{
  const {createAdminOfficeStorageCheck}=require("../src/services/adminOfficePilot");

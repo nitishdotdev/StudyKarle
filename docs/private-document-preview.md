@@ -34,32 +34,53 @@ the catalog mirror, added to search, linked in guest pages, or opened to
 public sharing. The two paths are not Drive IDs. Ordinary library controls
 and academic review holds remain unchanged.
 
-The server-only receipt requires the previously verified `ownerEmail`, `rootId`,
-`sourceFolderId`, `derivativeFolderId`, and `entries` with exactly one
-row per slot named above. Each row pins `slot`, `sourceId`, the positive
-decimal Drive `version`, `sourceSha256`, `derivative: {id, sha256}`. The runtime derives the existing ordered ACL
-receipt for source, private source folder, and My Drive root only after
-checking each has precisely the same verified runtime owner. The reader
-then rechecks those ACL digests before delivery. Both private
-folders must be owner-only direct children of the same actual My Drive root,
-and cannot overlap or contain the public catalog or review trees. They are
-not the configured library preview folder. The production runtime OAuth
-owner, current source version and checksum, full applicable ACLs, and
-exact PDF derivative are rechecked at request time. The administration
-download validates the complete original bytes before returning an
-attachment (maximum 256 KiB). Never place receipt values, material bytes,
-or Drive IDs in the repository, publicly shared evidence, or logs.
+The Office-only reader uses its own OAuth client ID, client secret and refresh
+token from the protected host configuration: `STUDYKARLE_OFFICE_DRIVE_CLIENT_ID`,
+`STUDYKARLE_OFFICE_DRIVE_CLIENT_SECRET`, and
+`STUDYKARLE_OFFICE_DRIVE_REFRESH_TOKEN`. It rejects reused catalog and Google
+sign-in client IDs and verifies the issued token’s exact `drive.file` scope
+and dedicated client audience before any Drive requests. The only OAuth
+POSTs are the token exchange and scope check. Drive access is read-only,
+bounded, without Drive listing, and never falls back to the catalog client.
+No public URL can direct the Office reader to another Drive ID.
 
-Before activation, verify current Drive runtime ownership and permissions
-in place; never broaden OAuth scopes or share either private folder.
-Register the exact originals only in the verified owner-only source
-folder. Use only already-verified derivative bytes; the existing reader
-requires the version-derived private PDF name. Move or rename no material
-without verifying the target ownership and version. Verify both mobile
-and desktop preview and original download, signed-out and student denial,
-absence from public listings, and invalid receipt/version denial.
-To roll back, remove `STUDYKARLE_ADMIN_OFFICE_PILOT`, then verify the direct
-paths no longer return metadata or bytes. No Drive asset deletion is needed.
+The server-only receipt requires independently verified `ownerEmail`,
+`ownerPermissionId`, the real My Drive `rootId`, `sourceFolderId`,
+`derivativeFolderId`, and an ordered `folderAclSha256` array for the root,
+source folder and derivative folder. Exactly two `entries` pin one approved
+slot each, the `sourceId`, source `version`, `sourceSha256`, `sourceSize`,
+and `derivative: {id, version, sha256, size}`. Enrollment independently
+verifies the same sole owner, exact versions, both private folders as direct
+children of the real My Drive root, and no overlap with or containment of
+the configured catalog and review trees. The Office client does not inspect
+catalog items: it rechecks the pinned Office root, folder topology and ACL
+digests, actual per-file app access, exact versions, checksums and owner-only
+ACLs before the approved documents can be served. Both the original and
+PDF bytes use the isolated reader, with strict byte limits and checksums.
+A broad grant or an unverifiable root, folder, file or ACL is a hard denial.
+
+[Google Drive's scope guide](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
+explains that `drive.file` is per selected/opened file. A consent prompt
+alone does not authorize pre-existing files; use a reviewed Google Picker
+or supported Open with flow under the **distinct Office-only app**, opening
+only the two exact BFS originals and their two existing PDFs. Do not select
+My Drive or either folder or change any sharing. Test the real grant's
+ability to read the necessary root and ancestor **metadata/ACL only**; this
+is not assumed from scope documentation. If the provider denies any of those
+checks with the four-file grant, keep the pilot off and do not broaden scopes
+or bypass the topology and ACL requirements. A secure callback and a distinct
+OAuth project/client must already be verified before offering a consent link.
+Never copy an OAuth code, token, secret, private ID or receipt into chat, Git,
+CI, a public URL or public logs.
+
+Verify both mobile and desktop previews and original downloads, signed-out
+and student denial, absence from public listings, and invalid receipt/version
+denial before closing enrollment. To roll back, remove
+`STUDYKARLE_ADMIN_OFFICE_PILOT` and verify that the direct paths no longer
+return metadata or bytes. No Drive deletion or credential replacement is needed.
+
+The following legacy bootstrap was useful for the previous catalog-root
+diagnosis. Do not use it to authorize or enroll Office materials.
 
 If the hosting plan has no existing safe shell, an independent preflight can
 prove ownership before uploading originals. In the protected hosting

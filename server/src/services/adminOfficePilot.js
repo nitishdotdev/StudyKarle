@@ -135,7 +135,7 @@ function createAdminOfficeStorageCheck({env,getDriveClient,now=Date.now}) {
       const c=JSON.parse(raw);
       const ms=Date.parse(c.until), time=now();
       if (!Number.isFinite(ms) || c.until!==new Date(ms).toISOString() || ms<=time || ms-time>900000 ||
-          !matches(EMAIL,c.ownerEmail) || !matches(ID,c.folderId) ||
+          !matches(EMAIL,c.ownerEmail) || !matches(ID,c.folderId) || !matches(ID,c.expectedRootId) ||
           !Array.isArray(c.files) || c.files.length!==2) return {status:"configuration-rejected"};
       const ids=new Set([c.folderId]);
       for(const file of c.files) {
@@ -149,8 +149,15 @@ function createAdminOfficeStorageCheck({env,getDriveClient,now=Date.now}) {
       const get=async(id,fields)=>(await drive.files.get({fileId:id,fields},request)).data;
       const [about,root]=await Promise.all([drive.about.get({fields:"user(permissionId,emailAddress)"},request),get("root","id")]);
       const owner=about.data?.user?.permissionId;
-      if (!matches(OWNER,owner) || about.data?.user?.emailAddress?.toLowerCase()!==c.ownerEmail.toLowerCase() ||
-          !matches(ID,root?.id) || ids.has(root.id)) return {status:"identity-not-verified"};
+      const email=about.data?.user?.emailAddress;
+      if (!matches(OWNER,owner)) return {status:"provider-principal-unavailable"};
+      if (!matches(ID,root?.id)) return {status:"provider-root-unavailable"};
+      if (root.id!==c.expectedRootId || ids.has(root.id)) return {status:"runtime-root-mismatch"};
+      // The exact root ID is independently pinned and every destination ACL
+      // must agree with the verified opaque runtime owner ID. Omitted optional
+      // email cannot grant access; a contrary provider email always rejects.
+      if (email != null && (!matches(EMAIL,email) || email.toLowerCase()!==c.ownerEmail.toLowerCase()))
+        return {status:"runtime-owner-mismatch"};
       if (!await separatedFromCatalog(env,new Set([c.folderId]),root.id,get)) return {status:"private-storage-not-verified"};
       for(const id of ids) {
         const expected=c.files.find(file=>file.id===id);

@@ -125,3 +125,9 @@ jobs:
           trap 'kill "$server_pid" || true' EXIT
           curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/explore -o /dev/null
           node --test scripts/test-discovery-browser.cjs
+
+      - name: Measure live deeper public routes with mobile shaping
+        if: github.event_name == 'pull_request' && github.head_ref == 'lab/public-mobile-baseline-20261214'
+        env:
+          NODE_PATH: ${{ runner.temp }}/studykarle-browser/node_modules
+        run: node client/scripts/benchmark-deep-public-mobile.cjs

@@ -208,7 +208,9 @@ Admins can use **Course Publications** to choose which synced course folders and
 
 ## License
 
-This project is open source. Add your preferred license file at the repository root.
+StudyKarle's original source code and associated project documentation are licensed under the [MIT License](LICENSE).
+
+This license does not grant rights to third-party academic materials, question papers, notes, PDFs, externally hosted library content, or third-party assets and dependencies. Those materials remain subject to their respective copyright and license terms. StudyKarle branding is not licensed for trademark use.
 
 ---
 

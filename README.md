@@ -1,5 +1,7 @@
 # StudyKarle
 
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-nitishdotdev-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/nitishdotdev)
+
 > StudyKarle is a centralized academic resource platform for engineering students. It brings scattered study material — PDFs, notes, and files that usually live across WhatsApp groups, random websites, and broken links — into one organized, trustworthy place.
 
 **This repository is the final StudyKarle v1 release.**
@@ -205,6 +207,10 @@ Admins can use **Course Publications** to choose which synced course folders and
 - `npm run dev` — start the Vite dev server
 - `npm run build` — production build
 - `npm run preview` — preview the production build
+
+## Support StudyKarle
+
+If StudyKarle is useful to you, consider [sponsoring its maintainer on GitHub](https://github.com/sponsors/nitishdotdev). Sponsorship helps support infrastructure, ongoing maintenance, and improvements to the platform. Sponsorship is entirely optional.
 
 ## License
 

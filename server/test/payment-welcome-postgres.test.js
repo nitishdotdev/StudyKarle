@@ -125,20 +125,19 @@ test("new approval commits once, sends one tracked welcome, uses a 12-hour fragm
   assert.equal(link.origin, "https://www.studykarle.me");
   assert.equal(link.search, "");
   assert.match(token, /^[0-9a-f]{64}$/);
-  assert.equal(message.subject, "Your StudyKarle access is ready");
-  const approvedCopy = "Hi Synthetic,\n\nYour StudyKarle access is approved. Select Set up your password to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.\n\nNext time, sign in with this email address and the password you set.\n\nAll the best with your studies!\nStudyKarle";
-  assert.equal(message.text.replace(link.href + "\n\n", ""), approvedCopy);
-  // Compare the exact markup, not text extracted by stripping arbitrary tags.
+  assert.equal(message.subject, "Your StudyKarle access is ready 🎉");
+  const approvedCopy = "Hi Synthetic,\n\nYour payment has been approved, and your StudyKarle access is now active!\n\nSet your password to log in and start exploring your study materials.\n\nSet Password: " + link.href + "\n\nThis one-time link is valid for 12 hours.\n\nFacing any issues? DM me on Instagram @nitishdotdev (https://www.instagram.com/nitishdotdev/) and I’ll personally help you out.\n\nHappy studying!\nNitish Kumar Singh\nFounder, StudyKarle";
+  assert.equal(message.text, approvedCopy);
   const approvedHtml = [
-    "<p>Hi Synthetic,</p><p>Your StudyKarle access is approved. Select ",
-    `<a href="${link.href}" style="display:inline-block;background:#2144a2;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Set up your password</a>`,
-    " to choose a password. This link can be used once and is valid for 12 hours. No OTP is needed.</p>",
-    "<p>Next time, sign in with this email address and the password you set.</p>",
-    "<p>All the best with your studies!<br>StudyKarle</p>",
+    "<p>Hi Synthetic,</p><p>Your payment has been approved, and your StudyKarle access is now active!</p><p>Set your password to log in and start exploring your study materials.</p><p>",
+    `<a href="${link.href}" style="display:inline-block;background:#2144a2;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Set Password</a>`,
+    "</p><p>This one-time link is valid for 12 hours.</p>",
+    "<p>Facing any issues? DM me on Instagram <a href=\"https://www.instagram.com/nitishdotdev/\">@nitishdotdev</a> and I’ll personally help you out.</p>",
+    "<p>Happy studying!<br>Nitish Kumar Singh<br>Founder, StudyKarle</p>",
   ].join("");
-  assert.ok(message.html === approvedHtml, "Expected only the approved HTML and its one setup link");
+  assert.equal(message.html, approvedHtml);
   assert.doesNotMatch(message.text, /\b\d{6}\b|temporary password/i);
-  assert.match(delivery.nonce, /^v2:[A-Za-z0-9_-]{43}$/);
+  assert.match(delivery.nonce, /^v3:[A-Za-z0-9_-]{43}$/);
   assert.equal(delivery.token_hash, createHash("sha256").update(token).digest("hex"));
   assert.notEqual(delivery.nonce, token);
   assert.notEqual(delivery.token_hash, token);

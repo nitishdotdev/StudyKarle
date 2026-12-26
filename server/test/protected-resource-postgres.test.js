@@ -766,20 +766,25 @@ test("admin Office alias reuses authenticated metadata, PDF and original downloa
   const hash = bytes => createHash("sha256").update(bytes).digest("hex");
   const outputId = "isolated-office-output";
   const sourceId = "isolated-office-source";
+  const readPreview = t.mock.fn(async ()=>pdf);
+  const readOriginal = t.mock.fn(async ()=>original);
   const resolution = {
+    readPreview,readOriginal,
     pdf:{driveId:outputId,sizeBytes:pdf.length,sha256:hash(pdf)},
     original:{size:original.length,sha256:hash(original)},
     node:{drive_id:sourceId,mime_type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       modified_time:"2026-01-01T00:00:00Z"},
   };
   const resolver = t.mock.method(pilot,"resolveAdminOfficePilot", async () => resolution);
-  const body = t.mock.method(media,"readBoundedPreview", async id => id===outputId ? pdf : original);
+  const catalogRead = t.mock.method(media,"readBoundedPreview", async () => { throw new Error("Unexpected catalog read"); });
   for (const suffix of ["","/preview","/download"]) {
     assert.equal((await request(route+suffix)).status,401);
     assert.equal((await request(route+suffix,{session:cookie(student)})).status,404);
   }
   assert.equal(resolver.mock.callCount(),0);
-  assert.equal(body.mock.callCount(),0);
+  assert.equal(catalogRead.mock.callCount(),0);
+  assert.equal(readPreview.mock.callCount(),0);
+  assert.equal(readOriginal.mock.callCount(),0);
   for (const id of [alias,sourceId,outputId]) {
     assert.equal((await request("/api/public/library/files/"+id)).status,404);
   }
@@ -800,10 +805,15 @@ test("admin Office alias reuses authenticated metadata, PDF and original downloa
   assert.equal(download.status,200);
   assert.match(download.headers.get("content-disposition"),/attachment;.*BFS Queue Lab\.docx/);
   assert.deepEqual(Buffer.from(await download.arrayBuffer()),original);
-  body.mock.mockImplementation(async ()=>Buffer.from("wrong bytes"));
+  assert.equal(catalogRead.mock.callCount(),0);
+  assert.equal(readPreview.mock.callCount(),1);
+  assert.equal(readOriginal.mock.callCount(),1);
+  readPreview.mock.mockImplementation(async ()=>Buffer.from("wrong bytes"));
+  readOriginal.mock.mockImplementation(async ()=>Buffer.from("wrong bytes"));
   for (const suffix of ["/preview","/download"]) {
     assert.equal((await request(route+suffix,{session})).status,415);
   }
+  assert.equal(catalogRead.mock.callCount(),0);
   resolver.mock.mockImplementation(async ()=>null);
   for (const suffix of ["","/preview","/download"]) {
     assert.equal((await request(route+suffix,{session})).status,404);

@@ -44,6 +44,17 @@ async function seedBaseline() {
     mime_type: "application/pdf", kind: "file",
   }));
   await db("drive_nodes").insert(batchRows);
+  await db("pdf_activity").insert([
+    { user_id: student.id, activity_type: "pdf_opened", resource_type: "drive",
+      pdf_id: "historical-drive-fixture", pdf_name: "Historical Drive fixture.pdf" },
+    { user_id: student.id, activity_type: "pdf_opened", resource_type: "note",
+      pdf_id: "987654321", pdf_name: "Legacy numeric note fixture.pdf" },
+  ]);
+  const [year] = await db("years").insert({ label: "Migration fixture year", order_index: 902 }).returning("id");
+  const [semester] = await db("semesters").insert({ year_id: year.id, label: "Fixture term", order_index: 1 }).returning("id");
+  const [subject] = await db("subjects").insert({ semester_id: semester.id, name: "Fixture subject" }).returning("id");
+  await db("notes").insert({ subject_id: subject.id, title: "Legacy note fixture",
+    drive_file_id: "historical-note-drive-fixture", status: "published" });
 }
 
 async function assertHistoricalRecords() {
@@ -62,8 +73,17 @@ async function assertHistoricalRecords() {
 
 async function upgrade() {
   await assertHistoricalRecords();
+  const historicalName = "20261226000002_backfill_historical_drive_resource_ids.js";
+  const beforeHistorical = readdirSync(join(__dirname, "../src/db/migrations"))
+    .filter(name => name.endsWith(".js") && name >= featureMigration && name < historicalName).sort();
+  for (const name of beforeHistorical) await db.migrate.up({ name });
+  assert.ok(beforeHistorical.includes(featureMigration));
+  // Stage a real synthetic historical payment reference before the new
+  // backfill; this exercises automatic upgrade rather than only catch-up.
+  await db("payment_requests").where({ payment_reference: reference })
+    .update({ requested_drive_id: "historical-payment-drive-fixture" });
   const [, applied] = await db.migrate.latest();
-  assert.ok(applied.includes(featureMigration));
+  assert.ok(applied.includes(historicalName));
   await assertHistoricalRecords();
   const user = await db("users").where({ email }).first();
   assert.equal(user.must_change_password, false);
@@ -119,6 +139,23 @@ async function upgrade() {
   assert.equal(await identityModel.reconcileMirror(db), 0);
   assert.ok((await identityModel.publicIds([directId], db)).has(directId));
 
+  const historicalIds = ["migration-fixture-root", "historical-drive-fixture", "historical-note-drive-fixture"];
+  const historicalBefore = await identityModel.publicIds(historicalIds, db);
+  assert.equal(historicalBefore.size, historicalIds.length);
+  assert.equal((await identityModel.publicIds(["987654321"], db)).size, 0,
+    "numeric legacy note activity remains a note reference, not a Drive id");
+  // A persisted payment's resource reference may originate outside the current
+  // mirror. Ensure catch-up backfill preserves the payment and maps only its
+  // known Drive reference, without changing approval or entitlement state.
+  const paymentIdentity = (await identityModel.publicIds(["historical-payment-drive-fixture"], db)).get("historical-payment-drive-fixture");
+  assert.ok(paymentIdentity, "historical payment reference mapped in automatic upgrade");
+  const historicalMigration = require("../src/db/migrations/20261226000002_backfill_historical_drive_resource_ids");
+  await historicalMigration.down(db);
+  await historicalMigration.up(db);
+  assert.deepEqual(await identityModel.publicIds(historicalIds, db), historicalBefore);
+  await historicalMigration.up(db);
+  assert.equal((await identityModel.publicIds(["historical-payment-drive-fixture"], db)).get("historical-payment-drive-fixture"), paymentIdentity);
+  await assertHistoricalRecords();
   const [, repeated] = await db.migrate.latest();
   assert.deepEqual(repeated, []);
 }

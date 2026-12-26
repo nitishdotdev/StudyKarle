@@ -15,6 +15,7 @@ const TABLE = "payment_welcome_deliveries";
 const WEBSITE = "https://www.studykarle.me";
 const SETUP_TTL_MS = 12 * 60 * 60 * 1000;
 const PERSONALIZED_SETUP_PREFIX = "v2:";
+const CURRENT_SETUP_PREFIX = "v3:";
 const DELIVERY_LEASE_MS = 2 * 60 * 1000;
 const INVALID_LINK = "This setup link is invalid, expired, or already used. Use Forgot password to set a password.";
 const TOKEN_FORMAT = /^[a-f0-9]{64}$/;
@@ -50,6 +51,24 @@ function welcomeEmail(address, delivery, guestName) {
     ? WEBSITE + "/auth/setup-password#token=" + setupToken(delivery.nonce)
     : WEBSITE + "/login";
   const idempotencyKey = "payment-welcome/v1/" + delivery.payment_id + "/" + (delivery.nonce ? sha256(delivery.nonce) : "existing");
+  if (setup && delivery.nonce.startsWith(CURRENT_SETUP_PREFIX)) {
+    const greeting = setupGreeting(guestName);
+    const escaped = greeting.replace(/\'/g, "&#39;");
+    const intro = "Your payment has been approved, and your StudyKarle access is now active!";
+    const next = "Set your password to log in and start exploring your study materials.";
+    const details = "This one-time link is valid for 12 hours.";
+    const supportUrl = "https://www.instagram.com/nitishdotdev/";
+    const support = "Facing any issues? DM me on Instagram ";
+    const supportEnd = " and I’ll personally help you out.";
+    const button = `<a href="${href}" style="display:inline-block;background:#2144a2;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Set Password</a>`;
+    return {
+      to: address,
+      subject: "Your StudyKarle access is ready 🎉",
+      html: `<p>${escaped}</p><p>${intro}</p><p>${next}</p><p>${button}</p><p>${details}</p><p>${support}<a href="${supportUrl}">@nitishdotdev</a>${supportEnd}</p><p>Happy studying!<br>Nitish Kumar Singh<br>Founder, StudyKarle</p>`,
+      text: `${greeting}\n\n${intro}\n\n${next}\n\nSet Password: ${href}\n\n${details}\n\n${support}@nitishdotdev (${supportUrl})${supportEnd}\n\nHappy studying!\nNitish Kumar Singh\nFounder, StudyKarle`,
+      idempotencyKey,
+    };
+  }
   if (setup && delivery.nonce.startsWith(PERSONALIZED_SETUP_PREFIX)) {
     const greeting = setupGreeting(guestName);
     const escaped = greeting.replace(/'/g, "&#39;");
@@ -132,7 +151,7 @@ async function claim(paymentId) {
     if (row.kind === "setup" && (!row.expires_at || new Date(row.expires_at) <= now)) {
       // Version the message while keeping all 256 random bits in the existing
       // 64-character column. The bearer token and its verification are unchanged.
-      update.nonce = PERSONALIZED_SETUP_PREFIX + crypto.randomBytes(32).toString("base64url");
+      update.nonce = CURRENT_SETUP_PREFIX + crypto.randomBytes(32).toString("base64url");
       update.token_hash = sha256(setupToken(update.nonce));
       update.expires_at = new Date(now.getTime() + SETUP_TTL_MS);
     }

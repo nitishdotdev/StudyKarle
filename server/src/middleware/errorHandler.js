@@ -13,7 +13,9 @@ module.exports = function errorHandler(err, req, res, next) {
   const isOperational = err.isOperational === true;
 
   if (!isOperational) {
-    logger.error('Unhandled error on ' + req.method + ' ' + req.originalUrl, err);
+    // Keep request identifiers, query values and arbitrary upstream errors out
+    // of production log messages. Development retains stack diagnostics.
+    logger.error('Unhandled API request (HTTP ' + statusCode + ')', env.isProduction ? undefined : err);
   }
 
   // A file stream may already be mid-flight (headers sent) when a downstream
@@ -34,7 +36,7 @@ module.exports = function errorHandler(err, req, res, next) {
     body.code = err.code;
   }
 
-  if (err.details) {
+  if (isOperational && err.details) {
     body.details = err.details;
   }
 

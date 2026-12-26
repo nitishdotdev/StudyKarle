@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useLayoutEffect } from "react";
 
 const SITE_URL = "https://www.studykarle.me";
 const SOCIAL_IMAGE = SITE_URL + "/social-preview.png";
@@ -90,7 +90,8 @@ export default function Seo({
   const canonical = omitCanonical ? null : SITE_URL + (path === "/" ? "/" : path);
   const extraGraphKey = extraGraph ? JSON.stringify(extraGraph) : "";
 
-  useEffect(
+  // Commit metadata alongside the route before the new page is painted.
+  useLayoutEffect(
     function () {
       document.title = resolvedTitle;
       setMeta("name", "description", resolvedDescription);

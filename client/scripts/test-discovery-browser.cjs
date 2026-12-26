@@ -746,6 +746,26 @@ test("public file content precedes its thumbnail on mobile and the file stays ga
   }
 });
 
+test("static subject finder navigates to the selected subject using the public search", async (t) => {
+  const { page, writes } = await fixture(t);
+  const searches = [];
+  const subject = "Data Structures";
+  const resource = { ...folders[1], nodeId: fixtureId("subject-finder-data-structures"), name: subject, slug: "data-structures" };
+  await page.route("**/api/public/library/search?**", async (route) => {
+    searches.push(new URL(route.request().url()).searchParams.get("q"));
+    await route.fulfill({ json: { success: true, data: { items: [resource] } } });
+  });
+  await page.goto(origin + "/tools/aktu-subject-code-finder/index.html");
+  await page.getByRole("link", { name: "Search for Data Structures resources", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/explore/search" && url.searchParams.get("q") === subject);
+  await page.getByText(subject, { exact: true }).waitFor();
+  assert.equal(await page.getByRole("searchbox", { name: "Search academic resources" }).inputValue(), subject);
+  assert.deepEqual(searches, [subject]);
+  assert.equal(await page.getByRole("link", { name: "Open folder", exact: true }).getAttribute("href"),
+    "/explore/f/" + resource.nodeId + "/" + resource.slug);
+  assert.deepEqual(writes, []);
+});
+
 test("public search keeps the newest request and uses URL history without opening files", async (t) => {
   const { page, writes } = await fixture(t);
   const searches = [];

@@ -44,12 +44,15 @@ const cseFirst = (code, semester, continued = false) =>
 const cseFirstPair = (sem1, sem2, continued) => [cseFirst(sem1, 1, continued), cseFirst(sem2, 2, continued)];
 const yearTwoPair = (sem3, sem4) => [slot(sem3, "2023-24", 3), slot(sem4, "2023-24", 4)];
 
+// Search by verified editorial labels rather than embedding provider IDs
+// or guessing their opaque application mappings at build time.
+const catalogSearch = (label) => "/explore/search?q=" + encodeURIComponent(label);
 export const yearCollectionPaths = {
-  1: "/explore",
-  2: "/explore",
+  1: catalogSearch("Year 1"),
+  2: catalogSearch("Year 2"),
 };
 
-const subject = (id, name, aliases, rows, path) => ({ id, name, aliases, rows, path });
+const subject = (id, name, aliases, rows, path) => ({ id, name, aliases, rows, path: path ? catalogSearch(name) : undefined });
 
 const yearOne = [
   subject("engineering-mathematics-i", "Engineering Mathematics I", "maths i math 1 maths 1 mathematics 1 m1",

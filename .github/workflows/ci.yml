@@ -15,7 +15,11 @@ concurrency:
 
 jobs:
   server-tests:
-    name: Backend tests (Node 20)
+    name: Backend tests (Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.24.0", "24.24.0"]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -40,15 +44,28 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "20.20.2"
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: server/package-lock.json
       - name: Install backend dependencies
         working-directory: server
-        run: npm ci
+        run: |
+          node --version
+          npm ci
+          npm ls --all --offline >/dev/null
       - name: Run backend tests
         working-directory: server
         run: npm test
+
+      - name: Verify actual installed Google SDK against synthetic loopback
+        working-directory: server
+        env:
+          NO_PROXY: 127.0.0.1,localhost
+        run: node --test test/google-sdk-runtime.test.js
+
+      - name: Verify native development watch on an isolated fixture
+        working-directory: server
+        run: node test/runtime-watch.cjs
 
       - name: Check offline academic triage with synthetic sources
         run: python3 -B server/test/academic-triage-test.py
@@ -84,9 +101,22 @@ jobs:
           path: previous-app-fixture
           persist-credentials: false
 
+      - name: Set up exact historical Node runtime for isolated rollback fixture
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20.20.2"
+      - name: Record exact historical runtime
+        run: |
+          test "$(node --version)" = v20.20.2
+          echo "BASELINE_NODE=$(command -v node)" >> "$GITHUB_ENV"
       - name: Install exact historical dependency lock for isolated rehearsal
         working-directory: previous-app-fixture/server
         run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Restore selected candidate runtime
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
 
       - name: Rehearse database upgrade and recovery
         working-directory: server
@@ -107,7 +137,11 @@ jobs:
           DB_NAME=studykarle_course_test_recovery node test/upgrade-migration-postgres.cjs upgrade
 
   frontend-build:
-    name: Frontend production build (Node 20)
+    name: Frontend production build (Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.24.0", "24.24.0"]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -118,12 +152,15 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "20.20.2"
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: client/package-lock.json
       - name: Install frontend dependencies
         working-directory: client
-        run: npm ci
+        run: |
+          node --version
+          npm ci
+          npm ls --all --offline >/dev/null
       - name: Build frontend
         working-directory: client
         run: |
@@ -152,13 +189,20 @@ jobs:
             STUDYKARLE_BROWSER="$browser" node --test scripts/test-discovery-browser.cjs || result=1
             echo "::endgroup::"
           done
+          # A bounded additional Firefox-only repetition of the ordinary
+          # artwork fixture, with the full suite above still mandatory.
+          for attempt in 1 2; do
+            echo "::group::Firefox artwork repeat $attempt"
+            STUDYKARLE_BROWSER=firefox node --test --test-name-pattern="sign-in uses four scoped icons" scripts/test-discovery-browser.cjs || result=1
+            echo "::endgroup::"
+          done
           exit "$result"
 
       - name: Upload synthetic browser screenshots and navigation timings
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: studykarle-synthetic-browser-evidence
+          name: studykarle-synthetic-browser-evidence-node-${{ matrix.node }}
           path: ${{ runner.temp }}/studykarle-browser-evidence
           if-no-files-found: warn
           retention-days: 7

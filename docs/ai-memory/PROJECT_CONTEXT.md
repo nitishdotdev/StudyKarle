@@ -32,8 +32,8 @@ There is **no root `package.json`**. Two packages:
 
 | Path | Role |
 |------|------|
-| `client/` | React 18 + Vite 2 frontend (JavaScript / JSX, not TypeScript) |
-| `server/` | Node.js 20 + Express 4 API |
+| `client/` | React 18 + Vite 6 frontend (JavaScript / JSX, not TypeScript) |
+| `server/` | Node.js 24.24.0 LTS preferred; Node.js 22.24.0 compatibility qualification + Express 4 API |
 
 Also: `docs/`, `deploy/ai-memory/`, `scripts/ai-memory/`, `.github/workflows/`.
 
@@ -41,9 +41,9 @@ Also: `docs/`, `deploy/ai-memory/`, `scripts/ai-memory/`, `.github/workflows/`.
 
 ## Frontend (`client/`)
 
-- React 18, React Router 6, Tailwind 3, Axios
-- Vite 2.9, `client/vite.config.js` (no `tsconfig`)
-- PDF preview: `react-pdf` wrapping `pdfjs-dist` 3.11 (canvas `Page`, not iframe blob URLs) in `client/src/components/notes/PdfPreview.jsx`
+- React 18, React Router 7, Tailwind 3, Axios
+- Vite 6.4.6, `client/vite.config.js` (no `tsconfig`)
+- PDF preview: `react-pdf` wrapping `pdfjs-dist` 5.5.207 (canvas `Page`, not iframe blob URLs) in `client/src/components/notes/PdfPreview.jsx`
 - Dev: `cd client && npm run dev` (port 5173; proxies `/api` to `http://localhost:5000`)
 - Build: `cd client && npm run build`
 - No `lint` or `test` script in `client/package.json`
@@ -61,7 +61,7 @@ Production host: **Vercel**, `client/vercel.json`:
 - Google Drive API (`googleapis`) for library sync
 - Google Sign-In (separate from Drive) plus email-OTP signup (Resend)
 - CSRF (`csrf-csrf`), Helmet, rate limits
-- Dev: `cd server && npm run dev` (native Node watch, port 5000; Node 20.13+ recommended)
+- Dev: `cd server && npm run dev` (native Node watch, port 5000; use pinned supported LTS)
 - Start: `cd server && npm start`
 - Migrate / seed: `cd server && npm run migrate` / `npm run seed`
 - Tests: `cd server && npm test` (`node --test`; listed in `server/package.json`)
@@ -111,8 +111,8 @@ There is **no payments implementation** in this repository.
 
 `.github/workflows/ci.yml` on `push`/`pull_request` to `main`:
 
-- `server-tests`: Node 20.20.2, `cd server && npm ci && npm test`
-- `frontend-build`: Node 20.20.2, `cd client && npm ci && npm run build`
+- `server-tests`: Node 22.24.0 and 24.24.0, `cd server && npm ci && npm test`; pinned historical rollback fixture retains Node 20.20.2
+- `frontend-build`: Node 22.24.0 and 24.24.0, `cd client && npm ci && npm run build`
 
 No lint job. This environment could not list GitHub Actions run results.
 

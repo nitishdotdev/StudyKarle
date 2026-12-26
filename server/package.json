@@ -19,7 +19,7 @@
     "seed:make": "knex seed:make"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.24.0 <23 || >=24.24.0 <25"
   },
   "dependencies": {
     "bcryptjs": "2.4.3",
@@ -31,8 +31,8 @@
     "express": "^4.22.3",
     "express-rate-limit": "5.5.1",
     "express-validator": "6.14.3",
-    "google-auth-library": "10.5.0",
-    "googleapis": "^178.0.0",
+    "google-auth-library": "11.3.1",
+    "googleapis": "180.0.0",
     "helmet": "4.6.0",
     "jsonwebtoken": "9.0.0",
     "knex": "2.4.2",

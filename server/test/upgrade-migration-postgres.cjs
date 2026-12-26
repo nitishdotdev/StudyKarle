@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { readdirSync, readFileSync, realpathSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
-const { join } = require("node:path");
+const { join, dirname, delimiter } = require("node:path");
 
 if (process.env.DATABASE_URL || process.env.DB_HOST !== "127.0.0.1" || !/^studykarle_course_test_(upgrade|recovery)$/.test(process.env.DB_NAME || "")) {
   throw new Error("Use an isolated upgrade or recovery test database");
@@ -99,7 +99,17 @@ function verifyApplication(serverDirectory, mode, applicationId) {
     COOKIE_NAME: "studykarle_token", GOOGLE_DRIVE_FOLDER_ID: "migration-fixture-root",
     RESEND_API_KEY: "re_fixture_no_send", DRIVE_SYNC_ON_START: "false",
   };
-  const result = spawnSync(process.execPath, [fixture, directory, mode, applicationId || driveId], {
+  // Preserve the pinned previous application's historical Node20 runtime
+  // independently of the candidate runtime being evaluated.
+  const historical = mode.startsWith("legacy-");
+  const executable = historical ? process.env.BASELINE_NODE : process.execPath;
+  assert.ok(executable, "pinned historical Node executable required");
+  if (historical) {
+    const version = spawnSync(executable, ["--version"], { encoding: "utf8", timeout: 5000 });
+    assert.equal(version.stdout.trim(), "v20.20.2", "baseline uses its exact historical runtime");
+    env.PATH = dirname(executable) + delimiter + env.PATH;
+  }
+  const result = spawnSync(executable, [fixture, directory, mode, applicationId || driveId], {
     cwd: directory, env, stdio: "inherit", timeout: 45000,
   });
   assert.equal(result.status, 0, "isolated application fixture process must succeed: " + mode);

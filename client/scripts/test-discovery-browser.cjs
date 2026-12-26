@@ -1176,9 +1176,19 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     const fonts = observeIconFonts(page);
     await page.setViewportSize({ width, height: 844 });
     const requests = [];
+    const diagnostics = [];
     page.on("request", request => {
       const path = new URL(request.url()).pathname;
-      if (illustrationPath.test(path)) requests.push(path);
+      if (illustrationPath.test(path)) {
+        requests.push(path);
+        diagnostics.push({ event: "request", resourceType: request.resourceType(), method: request.method() });
+      }
+    });
+    page.on("requestfailed", request => {
+      if (illustrationPath.test(new URL(request.url()).pathname)) diagnostics.push({ event: "failed", error: request.failure()?.errorText });
+    });
+    page.on("response", response => {
+      if (illustrationPath.test(new URL(response.url()).pathname)) diagnostics.push({ event: "response", status: response.status() });
     });
     await page.goto(origin + "/login", { waitUntil: "networkidle" });
     const illustration = page.getByAltText("Book catalogue illustration", { exact: true });
@@ -1206,7 +1216,7 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.equal(await illustration.isVisible(), width >= 768);
-    assert.equal(requests.length, width >= 768 ? 1 : 0, "illustration requests at width " + width);
+    assert.equal(requests.length, width >= 768 ? 1 : 0, "illustration requests at width " + width + " " + JSON.stringify(diagnostics));
     if (width >= 768) {
       const asset = await illustration.evaluate(node => ({ width: node.naturalWidth, height: node.naturalHeight, url: node.currentSrc }));
       assert.deepEqual([asset.width, asset.height], [541, 461]);

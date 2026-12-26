@@ -28,5 +28,8 @@
     "react-pdf": {
       "pdfjs-dist": "$pdfjs-dist"
     }
+  },
+  "engines": {
+    "node": ">=22.24.0 <23 || >=24.24.0 <25"
   }
 }

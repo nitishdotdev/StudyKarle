@@ -61,6 +61,51 @@ function uploadMetadata(single) {
   };
 }
 
+function checkUploadBudget(files) {
+  if (!Array.isArray(files) || files.length < 1 || files.length > MAX_BULK_FILES) {
+    throw ApiError.badRequest("Invalid note upload file count");
+  }
+  let total = 0;
+  for (const file of files) {
+    if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length > constants.MAX_UPLOAD_BYTES) {
+      throw new ApiError(413, "The note upload is too large or invalid.");
+    }
+    total += file.buffer.length;
+    if (total > constants.MAX_UPLOAD_BYTES) {
+      throw new ApiError(413, "The combined note upload is too large.");
+    }
+  }
+  return total;
+}
+
+function uploadBudget(single) {
+  return function validateBudget(req, res, next) {
+    try {
+      checkUploadBudget(single ? [req.file] : req.files);
+      return next();
+    } catch (error) { return next(error); }
+  };
+}
+
+// Bounded structural sanity-check only; never interpret, decompress or render
+// PDF objects here. A syntactically plausible PDF may still be malformed.
+function hasPlausiblePdfStructure(buffer) {
+  if (!/^%PDF-(?:1\.[0-7]|2\.0)(?:\r\n|\r|\n)/.test(buffer.subarray(0, 16).toString("ascii"))) {
+    return false;
+  }
+  const tail = buffer.subarray(Math.max(0, buffer.length - 8192)).toString("latin1");
+  const eof = tail.lastIndexOf("%%EOF");
+  if (eof < 0 || tail.slice(eof + 5).trim() !== "") return false;
+  const start = tail.lastIndexOf("startxref", eof);
+  if (start < 0) return false;
+  const position = tail.slice(start + 9, eof).trim();
+  if (!/^[0-9]{1,10}$/.test(position)) return false;
+  const offset = Number(position);
+  if (!Number.isSafeInteger(offset) || offset >= buffer.length) return false;
+  const prefix = buffer.subarray(offset, offset + 96).toString("ascii");
+  return /^xref(?:[ \t\r\n])/.test(prefix) || /^[0-9]{1,10}\s+[0-9]{1,10}\s+obj\b/.test(prefix);
+}
+
 function checkPdf(file) {
   if (!file || file.mimetype !== "application/pdf" || !Buffer.isBuffer(file.buffer)) {
     throw ApiError.badRequest("A PDF file is required");
@@ -68,7 +113,7 @@ function checkPdf(file) {
   if (!Number.isSafeInteger(file.size) || file.size !== file.buffer.length || file.size > constants.MAX_UPLOAD_BYTES) {
     throw ApiError.badRequest("File exceeds the maximum allowed size or has invalid file metadata");
   }
-  if (file.buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+  if (!hasPlausiblePdfStructure(file.buffer)) {
     throw ApiError.badRequest("The uploaded file is not a valid PDF");
   }
   if (typeof file.originalname !== "string" || !file.originalname.trim() || file.originalname.length > 255) {
@@ -91,4 +136,4 @@ function safePdfFilename(name) {
   return stem + ".pdf";
 }
 
-module.exports = { MAX_BULK_FILES, positiveId, parseFields, uploadMetadata, checkPdf, safePdfFilename };
+module.exports = { MAX_BULK_FILES, positiveId, parseFields, uploadMetadata, checkUploadBudget, uploadBudget, checkPdf, safePdfFilename };

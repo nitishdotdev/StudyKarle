@@ -3,7 +3,7 @@ const noteModel = require("../models/noteModel");
 const unitModel = require("../models/unitModel"); // NEW
 const logger = require("../utils/logger");
 const ApiError = require("../utils/ApiError");
-const { MAX_BULK_FILES, parseFields, checkPdf, safePdfFilename } = require("../utils/adminUploadInput");
+const { parseFields, checkUploadBudget, checkPdf, safePdfFilename } = require("../utils/adminUploadInput");
 
 // Drive uploads are network-bound, so a handful of parallel uploads cuts
 // bulk-upload wall time dramatically without hammering the Drive API.
@@ -45,9 +45,7 @@ async function bulkUploadNotes(files, metadata) {
     failed: [],
   };
 
-  if (!Array.isArray(files) || files.length < 1 || files.length > MAX_BULK_FILES) {
-    throw ApiError.badRequest("Invalid bulk upload file count");
-  }
+  checkUploadBudget(files);
   // Validate primitives before the first database or storage operation.
   metadata = parseFields(metadata, { includeActor: true });
   const unit = await unitModel.findById(metadata.unitId);

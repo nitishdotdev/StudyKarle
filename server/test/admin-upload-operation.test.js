@@ -8,7 +8,7 @@ function fixture() {
   const rows = new Map();
   let storageCalls = 0, notes = 0, lookups = 0;
   let createdMarker, markedResult = null;
-  let uploadFail = false, storeFail = false, commitFail = "", pauseStorage;
+  let uploadFail = false, storeFail = false, lookupFail = false, commitFail = "", pauseStorage;
   const operations = {
     async claim(id, key) {
       if (rows.has(key)) return { created: false, operation: {...rows.get(key)} };
@@ -43,6 +43,7 @@ function fixture() {
     assert.equal(marker, createdMarker);
     assert.equal(size, file.buffer.length);
     assert.match(digest, /^[0-9a-f]{64}$/);
+    if (lookupFail) throw new Error("synthetic provider lookup unavailable");
     return markedResult;
   }};
   const upload = createUploadOperationService({ operations, storage });
@@ -56,6 +57,7 @@ function fixture() {
     states: () => [...rows.values()].map(row => row.state),
     age: () => { for (const row of rows.values()) row.created_at = new Date(Date.now() - 11 * 60 * 1000); },
     recover: () => { markedResult = { driveFileId: "fixture-recovered-object", sizeBytes: file.buffer.length }; },
+    failLookup: (value) => { lookupFail = value; },
     lookups: () => lookups,
     marker: () => createdMarker,
 
@@ -128,6 +130,23 @@ test("older uncertain operation reconciles only a positive marked object, never 
   f.recover();
   assert.equal((await f.run()).id, 1);
   assert.equal((await f.run()).id, 1);
+  assert.deepEqual(f.counts(), [1, 1]);
+  assert.equal(f.lookups(), 2);
+});
+
+test("provider reconciliation outage preserves uncertain state until a confirmed retry", async () => {
+  const f = fixture();
+  f.failUpload();
+  await assert.rejects(f.run(), { statusCode: 503 });
+  f.age();
+  f.failLookup(true);
+  await assert.rejects(f.run(), { statusCode: 409 });
+  assert.deepEqual(f.states(), ["storage_uncertain"]);
+  assert.deepEqual(f.counts(), [1, 0]);
+  f.failLookup(false);
+  f.recover();
+  assert.equal((await f.run()).id, 1);
+  assert.deepEqual(f.states(), ["committed"]);
   assert.deepEqual(f.counts(), [1, 1]);
   assert.equal(f.lookups(), 2);
 });

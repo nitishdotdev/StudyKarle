@@ -262,6 +262,40 @@ async function publicPage(kind, id) {
   return { ...catalogView.catalogView(data, ids), seo: catalogView.metadataView(meta, ids) };
 }
 
+// Stable public academic discovery names; no caller-controlled storage ID.
+// Where a public hierarchy is ambiguous or absent, use truthful search
+// instead of guessing which folder belongs to the requested collection.
+const academicDestinations = Object.freeze({
+  "year-1": { year: 1, label: "Year 1" },
+  "year-2": { year: 2, label: "Year 2" },
+  "semester-1-physics": { year: 1, label: "Physics Group", slugs: ["sem-1-physics-group"] },
+  "semester-2-chemistry": { year: 1, label: "Chemistry Group", slugs: ["sem-2-chemistry-group"] },
+  "semester-3": { year: 2, label: "Semester 3", slugs: ["sem-3", "semester-3", "sem-iii", "semester-iii"] },
+  "semester-4": { year: 2, label: "Semester 4", slugs: ["sem-4", "semester-4", "sem-iv", "semester-iv"] },
+});
+
+async function academicDestination(key) {
+  if (!Object.hasOwn(academicDestinations, key)) throw ApiError.notFound("Collection not found");
+  const entry = academicDestinations[key];
+  const fallback = "/explore/search?q=" + encodeURIComponent(entry.label);
+  const root = await library.root();
+  const years = root.folders.filter(node => node.academicYear === entry.year);
+  if (years.length !== 1) return fallback;
+  let target = years[0];
+  if (entry.slugs) {
+    const year = await lookup("folder", target.nodeId);
+    const children = year.folders.filter(node => entry.slugs.includes(node.slug));
+    if (children.length !== 1) return fallback;
+    target = children[0];
+  }
+  // Reuse the public membership boundary and opaque ID projection. Never
+  // redirect to a raw storage identifier or invent a mapping.
+  const page = await lookup("folder", target.nodeId);
+  if (entry.slugs ? page.parent?.nodeId !== years[0].nodeId : !page.atLibraryRoot) return fallback;
+  const ids = await identityModel.publicIds([page.node.nodeId]);
+  return catalogView.projectPath(resourcePath(page.node), ids);
+}
+
 async function publicSitemapResources() {
   const entries = await sitemapResources();
   const ids = await identityModel.publicIds(entries.map(item => catalogView.pathId(item.path)).filter(Boolean));
@@ -269,4 +303,4 @@ async function publicSitemapResources() {
 }
 
 module.exports = { lookup, pageMetadata, metadataForPage, resourcePath, sitemapResources,
-  publicPage, publicSitemapResources, resolvePublicId };
+  publicPage, publicSitemapResources, resolvePublicId, academicDestination };

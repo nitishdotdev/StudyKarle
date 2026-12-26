@@ -235,6 +235,13 @@ function renderResource(kind) {
   });
 }
 
+router.get("/academic/:collection", publicApiLimiter, asyncHandler(async function (req, res) {
+  const destination = await resourceSeo.academicDestination(req.params.collection);
+  // A temporary redirect allows renamed/moved/ambiguous collections to
+  // recover without a permanently cached wrong academic destination.
+  return res.set("Cache-Control", "no-store").redirect(302, destination);
+}));
+
 router.get("/folder/:id/:slug", publicApiLimiter, renderResource("folder"));
 router.get("/resource/:id/:slug", publicApiLimiter, renderResource("file"));
 

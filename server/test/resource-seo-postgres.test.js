@@ -120,6 +120,49 @@ after(async () => {
   }
 });
 
+test("stable academic destinations preserve canonical UUID navigation without guessing duplicates", async () => {
+  const redirect = async (key) => fetch(origin + "/seo/academic/" + key, { redirect: "manual" });
+  const duplicate = await redirect("year-2");
+  assert.equal(duplicate.status, 302);
+  assert.equal(duplicate.headers.get("location"), "/explore/search?q=Year%202");
+  assert.equal(duplicate.headers.get("cache-control"), "no-store");
+  assert.equal((await redirect("not-a-collection")).status, 404);
+  await db("drive_nodes").where({ drive_id: storageId("other-year-two") }).update({ name: "Other collection" });
+  try {
+    for (const [key, expected] of [["year-2", paths.yearTwo], ["semester-3", paths.semesterThree], ["semester-4", paths.semesterFour]]) {
+      const response = await redirect(key);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("location"), expected);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+    }
+    await db("drive_nodes").where({ drive_id: storageId("sem5") }).update({ name: "Semester 3" });
+    try {
+      assert.equal((await redirect("semester-3")).headers.get("location"), "/explore/search?q=Semester%203");
+    } finally {
+      await db("drive_nodes").where({ drive_id: storageId("sem5") }).update({ name: "Semester 5" });
+    }
+    await db("drive_nodes").where({ drive_id: storageId("sem4") }).update({ name: "Other semester" });
+    try {
+      assert.equal((await redirect("semester-4")).headers.get("location"), "/explore/search?q=Semester%204");
+    } finally {
+      await db("drive_nodes").where({ drive_id: storageId("sem4") }).update({ name: "Sem IV" });
+    }
+  } finally {
+    await db("drive_nodes").where({ drive_id: storageId("other-year-two") }).update({ name: "Year 2" });
+  }
+  assert.equal((await redirect("semester-1-physics")).headers.get("location"), "/explore/search?q=Physics%20Group");
+  await db("drive_nodes").where({ drive_id: storageId("other-year-one") }).update({ name: "Other collection" });
+  try {
+    for (const [key, name, slug] of [["year-1", "year-one", "year-1"], ["semester-1-physics", "physics-group", "sem-1-physics-group"], ["semester-2-chemistry", "chemistry-group", "sem-2-chemistry-group"]]) {
+      const response = await redirect(key);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("location"), "/explore/f/" + id(name) + "/" + slug);
+    }
+  } finally {
+    await db("drive_nodes").where({ drive_id: storageId("other-year-one") }).update({ name: "Year 1" });
+  }
+});
+
 test("sitemap includes Semester 3 and 4 through individual resources with canonical URLs and accurate lastmod", async () => {
   const response = await fetch(origin + "/seo/sitemap.xml");
   assert.equal(response.status, 200);

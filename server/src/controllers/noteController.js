@@ -37,9 +37,9 @@ module.exports = {
       "Content-Disposition",
       'inline; filename="' + note.title + '.pdf"'
     );
-    // Short, revalidating cache: previews are fast (304 when unchanged) while
-    // still picking up Drive updates within the cache window.
-    res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
+    // Do not persist protected bytes in the browser HTTP cache. Explicit
+    // conditional requests still pass through authorization first.
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("ETag", etag);
     res.setHeader("Accept-Ranges", "bytes");
 
@@ -63,7 +63,7 @@ module.exports = {
       "Content-Disposition",
       'attachment; filename="' + note.title + '.pdf"'
     );
-    res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("ETag", etag);
     res.setHeader("Accept-Ranges", "bytes");
 

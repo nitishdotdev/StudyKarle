@@ -422,7 +422,7 @@ async function streamFileNode(node, res, req, disposition) {
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", disposition + '; filename="' + node.name + '"');
   }
-  res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("ETag", resourceETag("drive", node.drive_id, driveVersion(node)));
 

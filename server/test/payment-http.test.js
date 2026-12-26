@@ -1481,13 +1481,46 @@ test("authorized private previews return stable opaque validators for conditiona
     const first = await authedGet(admin, path);
     assert.equal(first.status, 200);
     assert.match(first.headers.etag, /^"r1-[a-f0-9]{64}"$/);
+    assert.equal(first.headers["cache-control"], "private, no-store");
     const priorStreams = streamedFiles.length;
     const repeat = await sendRequest("GET", path, { cookie: await authCookieFor(admin), headers: {
       "if-none-match": first.headers.etag,
     } });
     assert.equal(repeat.status, 304);
+    assert.equal(repeat.headers["cache-control"], "private, no-store");
     assert.equal(streamedFiles.length, priorStreams);
   }
+});
+
+test("protected preview conditional requests recheck active entitlement", async function () {
+  const student = await createStudent("ConditionalAccess");
+  const other = await createStudent("ConditionalOther");
+  const pay = await paymentRequestModel.create({
+    user_id: student.id, payment_reference: "SK-CONDITIONAL", amount_rupees: 9, status: "approved",
+  });
+  await semesterAccessModel.upsertForUser(student.id, {
+    payment_request_id: pay.id,
+    ends_at: new Date("2099-12-31T18:30:00.000Z"),
+  });
+  const credentials = await authCookieFor(student);
+  const otherCredentials = await authCookieFor(other);
+  const previews = [];
+  for (const path of ["/api/drive/files/y1-pdf/preview", "/api/notes/11/preview"]) {
+    const initial = await authedGet(student, path);
+    assert.equal(initial.status, 200);
+    assert.equal(initial.headers["cache-control"], "private, no-store");
+    const headers = { "if-none-match": initial.headers.etag };
+    assert.equal((await sendRequest("GET", path, { cookie: credentials, headers })).status, 304);
+    previews.push({ path, headers });
+  }
+  const priorStreams = streamedFiles.length;
+  await semesterAccessModel.upsertForUser(student.id, { revoked_at: new Date() });
+  for (const { path, headers } of previews) {
+    assert.equal((await sendRequest("GET", path, { cookie: credentials, headers })).status, 402);
+    assert.equal((await sendRequest("GET", path, { cookie: otherCredentials, headers })).status, 402);
+    assert.equal((await sendRequest("GET", path, { headers })).status, 401);
+  }
+  assert.equal(streamedFiles.length, priorStreams);
 });
 
 test("Year 3 files cannot be shared publicly, even by admins", async function () {

@@ -106,7 +106,6 @@ module.exports = {
           "users.must_change_password",
           "payment_requests.guest_email",
           "payment_requests.guest_name",
-          "payment_requests.requested_drive_id",
           "payment_requests.provisioning_status",
           "payment_requests.provisioned_at",
           "payment_requests.credentials_sent_at",

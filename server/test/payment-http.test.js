@@ -1153,6 +1153,15 @@ test("admin can list pending payments and approve using server expiry", async fu
   const list = await authedGet(admin, "/api/admin/payments?status=pending");
   assert.equal(list.status, 200);
   assert.equal(list.json.data.payments.length, 1);
+  assert.equal(list.headers["cache-control"], "private, no-store");
+  assert.equal(Object.hasOwn(list.json.data.payments[0], "requestedDriveId"), false);
+  const detail = await authedGet(admin, "/api/admin/payments/" + pay.id);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.headers["cache-control"], "private, no-store");
+  assert.equal(Object.hasOwn(detail.json.data, "requestedDriveId"), false);
+  const mine = await authedGet(student, "/api/payments/" + pay.id);
+  assert.equal(mine.status, 200);
+  assert.equal(mine.headers["cache-control"], "private, no-store");
 
   const approve = await mutating(admin, "POST", "/api/admin/payments/" + pay.id + "/approve", {
     bankCreditConfirmed: true,
@@ -1169,6 +1178,10 @@ test("admin can list pending payments and approve using server expiry", async fu
   const shot = await authedGet(admin, "/api/admin/payments/" + pay.id + "/screenshot");
   assert.equal(shot.status, 200);
   assert.match(String(shot.headers["content-type"]), /image/);
+  assert.equal(shot.headers["cache-control"], "private, no-store");
+  assert.equal(shot.headers["content-disposition"], 'inline; filename="payment-proof.jpg"');
+  assert.equal(shot.headers["x-content-type-options"], "nosniff");
+  assert.deepEqual(shot.buffer, Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
 });
 
 test("students cannot fetch another student's payment screenshot", async function () {

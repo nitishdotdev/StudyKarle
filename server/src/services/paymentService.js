@@ -488,7 +488,6 @@ function toAdminPaymentView(row) {
     reviewNote: row.review_note,
     hasScreenshot: !!(row.proof_bytes_present || row.proof_bytes || row.proof_size_bytes),
     proofMimeType: row.proof_mime_type,
-    requestedDriveId: row.requested_drive_id || null,
     provisioningStatus: row.provisioning_status || "not_required",
     provisionedAt: row.provisioned_at || null,
     credentialsSentAt: row.credentials_sent_at || null,

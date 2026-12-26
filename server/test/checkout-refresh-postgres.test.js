@@ -119,6 +119,7 @@ test("refresh keeps the payment reference, and the refreshed token submits once"
     body: { reference, driveId, checkoutToken: stale.token },
   });
   assert.equal(refreshed.status, 200);
+  assert.equal(refreshed.headers.get("cache-control"), "private, no-store");
   const { data } = await refreshed.json();
   assert.equal(data.paymentReference, reference);
   assert.equal(data.refreshed, true);
@@ -131,6 +132,7 @@ test("refresh keeps the payment reference, and the refreshed token submits once"
   paymentIds.push(row.id);
   assert.equal(row.guest_email, email);
   assert.equal(row.payment_reference, reference);
+  assert.equal(row.requested_drive_id, driveId);
 });
 
 test("a consumed reference cannot be refreshed or submitted again", async () => {

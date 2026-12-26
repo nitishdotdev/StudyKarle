@@ -24,11 +24,11 @@ function sniffMime(buffer) {
 }
 
 function validatePaymentProof(file) {
-  if (!file || !file.buffer || !file.buffer.length) {
+  if (!file || !Buffer.isBuffer(file.buffer) || !file.buffer.length) {
     return { ok: false, error: "Payment screenshot is required." };
   }
-  const size = Number(file.size != null ? file.size : file.buffer.length);
-  if (!Number.isFinite(size) || size <= 0) {
+  const size = file.size == null ? file.buffer.length : file.size;
+  if (!Number.isSafeInteger(size) || size !== file.buffer.length || size <= 0) {
     return { ok: false, error: "Payment screenshot is required." };
   }
   if (size > MAX_PROOF_BYTES) {
@@ -38,7 +38,9 @@ function validatePaymentProof(file) {
   if (!sniffed) {
     return { ok: false, error: "Payment screenshot must be a JPEG, PNG, or WEBP image." };
   }
-  const declared = String(file.mimeType || file.mimetype || "").toLowerCase();
+  const mime = file.mimeType || file.mimetype || "";
+  if (typeof mime !== "string") return { ok: false, error: "Invalid screenshot media type." };
+  const declared = mime.toLowerCase();
   if (declared && ALLOWED_PROOF_TYPES.indexOf(declared) === -1) {
     return { ok: false, error: "Payment screenshot must be a JPEG, PNG, or WEBP image." };
   }
@@ -49,7 +51,8 @@ function validatePaymentProof(file) {
     ok: true,
     mimeType: sniffed,
     size: size,
-    originalName: file.originalName || file.originalname || "screenshot",
+    // No need to retain potentially personal local filenames with new proofs.
+    originalName: "payment-proof." + ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[sniffed],
   };
 }
 

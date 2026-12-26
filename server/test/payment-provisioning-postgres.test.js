@@ -399,11 +399,14 @@ test("guest can view UPI details before sharing identity, then submit email and 
 
   const results = await Promise.all([paymentProof(details), paymentProof(details)]);
   assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+  for (const result of results) assert.equal(result.headers.get("cache-control"), "private, no-store");
   const row = await db("payment_requests").where({ payment_reference: data.paymentReference }).first();
   paymentIds.push(row.id);
   assert.equal(row.guest_email, address("pay-first"));
   assert.equal(row.requested_drive_id, driveId);
   assert.equal(row.proof_size_bytes, 8);
+  assert.equal(row.proof_filename, "payment-proof.png");
+  assert.deepEqual(row.proof_bytes, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   assert.ok(row.submitted_at);
   assert.equal(row.status, "pending");
 });

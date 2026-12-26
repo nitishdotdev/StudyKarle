@@ -14,6 +14,13 @@ const upload = multer({
   limits: { fileSize: MAX_PROOF_BYTES },
 });
 
+// Payment status, checkout capabilities and proof responses are private,
+// including guest responses and errors before a session exists.
+router.use("/payments", (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
 router.post("/payments/guest/checkout", guestCheckoutLimiter, paymentController.guestCheckout);
 router.post("/payments/guest/refresh", guestCheckoutLimiter, paymentController.guestRefresh);
 router.post("/payments/guest/submit", guestSubmitLimiter, upload.single("screenshot"), paymentController.guestSubmit);

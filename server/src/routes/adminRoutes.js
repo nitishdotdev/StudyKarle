@@ -46,6 +46,10 @@ function parseAdminUpload(parser) {
 }
 
 router.use(authenticate, authorize("admin"), authenticatedActionLimiter);
+router.use(["/payments", "/semester-access"], (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 
 router.get("/stats", adminController.stats);
 router.get("/activity", adminController.activity);

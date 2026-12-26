@@ -102,6 +102,26 @@ jobs:
           docker exec -i "$POSTGRES_CONTAINER" pg_restore -U studykarle --exit-on-error --dbname=studykarle_course_test_recovery < "$RUNNER_TEMP/studykarle-upgrade.dump"
           DB_NAME=studykarle_course_test_recovery node test/upgrade-migration-postgres.cjs upgrade
 
+      # Temporary scoped dependency-lock materialization in existing CI,
+      # removed after the genuine registry-generated lockfile is captured.
+      - name: Generate pinned multipart dependency lock with scripts disabled
+        working-directory: server
+        run: |
+          mkdir -p "$RUNNER_TEMP/multer-lock-candidate"
+          cp package.json package-lock.json "$RUNNER_TEMP/multer-lock-candidate/"
+          cd "$RUNNER_TEMP/multer-lock-candidate"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact multer@2.5.0 --registry=https://registry.npmjs.org
+          node -e 'const a=require("./package.json");const b=require("./package-lock.json");if(a.dependencies.multer!=="2.5.0"||b.packages["node_modules/multer"].version!=="2.5.0")process.exit(1)'
+      - name: Upload generated public dependency-lock candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: multer-2.5.0-lock-candidate
+          path: |
+            ${{ runner.temp }}/multer-lock-candidate/package.json
+            ${{ runner.temp }}/multer-lock-candidate/package-lock.json
+          retention-days: 1
+          if-no-files-found: error
+
   frontend-build:
     name: Frontend production build (Node 20)
     runs-on: ubuntu-24.04

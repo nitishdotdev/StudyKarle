@@ -1427,6 +1427,17 @@ test("Drive preview denies unexpected SVG, bounds oversized text, and does not f
   assert.equal(await page.getByRole("button",{name:"Download",exact:true}).count(),0);
 });
 
+test("unsupported synthetic PDF shows useful error and no download control", async (t) => {
+  const node = { ...file, nodeId: fixtureId("unsupported-pdf"), name: "Unsupported.pdf", mimeType: "application/pdf", previewKind: "pdf" };
+  const formatFixture = { node, type: "application/pdf", bytes: "This synthetic fixture is not a PDF.", requests: 0 };
+  const { page } = await fixture(t, { student: true, mobile: true, formatFixture });
+  await page.goto(origin + "/drive/file/" + node.nodeId);
+  await page.getByText("This PDF cannot be opened. Contact StudyKarle support if the file should be available.", { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-page-number] canvas").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Download", exact: true }).count(), 0);
+  assert.equal(formatFixture.requests, 1, "unsupported format does not trigger the full-preview fallback");
+});
+
 function samplePdf() {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",

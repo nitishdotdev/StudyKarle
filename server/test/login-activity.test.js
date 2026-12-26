@@ -205,6 +205,7 @@ const pdfActivityModel = {
 
 stubRel("models/userModel.js", userModel);
 stubRel("models/pdfActivityModel.js", pdfActivityModel);
+stubRel("models/driveResourceIdModel.js", { async publicIds() { return new Map(); } });
 stubRel("models/oauthLoginTicketModel.js", {
   async create(data) {
     const row = {

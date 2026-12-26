@@ -1,4 +1,5 @@
 const savedNoteModel = require('../models/savedNoteModel');
+const appResource = require('../services/applicationResourceView');
 const savedFileModel = require('../models/savedFileModel');
 const noteModel = require('../models/noteModel');
 const driveNodeModel = require('../models/driveNodeModel');
@@ -64,7 +65,7 @@ module.exports = {
     ]);
     await decorateNotes(req.user, notes);
     await decorateFiles(req.user, files);
-    return ApiResponse.ok(res, { notes: notes, files: files });
+    return ApiResponse.ok(res, { notes: notes, files: await appResource.savedFiles(files) });
   }),
 
   save: asyncHandler(async function (req, res) {

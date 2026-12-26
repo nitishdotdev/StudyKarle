@@ -23,6 +23,19 @@ function stubRel(rel, exports) {
 const users = new Map();
 let nextUserId = 1;
 const driveNodes = new Map();
+// Explicit fixture mapping; never derives production application UUIDs from
+// storage IDs. Random IDs stay stable for this test process.
+const fixtureIds = new Map();
+function fixtureId(raw) {
+  if (!fixtureIds.has(raw)) fixtureIds.set(raw, require("node:crypto").randomUUID());
+  return fixtureIds.get(raw);
+}
+stubRel("models/driveResourceIdModel.js", {
+  async publicIds(ids) { return new Map(ids.filter(id => id && (id === "root-folder" || driveNodes.has(id))).map(id => [id, fixtureId(id)])); },
+  async storageIdFor(uuid) { return [...fixtureIds].find(([raw, id]) => id === uuid && (raw === "root-folder" || driveNodes.has(raw)))?.[0] || null; },
+  async ensure(ids) { for (const id of ids) fixtureId(id); },
+});
+
 const notes = new Map();
 const entitlements = new Map();
 let nextEntitlementId = 1;
@@ -460,13 +473,13 @@ test("search finds Drive files by name", async function () {
   assert.equal(res.status, 200);
   const items = resultItems(res);
   const hit = items.find(function (row) {
-    return row.nodeId === "binary-tree";
+    return row.nodeId === fixtureId("binary-tree");
   });
   assert.ok(hit, "expected Drive file Binary Tree.pdf");
   assert.equal(hit.source, "drive");
   assert.equal(hit.kind, "file");
   assert.equal(hit.title, "Binary Tree.pdf");
-  assert.equal(hit.href, "/drive/file/binary-tree");
+  assert.equal(hit.href, "/drive/file/" + fixtureId("binary-tree"));
   assert.ok(Array.isArray(hit.ancestors));
   assert.equal(hit.mimeType, "application/pdf");
   assert.equal(hit.sizeBytes, 2048);
@@ -477,11 +490,11 @@ test("search finds Drive folders by name", async function () {
   const res = await authedGet(student, "/api/search?q=" + encodeURIComponent("Operating Systems"));
   assert.equal(res.status, 200);
   const folder = resultItems(res).find(function (row) {
-    return row.nodeId === "os-folder";
+    return row.nodeId === fixtureId("os-folder");
   });
   assert.ok(folder, "expected Operating Systems folder");
   assert.equal(folder.kind, "folder");
-  assert.equal(folder.href, "/drive/folder/os-folder");
+  assert.equal(folder.href, "/drive/folder/" + fixtureId("os-folder"));
 });
 
 test("partial name matches still return the resource", async function () {
@@ -489,7 +502,7 @@ test("partial name matches still return the resource", async function () {
   const res = await authedGet(student, "/api/search?q=thermo&year=3");
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "thermo";
+    return row.nodeId === fixtureId("thermo");
   });
   assert.ok(hit);
 });
@@ -500,10 +513,10 @@ test("exact title ranks above a title that only contains the query", async funct
   assert.equal(res.status, 200);
   const items = resultItems(res);
   const exact = items.findIndex(function (row) {
-    return row.nodeId === "binary-tree";
+    return row.nodeId === fixtureId("binary-tree");
   });
   const contains = items.findIndex(function (row) {
-    return row.nodeId === "binary-tree-notes";
+    return row.nodeId === fixtureId("binary-tree-notes");
   });
   assert.ok(exact !== -1 && contains !== -1);
   assert.ok(exact < contains);
@@ -558,7 +571,7 @@ test("year=1 filter keeps Year 1 Drive hits and drops Year 3", async function ()
     assert.ok(String(row.path || "").indexOf("Year 1") !== -1);
   });
   const y3 = items.find(function (row) {
-    return row.nodeId === "thermo" || row.nodeId === "os-pdf";
+    return row.nodeId === fixtureId("thermo") || row.nodeId === fixtureId("os-pdf");
   });
   assert.equal(y3, undefined);
 });
@@ -569,7 +582,7 @@ test("duplicate Drive file is not also returned as a legacy note", async functio
   assert.equal(res.status, 200);
   const items = resultItems(res);
   const driveHit = items.filter(function (row) {
-    return row.nodeId === "os-pdf";
+    return row.nodeId === fixtureId("os-pdf");
   });
   const noteDup = items.filter(function (row) {
     return row.id === 22;
@@ -606,7 +619,7 @@ test("deleted Drive nodes are not returned", async function () {
   const res = await authedGet(student, "/api/search?q=thermo&year=3");
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "thermo";
+    return row.nodeId === fixtureId("thermo");
   });
   assert.equal(hit, undefined);
 });
@@ -616,7 +629,7 @@ test("protected Drive hits keep 402 flags and never leak file contents", async f
   const res = await authedGet(student, "/api/search?q=" + encodeURIComponent("Binary Tree"));
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "binary-tree";
+    return row.nodeId === fixtureId("binary-tree");
   });
   assert.ok(hit);
   assert.equal(hit.protected, true);
@@ -632,7 +645,7 @@ test("unprotected Drive hits remain previewable without paying", async function 
   const res = await authedGet(student, "/api/search?q=Open%20Study%20Guide");
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "open-guide";
+    return row.nodeId === fixtureId("open-guide");
   });
   assert.ok(hit);
   assert.equal(hit.protected, false);
@@ -645,7 +658,7 @@ test("Year 3 Drive hits are paywalled in search results", async function () {
   const res = await authedGet(student, "/api/search?q=thermo&year=3");
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "thermo";
+    return row.nodeId === fixtureId("thermo");
   });
   assert.ok(hit);
   assert.equal(hit.protected, true);
@@ -658,7 +671,7 @@ test("search is case-insensitive", async function () {
   const res = await authedGet(student, "/api/search?q=" + encodeURIComponent("BINARY TREE"));
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "binary-tree";
+    return row.nodeId === fixtureId("binary-tree");
   });
   assert.ok(hit);
 });
@@ -668,7 +681,7 @@ test("multi-word queries still match the title", async function () {
   const res = await authedGet(student, "/api/search?q=" + encodeURIComponent("binary tree"));
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "binary-tree";
+    return row.nodeId === fixtureId("binary-tree");
   });
   assert.ok(hit);
 });
@@ -688,7 +701,7 @@ test("type=pdf filter excludes folders and non-PDF files", async function () {
   assert.equal(res.status, 200);
   resultItems(res).forEach(function (row) {
     assert.equal(row.kind, "file");
-    assert.notEqual(row.nodeId, "gdoc");
+    assert.notEqual(row.nodeId, fixtureId("gdoc"));
   });
 });
 
@@ -715,7 +728,7 @@ test("unpaid search stays 200 with access flags, never 403", async function () {
   assert.equal(res.status, 200);
   assert.notEqual(res.status, 403);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "binary-tree";
+    return row.nodeId === fixtureId("binary-tree");
   });
   assert.equal(hit.protected, true);
   assert.equal(hit.canPreview, false);
@@ -726,7 +739,7 @@ test("Year 3 hits carry their academic year and remain paywalled", async functio
   const res = await authedGet(student, "/api/search?q=thermo&year=3");
   assert.equal(res.status, 200);
   const hit = resultItems(res).find(function (row) {
-    return row.nodeId === "thermo";
+    return row.nodeId === fixtureId("thermo");
   });
   assert.ok(hit);
   assert.equal(hit.academicYear, 3);

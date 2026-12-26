@@ -23,19 +23,19 @@ function memoryStorage() {
 
 test("pdf reading position is restored for the same user and note", () => {
   const storage = memoryStorage();
-  savePdfPosition("user-a", "note-1", 7, { storage: storage });
-  assert.equal(readPdfPosition("user-a", "note-1", { storage: storage }), 7);
+  savePdfPosition("user-a", "1", 7, { storage: storage });
+  assert.equal(readPdfPosition("user-a", "1", { storage: storage }), 7);
 });
 
 test("pdf reading position is isolated per user", () => {
   const storage = memoryStorage();
-  savePdfPosition("user-a", "note-1", 4, { storage: storage });
-  assert.equal(readPdfPosition("user-b", "note-1", { storage: storage }), null);
+  savePdfPosition("user-a", "1", 4, { storage: storage });
+  assert.equal(readPdfPosition("user-b", "1", { storage: storage }), null);
 });
 
 test("pdf reading position is isolated by resource type", () => {
   const storage = memoryStorage();
-  savePdfPosition("user-a", "33", 4, {
+  savePdfPosition("user-a", "202ac320-4af0-4ed8-b963-087c9027aa21", 4, {
     storage,
     resourceType: "drive",
   });
@@ -44,7 +44,7 @@ test("pdf reading position is isolated by resource type", () => {
     resourceType: "note",
   });
   assert.equal(
-    readPdfPosition("user-a", "33", {
+    readPdfPosition("user-a", "202ac320-4af0-4ed8-b963-087c9027aa21", {
       storage,
       resourceType: "drive",
     }),
@@ -61,18 +61,18 @@ test("pdf reading position is isolated by resource type", () => {
 
 test("invalid pages are not persisted", () => {
   const storage = memoryStorage();
-  assert.equal(savePdfPosition("user-a", "note-1", 0, { storage: storage }), false);
-  assert.equal(savePdfPosition("user-a", "note-1", -2, { storage: storage }), false);
+  assert.equal(savePdfPosition("user-a", "1", 0, { storage: storage }), false);
+  assert.equal(savePdfPosition("user-a", "1", -2, { storage: storage }), false);
   assert.equal(savePdfPosition("user-a", "", 3, { storage: storage }), false);
-  assert.equal(savePdfPosition("", "note-1", 3, { storage: storage }), false);
-  assert.equal(readPdfPosition("user-a", "note-1", { storage: storage }), null);
+  assert.equal(savePdfPosition("", "1", 3, { storage: storage }), false);
+  assert.equal(readPdfPosition("user-a", "1", { storage: storage }), null);
 });
 
 test("clearPdfPosition removes only that note for that user", () => {
   const storage = memoryStorage();
-  savePdfPosition("user-a", "note-1", 3, { storage: storage });
-  savePdfPosition("user-a", "note-2", 9, { storage: storage });
-  clearPdfPosition("user-a", "note-1", { storage: storage });
-  assert.equal(readPdfPosition("user-a", "note-1", { storage: storage }), null);
-  assert.equal(readPdfPosition("user-a", "note-2", { storage: storage }), 9);
+  savePdfPosition("user-a", "1", 3, { storage: storage });
+  savePdfPosition("user-a", "2", 9, { storage: storage });
+  clearPdfPosition("user-a", "1", { storage: storage });
+  assert.equal(readPdfPosition("user-a", "1", { storage: storage }), null);
+  assert.equal(readPdfPosition("user-a", "2", { storage: storage }), 9);
 });

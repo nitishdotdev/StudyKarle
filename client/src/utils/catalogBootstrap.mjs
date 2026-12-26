@@ -3,7 +3,7 @@
 export async function checkPublicCatalog(doc, page, transport) {
   const root = doc.getElementById("root");
   const path = page.pathname;
-  const match = /^\/(explore\/f|resource)\/([A-Za-z0-9_-]{1,200})\/[a-z0-9-]+$/.exec(path);
+  const match = /^\/(explore\/f|resource)\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/[a-z0-9-]+$/.exec(path);
   if (!match || root?.dataset.catalogPath !== path || !root.querySelector(":scope > .catalog-fallback")) {
     return { state: "ordinary-page" };
   }

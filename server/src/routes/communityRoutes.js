@@ -10,7 +10,7 @@ const { communityUploadLimiter, authenticatedActionLimiter } = require("../middl
 const router = express.Router();
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: env.community.maxBytes, fields: 1, files: 1, parts: 3, fieldSize: 1024 },
+  limits: { fieldNestingDepth: 0, fieldArrayIndexLimit: 0, fieldNameSize: 100, fileSize: env.community.maxBytes, fields: 1, files: 1, parts: 3, fieldSize: 1024 },
 });
 
 const singleFile = upload.single("file");

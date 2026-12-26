@@ -15,7 +15,11 @@
  */
 
 const { createHash } = require("node:crypto");
+const { resourceETag } = require("../utils/cryptoHash");
 const driveNodeService = require("../services/driveNodeService");
+const appResource = require("../services/applicationResourceView");
+const identities = require("../models/driveResourceIdModel");
+const { mappedId } = require("../services/driveResourceView");
 const driveNodeModel = require("../models/driveNodeModel");
 const driveShareModel = require("../models/driveShareModel");
 const driveShareService = require("../services/driveShareService");
@@ -34,13 +38,13 @@ module.exports = {
   listRoot: asyncHandler(async function (req, res) {
     const data = await driveNodeService.listRoot();
     await decorateListing(req.user, data);
-    return ApiResponse.ok(res, data);
+    return ApiResponse.ok(res, await appResource.listing(data));
   }),
 
   listFolder: asyncHandler(async function (req, res) {
     const data = await driveNodeService.listFolder(req.params.nodeId);
     await decorateListing(req.user, data);
-    return ApiResponse.ok(res, data);
+    return ApiResponse.ok(res, await appResource.listing(data));
   }),
 
   getFile: asyncHandler(async function (req, res) {
@@ -74,7 +78,7 @@ module.exports = {
       data.node.previewKind = policy?.kind || "unavailable";
       data.node.previewMimeType = policy?.mime || null;
     }
-    return ApiResponse.ok(res, data);
+    return ApiResponse.ok(res, await appResource.listing(data));
   }),
 
   thumbnail: asyncHandler(async function (req, res) {
@@ -160,9 +164,9 @@ module.exports = {
     if (permission !== undefined && ["preview", "download"].indexOf(permission) === -1) {
       throw ApiError.badRequest("permission must be 'preview' or 'download'");
     }
-    const resolvedPermission = permission || "download";
-    if (req.user.role !== "admin" && resolvedPermission === "download") {
-      throw ApiError.forbidden("Students cannot create downloadable share links.");
+    const resolvedPermission = permission || "preview";
+    if (resolvedPermission !== "preview") {
+      throw ApiError.forbidden("Public share links are view-only.");
     }
 
     let expiresInDays = null;
@@ -198,8 +202,8 @@ module.exports = {
     if (permission !== undefined && ["preview", "download"].indexOf(permission) === -1) {
       throw ApiError.badRequest("permission must be 'preview' or 'download'");
     }
-    if (permission === "download" && req.user.role !== "admin") {
-      throw ApiError.forbidden("Students cannot create downloadable share links.");
+    if (permission === "download") {
+      throw ApiError.forbidden("Public share links are view-only.");
     }
 
     const patch = {};
@@ -237,15 +241,17 @@ module.exports = {
     const share = await driveShareService.resolveActiveToken(req.params.token);
     const node = await findFileOrThrow(share.drive_id);
     await denyProtectedPublicShare(node);
+    const ids = await identities.publicIds([node.drive_id]);
+    res.setHeader("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, {
       node: {
-        nodeId: node.drive_id,
+        nodeId: mappedId(node.drive_id, ids),
         name: node.name,
         mimeType: node.mime_type,
         sizeBytes: node.size_bytes ? Number(node.size_bytes) : null,
         modifiedTime: node.modified_time ? new Date(node.modified_time) : null,
       },
-      permission: share.permission,
+      permission: "preview",
       expiresAt: share.expires_at,
     });
   }),
@@ -376,7 +382,7 @@ async function findFileOrThrow(nodeId) {
 function toShareView(share) {
   return {
     shareId: share.id,
-    permission: share.permission,
+    permission: "preview",
     expiresAt: share.expires_at,
     revokedAt: share.revoked_at,
     createdAt: share.created_at,
@@ -386,9 +392,8 @@ function toShareView(share) {
   };
 }
 
-// Version tag = Drive file id + Drive modified time, so a file updated in
-// Drive produces a fresh ETag and the browser re-fetches the new bytes
-// instead of serving a stale, long-cached copy.
+// The content version feeds an opaque, keyed validator. Resource authorization
+// is performed before streamFileNode can return a conditional response.
 function driveVersion(node) {
   if (node.modified_time) {
     return Date.parse(node.modified_time) || "v";
@@ -422,9 +427,9 @@ async function streamFileNode(node, res, req, disposition) {
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", disposition + '; filename="' + node.name + '"');
   }
-  res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("ETag", '"' + node.drive_id + ":" + driveVersion(node) + '"');
+  res.setHeader("ETag", resourceETag("drive", node.drive_id, driveVersion(node)));
 
   if (req.headers["if-none-match"] === res.getHeader("ETag")) {
     return res.status(304).end();

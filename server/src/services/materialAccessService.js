@@ -26,7 +26,7 @@ function authorizeMaterial(user, node, entitlement) {
   const status = entitlement && entitlement.status ? entitlement.status : "unpaid";
   const hasAccess = !!(entitlement && entitlement.hasAccess);
 
-  if (hasAccess && status === "approved") {
+  if (role === "student" && hasAccess && status === "approved") {
     return {
       protected: true,
       canPreview: true,

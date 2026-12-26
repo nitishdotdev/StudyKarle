@@ -25,7 +25,7 @@ function memoryStorage() {
 }
 
 const NOTE = {
-  id: "note-1",
+  id: "1",
   title: "OS notes",
   description: "Unit 1",
   subject_name: "Operating Systems",
@@ -42,7 +42,7 @@ const NOTE = {
 };
 
 const FILE = {
-  driveId: "drive-1",
+  driveId: "202ac320-4af0-4ed8-b963-087c9027aa21",
   name: "Lab manual.pdf",
   size_bytes: 4000,
   modified_time: "2026-02-01T00:00:00.000Z",
@@ -78,13 +78,13 @@ test("offline note cache never stores passwords, tokens, or otp", () => {
   putCachedNotes("user-a", { notes: [NOTE], files: [FILE] }, { storage: storage, now: 1000 });
   putCachedNote("user-a", NOTE, { storage: storage, now: 1000 });
   const list = readCachedNotes("user-a", { storage: storage, now: 1500 });
-  const note = readCachedNote("user-a", "note-1", { storage: storage, now: 1500 });
+  const note = readCachedNote("user-a", "1", { storage: storage, now: 1500 });
   assert.equal(list.notes[0].password, undefined);
   assert.equal(list.notes[0].token, undefined);
   assert.equal(list.files[0].otp, undefined);
   assert.equal(note.note.password, undefined);
   assert.equal(note.note.token, undefined);
-  const raw = JSON.stringify(storage.getItem("studykarle:notes:user-a") || "");
+  const raw = JSON.stringify(storage.getItem("studykarle:notes-uuid-v4:user-a") || "");
   assert.equal(raw.includes("hunter2"), false);
   assert.equal(raw.includes("secret-token"), false);
   assert.equal(raw.includes("999999"), false);

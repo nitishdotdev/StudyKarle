@@ -1,6 +1,9 @@
 const express = require("express");
 const driveController = require("../controllers/driveController");
 const authenticate = require("../middleware/authenticate");
+const asyncHandler = require("../middleware/asyncHandler");
+const { resolveApplicationResource } = require("../services/applicationResourceView");
+const { isPilotAlias } = require("../services/adminOfficePilot");
 const requirePasswordChange = require("../middleware/requirePasswordChange");
 const {
   authenticatedActionLimiter,
@@ -33,6 +36,17 @@ router.get(
 // isInt().
 // ------------------------------------------------------------------
 router.use("/drive", authenticate, requirePasswordChange, authenticatedActionLimiter);
+router.use("/drive", function (req, res, next) {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+router.param("nodeId", asyncHandler(async function (req, res, next) {
+  // Existing private administrative Office slot names are not provider IDs.
+  // They retain their original dedicated administrator receipt gate.
+  if (req.user?.role === "admin" && isPilotAlias(req.params.nodeId)) return next();
+  req.params.nodeId = await resolveApplicationResource(req.params.nodeId);
+  return next();
+}));
 
 router.get("/drive", driveController.listRoot);
 router.get("/drive/nodes/:nodeId", driveController.listFolder);

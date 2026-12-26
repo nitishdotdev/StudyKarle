@@ -74,4 +74,10 @@ async function findFile(id) {
   return node;
 }
 
-module.exports = { slug, publicNode, root, folder, file, search, findFile };
+async function projectCatalog(data) {
+  const view = require("./publicCatalogView");
+  const model = require("../models/driveResourceIdModel");
+  return view.catalogView(data, await model.publicIds(view.catalogIds(data)));
+}
+
+module.exports = { slug, publicNode, root, folder, file, search, findFile, projectCatalog };

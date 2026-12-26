@@ -1,29 +1,42 @@
+import { discardLegacyCacheKeys, isApplicationUuid, isSupportedCacheVersion, useUuidCache } from "./recentResources.js";
 const PREFIX = "studykarle:pdfpos:";
+const UUID_PREFIX = "studykarle:pdfpos-uuid-v4:";
+
 
 function defaultStorage() {
-  if (typeof window === "undefined" || !window.localStorage) {
-    return null;
-  }
-  return window.localStorage;
+  try { return typeof window === "undefined" ? null : window.localStorage || null; }
+  catch (_) { return null; }
 }
 
 function hasId(value) {
   return value != null && String(value) !== "";
 }
 
-function keyFor(userId, resourceId, resourceType) {
-  return (
-    PREFIX +
-    String(userId) +
-    ":" +
-    String(resourceType || "note") +
-    ":" +
-    String(resourceId)
-  );
+function storageFor(options) {
+  try { return (options && options.storage) || defaultStorage(); }
+  catch (_) { return null; }
+}
+export function invalidateLegacyPdfPositions(storage = defaultStorage()) {
+  discardLegacyCacheKeys(storage, key => key.startsWith(PREFIX) && key.includes(":drive:"));
+}
+function keyFor(userId, resourceId, options, storage) {
+  const type = options?.resourceType || "note";
+  const strict = useUuidCache(options);
+  if (strict) {
+    // Preserve unrelated browser metadata and historical numeric note positions.
+    invalidateLegacyPdfPositions(storage);
+    if (type === "drive") {
+      if (!isApplicationUuid(resourceId)) return null;
+      return UUID_PREFIX + encodeURIComponent(String(userId)) + ":drive:" + resourceId.toLowerCase();
+    }
+    if (type !== "note" || !/^[1-9][0-9]{0,15}$/.test(String(resourceId)) || !Number.isSafeInteger(Number(resourceId))) return null;
+  }
+  return PREFIX + String(userId) + ":" + String(type) + ":" + String(resourceId);
 }
 
 export function savePdfPosition(userId, resourceId, page, options) {
-  const storage = (options && options.storage) || defaultStorage();
+  if (!isSupportedCacheVersion(options)) return false;
+  const storage = storageFor(options);
   const pageNumber = Number(page);
   if (
     !storage ||
@@ -34,9 +47,11 @@ export function savePdfPosition(userId, resourceId, page, options) {
   ) {
     return false;
   }
+  const key = keyFor(userId, resourceId, options, storage);
+  if (!key) return false;
   try {
     storage.setItem(
-      keyFor(userId, resourceId, options && options.resourceType),
+      key,
       JSON.stringify({ page: pageNumber })
     );
     return true;
@@ -46,15 +61,16 @@ export function savePdfPosition(userId, resourceId, page, options) {
 }
 
 export function readPdfPosition(userId, resourceId, options) {
-  const storage = (options && options.storage) || defaultStorage();
+  if (!isSupportedCacheVersion(options)) return null;
+  const storage = storageFor(options);
   if (!storage || !hasId(userId) || !hasId(resourceId)) {
     return null;
   }
+  const key = keyFor(userId, resourceId, options, storage);
+  if (!key) return null;
   let raw = null;
   try {
-    raw = storage.getItem(
-      keyFor(userId, resourceId, options && options.resourceType)
-    );
+    raw = storage.getItem(key);
   } catch (err) {
     return null;
   }
@@ -75,13 +91,14 @@ export function readPdfPosition(userId, resourceId, options) {
 }
 
 export function clearPdfPosition(userId, resourceId, options) {
-  const storage = (options && options.storage) || defaultStorage();
+  if (!isSupportedCacheVersion(options)) return;
+  const storage = storageFor(options);
   if (!storage || !hasId(userId) || !hasId(resourceId)) {
     return;
   }
+  const key = keyFor(userId, resourceId, options, storage);
+  if (!key) return;
   try {
-    storage.removeItem(
-      keyFor(userId, resourceId, options && options.resourceType)
-    );
+    storage.removeItem(key);
   } catch (err) {}
 }

@@ -10,13 +10,16 @@ const svc = require("../src/services/paymentService");
 const env = require("../src/config/env");
 
 const REF = "SK-0123456789ABCDEF";
-const DRIVE = "drive-file-1";
+const DRIVE = "11111111-1111-4111-8111-111111111111";
 
 test("issued token verifies for the same reference and resource", () => {
   const issued = svc.issueCheckoutToken(REF, DRIVE);
   const v = svc.verifyCheckoutToken(issued.token, REF, DRIVE);
   assert.equal(v.ok, true);
   assert.equal(v.payload.ref, REF);
+  assert.equal(v.payload.v, 3);
+  assert.equal(v.payload.resource, DRIVE);
+  assert.equal(Object.hasOwn(v.payload, "drv"), false);
   assert.equal(v.payload.exp - v.payload.iat, 30 * 60 * 1000);
 });
 
@@ -83,4 +86,17 @@ test("refresh within the window still issues a fresh expiry", () => {
   assert.equal(v.ok, true);
   assert.equal(v.payload.iat, originalIat);
   assert.equal(v.payload.exp, now + 30 * 60 * 1000);
+});
+
+// Historical compatibility uses the old, independently signed fixture only.
+test("already-issued version 2 checkout stays valid within its original window", () => {
+  const crypto = require("node:crypto");
+  const raw = "synthetic-storage-reference";
+  const now = Date.now();
+  const json = JSON.stringify({ v: 2, ref: REF, drv: raw, iat: now, exp: now + 60000 });
+  const signature = crypto.createHmac("sha256", process.env.CHECKOUT_SIGNING_SECRET).update("studykarle-checkout-v2." + json).digest("base64url");
+  const token = Buffer.from(json).toString("base64url") + "." + signature;
+  assert.equal(svc.verifyCheckoutToken(token, REF, raw, { now }).ok, true);
+  assert.equal(svc.verifyCheckoutToken(token, REF, DRIVE, { now }).ok, false);
+  assert.throws(() => svc.issueCheckoutToken(REF, raw), TypeError);
 });

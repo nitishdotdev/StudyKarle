@@ -18,7 +18,7 @@ function subjectSection({ id, name, aliases, path, rows }) {
         </li>`;
   }).join("\n");
 
-  const resourceLink = path ? `\n      <p><a href="${escape(path)}">Browse ${escape(name)} resources</a></p>` : "";
+  const resourceLink = path ? `\n      <p><a href="${escape(path)}">Search for ${escape(name)} resources</a></p>` : "";
   return `    <section data-subject="${escape(aliases)}">
       <h3 id="${id}">${escape(name)}</h3>${resourceLink}
       <ul>
@@ -29,7 +29,7 @@ ${list}
 
 const years = Object.entries(yearCollectionPaths).map(([year, path]) => `  <div data-year>
     <h2 id="year-${year}">Year ${year}</h2>
-    <p><a href="${escape(path)}">Browse the existing Year ${year} collection</a>. Check the code and scheme before using any notes or papers.</p>
+    <p><a href="${escape(path)}">Search the Year ${year} collection</a>. Check the code and scheme before using any notes or papers.</p>
 ${subjectsByCode.filter((item) => item.year === Number(year)).map(subjectSection).join("\n")}
   </div>`).join("\n");
 

@@ -44,35 +44,37 @@ const cseFirst = (code, semester, continued = false) =>
 const cseFirstPair = (sem1, sem2, continued) => [cseFirst(sem1, 1, continued), cseFirst(sem2, 2, continued)];
 const yearTwoPair = (sem3, sem4) => [slot(sem3, "2023-24", 3), slot(sem4, "2023-24", 4)];
 
+// Search by verified editorial labels rather than embedding provider IDs
+// or guessing their opaque application mappings at build time.
+const catalogSearch = (label) => "/explore/search?q=" + encodeURIComponent(label);
 export const yearCollectionPaths = {
-  1: "/explore/f/1UhQBvgWrPLqVmOQDW9w9KjzQ66wo8Ym7/year-1",
-  2: "/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2",
+  1: catalogSearch("Year 1"),
+  2: catalogSearch("Year 2"),
 };
 
-const folder = (id, slug) => "/explore/f/" + id + "/" + slug;
-const subject = (id, name, aliases, rows, path) => ({ id, name, aliases, rows, path });
+const subject = (id, name, aliases, rows, path) => ({ id, name, aliases, rows, path: path ? catalogSearch(name) : undefined });
 
 const yearOne = [
   subject("engineering-mathematics-i", "Engineering Mathematics I", "maths i math 1 maths 1 mathematics 1 m1",
-    [first("BAS103", 1)], folder("18FKz2dsC50Lq0L18oH0Vq_9kgxLZK4tU", "maths-1")),
+    [first("BAS103", 1)], "/explore"),
   subject("engineering-mathematics-ii", "Engineering Mathematics II", "maths ii math 2 maths 2 mathematics 2 m2",
-    [first("BAS203", 2)], folder("1cbg9KOHXg6SWstncShOXhcqrNEeT9v-H", "math-2")),
+    [first("BAS203", 2)], "/explore"),
   subject("engineering-physics", "Engineering Physics", "physics",
-    commonPair("BAS101", "BAS201"), folder("1x4PkCTRuennYa4OZ-C5DMwvRmQIcjmTP", "physics")),
+    commonPair("BAS101", "BAS201"), "/explore"),
   subject("engineering-chemistry", "Engineering Chemistry", "chemistry",
-    commonPair("BAS102", "BAS202"), folder("15jQZmEl0nisTkLSN2ZC88NglfkBldO1L", "chemistry")),
+    commonPair("BAS102", "BAS202"), "/explore"),
   subject("fundamentals-of-electrical-engineering", "Fundamentals of Electrical Engineering", "basic electrical fee",
-    commonPair("BEE101", "BEE201"), folder("19uPdobmNPyoZMViJiU36IrUZj0I7Y366", "electrical")),
+    commonPair("BEE101", "BEE201"), "/explore"),
   subject("fundamentals-of-electronics-engineering", "Fundamentals of Electronics Engineering", "basic electronics",
-    commonPair("BEC101", "BEC201"), folder("1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe", "electronics")),
+    commonPair("BEC101", "BEC201"), "/explore"),
   subject("programming-for-problem-solving", "Programming for Problem Solving", "pps",
-    commonPair("BCS101", "BCS201"), folder("1DpzoABTobW-4CHbdckLyeAAJJp5Ly0zt", "pps")),
+    commonPair("BCS101", "BCS201"), "/explore"),
   subject("fundamentals-of-mechanical-engineering", "Fundamentals of Mechanical Engineering", "mechanics fme",
-    commonPair("BME101", "BME201"), folder("1E5yM68xuur9E2ZfuoQd9YIFy-Djc-VQ1", "mechanics")),
+    commonPair("BME101", "BME201"), "/explore"),
   subject("environment-and-ecology", "Environment and Ecology", "evs environment studies",
-    commonPair("BAS104", "BAS204"), folder("1vDjpp9dOEf4kOzjWOcqUs9t27gnLFT8y", "evs")),
+    commonPair("BAS104", "BAS204"), "/explore"),
   subject("soft-skills", "Soft Skills", "soft skill",
-    commonPair("BAS105", "BAS205"), folder("1LRoooDid1l6tO1a05tYhCkSu-pElJzBK", "soft-skills")),
+    commonPair("BAS105", "BAS205"), "/explore"),
   // Lab codes are separate courses, not aliases for the linked theory notes.
   subject("physics-lab", "Engineering Physics Lab", "practical", commonPair("BAS151", "BAS251")),
   subject("chemistry-lab", "Engineering Chemistry Lab", "practical", commonPair("BAS152", "BAS252")),
@@ -130,25 +132,25 @@ const yearOne = [
 
 const yearTwo = [
   subject("data-structures", "Data Structures", "data structure ds",
-    sem3("BCS301", "KCS301"), folder("1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7", "ds")),
+    sem3("BCS301", "KCS301"), "/explore"),
   subject("computer-organization-and-architecture", "Computer Organization and Architecture", "computer organisation and architecture coa",
-    sem3("BCS302", "KCS302"), folder("1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi", "coa")),
+    sem3("BCS302", "KCS302"), "/explore"),
   subject("discrete-structures-and-theory-of-logic", "Discrete Structures and Theory of Logic", "discrete structures discrete maths dstl",
-    sem3("BCS303", "KCS303"), folder("1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9", "dstl")),
+    sem3("BCS303", "KCS303"), "/explore"),
   subject("mathematics-iv", "Mathematics IV", "maths iv mathematics 4 maths 4 m4", [
     slot("BAS303", "2023-24", 3), slot("BAS403", "2023-24", 4),
     slot("KAS302", "2019-20", 3), slot("KAS402", "2019-20", 4),
-  ], folder("13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX", "m4")),
+  ], "/explore"),
   subject("technical-communication", "Technical Communication", "tc",
-    yearTwoPair("BAS301", "BAS401"), folder("17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL", "tc")),
+    yearTwoPair("BAS301", "BAS401"), "/explore"),
   subject("universal-human-values-and-professional-ethics", "Universal Human Values and Professional Ethics", "uhv",
-    yearTwoPair("BVE301", "BVE401"), folder("1rohugsK83exC5W9gprCo9iaf5r3ySxBE", "uhv")),
+    yearTwoPair("BVE301", "BVE401"), "/explore"),
   subject("cyber-security", "Cyber Security", "cybersecurity",
-    yearTwoPair("BCC301", "BCC401"), folder("18FebVpWpdxpbog3IV_gJfNAuJQtfM-CL", "cs")),
+    yearTwoPair("BCC301", "BCC401"), "/explore"),
   subject("python-programming", "Python Programming", "python",
-    yearTwoPair("BCC302", "BCC402"), folder("18yYQVCZELq0rpBS-Q8tSyyaQ9qKqq6Eb", "python")),
+    yearTwoPair("BCC302", "BCC402"), "/explore"),
   subject("web-designing-workshop", "Web Designing Workshop", "web design lab",
-    [slot("BCS353", "2023-24", 3)], folder("1zfpt6CtOVJs8-DtnciJFh1-VBzOcq3IA", "wd")),
+    [slot("BCS353", "2023-24", 3)], "/explore"),
   subject("ds-lab", "Data Structure Lab", "data structures ds practical", [slot("BCS351", "2023-24", 3)]),
   subject("ds-c-lab", "Data Structures Using C Lab", "data structure ds practical", [slot("KCS351", "2019-20", 3)]),
   subject("coa-lab", "Computer Organization and Architecture Lab", "coa practical", [slot("BCS352", "2023-24", 3)]),

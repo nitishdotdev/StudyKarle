@@ -103,6 +103,35 @@ function Card({ children, className }) {
   );
 }
 
+function PaymentDisclosure() {
+  return (
+    <section aria-label="Important information" className="mt-6 space-y-3 rounded-xl border border-border-subtle p-4 sm:p-5">
+      <h2 className="font-semibold text-text-primary">Important information</h2>
+      <div>
+        <h3 className="font-semibold text-text-primary">View-only access</h3>
+        <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
+          Your ₹9 payment provides online viewing access to protected educational materials for the applicable access period. Downloading original PDFs and direct Google Drive access are not included.
+        </p>
+      </div>
+      <div>
+        <h3 className="font-semibold text-text-primary">Educational purpose</h3>
+        <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
+          StudyKarle provides academic resources for educational and reference purposes only. Rights in third-party materials remain with their respective rights holders. StudyKarle does not claim ownership of third-party materials or guarantee their accuracy, completeness or official endorsement.
+        </p>
+      </div>
+      <div>
+        <h3 className="font-semibold text-text-primary">Content removal and support</h3>
+        <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
+          If you are a rights holder or have concerns regarding any educational material available on StudyKarle, please contact us through our official Contact &amp; Support page. We will review legitimate concerns and take appropriate action.
+        </p>
+        <Link to="/contact" className="mt-2 inline-flex min-h-[44px] items-center font-semibold text-primary underline">
+          Contact &amp; Support
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 export default function AccessPage() {
   const { isAdmin, isAuthenticated } = useAuth();
   // One payment page serves both audiences. Guests (no session) pay for the
@@ -264,7 +293,7 @@ export default function AccessPage() {
       form.append("screenshot", file);
       form.append("paymentReference", current.paymentReference);
       form.append("checkoutToken", current.checkoutToken);
-      form.append("driveId", resource);
+      form.append("driveId", current.resourceId || resource);
       return form;
     };
     submitGuestProof(build())
@@ -272,7 +301,7 @@ export default function AccessPage() {
         if (failure.code !== "CHECKOUT_TOKEN_EXPIRED") throw failure;
         return refreshGuestCheckout({
           reference: current.paymentReference,
-          driveId: resource,
+          driveId: current.resourceId || resource,
           checkoutToken: current.checkoutToken,
         }).then(function (refreshed) {
           current = refreshed;
@@ -392,6 +421,7 @@ export default function AccessPage() {
                   Uploading a screenshot never unlocks materials automatically. An administrator
                   reviews every payment.
                 </p>
+                <PaymentDisclosure />
                 {!available ? (
                   <p
                     className="mt-6 rounded-lg bg-error-container px-4 py-3 text-body-sm text-error"
@@ -478,6 +508,7 @@ export default function AccessPage() {
                 <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
                   Pay, then tap I have paid — complete setup.
                 </p>
+                <PaymentDisclosure />
                 <div className="mt-8 flex flex-col items-start gap-8 sm:flex-row">
                   {checkout.qrDataUrl ? (
                     <img

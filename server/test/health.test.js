@@ -318,6 +318,13 @@ test("cold real HTTP responds with local images before Cloudinary settles", asyn
       assert.equal(reply.headers.get("etag"), '"' + variant.sha + '"');
     }
   }
+  for (const pathname of ["/worksheets/not-published.pdf", "/worksheets/BCS302-cache-mapping.pdf",
+    "/worksheets/bcs302-cache-mapping.pdf/"]) {
+    const reply = await fetch("http://127.0.0.1:" + local.address().port + pathname, {
+      signal: AbortSignal.timeout(1500),
+    });
+    assert.equal(reply.status, 404);
+  }
   assert.equal(attempts, 2);
   // This would not be reached before the client deadlines if either real
   // HTTP response waited for the artificial upstream to settle.
@@ -336,4 +343,44 @@ test("cold real HTTP responds with local images before Cloudinary settles", asyn
   assert.equal(range.status, 206);
   assert.equal(range.headers.get("x-worksheet-image-source"), "local");
   assert.equal(attempts, 2);
+});
+
+test("error responses retain intended validation details and omit unexpected internal details", (t) => {
+  const handler = require("../src/middleware/errorHandler");
+  const logger = require("../src/utils/logger");
+  const ApiError = require("../src/utils/ApiError");
+  const env = require("../src/config/env");
+  const messages = [];
+  t.mock.method(logger, "error", (...args) => messages.push(args));
+  function render(error) {
+    const result = {};
+    const res = {
+      status(code) { result.status = code; return this; },
+      json(body) { result.body = body; return this; },
+    };
+    handler(error, { method: "GET", originalUrl: "/fixture?query=private-test-value" }, res, () => {});
+    return result;
+  }
+  const intended = render(ApiError.badRequest("Invalid field", [{ field: "email", message: "Required" }]));
+  assert.equal(intended.status, 400);
+  assert.deepEqual(intended.body.details, [{ field: "email", message: "Required" }]);
+  const fixtureError = Object.assign(new Error("Fixture error"), { details: { diagnostic: "private-test-value" } });
+  const priorMode = env.isProduction;
+  try {
+    env.isProduction = false;
+    const development = render(fixtureError);
+    assert.equal(development.status, 500);
+    assert.equal(development.body.details, undefined);
+    assert.equal(development.body.stack, fixtureError.stack);
+    assert.deepEqual(messages[0], ["Unhandled API request (HTTP 500)", fixtureError]);
+    env.isProduction = true;
+    const production = render(fixtureError);
+    assert.equal(production.status, 500);
+    assert.equal(production.body.message, "Something went wrong. Please try again.");
+    assert.equal(production.body.details, undefined);
+    assert.equal(production.body.stack, undefined);
+    assert.deepEqual(messages[1], ["Unhandled API request (HTTP 500)", undefined]);
+  } finally {
+    env.isProduction = priorMode;
+  }
 });

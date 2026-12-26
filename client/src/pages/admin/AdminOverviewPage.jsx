@@ -196,11 +196,6 @@ export default function AdminOverviewPage() {
                       : ''}
                   </p>
                 )}
-                {syncState.data && syncState.data.configured && (
-                  <p className="text-body-sm text-text-muted mt-1 truncate">
-                    Folder id: {syncState.data.rootFolderId}
-                  </p>
-                )}
               </div>
               <div className="flex gap-3">
                 <Button

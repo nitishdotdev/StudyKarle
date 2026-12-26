@@ -8,6 +8,7 @@ import { getPreviewUrl } from '../../api/notesApi';
 import Spinner from '../common/Spinner';
 import ErrorState from '../common/ErrorState';
 import { readPdfPosition, savePdfPosition } from '../../utils/pdfPositionStore';
+import { PDF_OPTIONS, MAX_PREVIEW_PAGES, canRenderPdfPageCount, unsupportedPdfMessage } from "../../utils/pdfPreviewPolicy.mjs";
 
 // ------------------------------------------------------------------
 // PDF.js worker
@@ -16,7 +17,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 // Stable options reference — react-pdf warns (and reloads the document) if
 // this object's identity changes between renders.
-const PDF_OPTIONS = { withCredentials: true };
+// Stable PDF_OPTIONS are imported from the bounded viewer policy.
 
 // Memoized single page. Only re-renders when its own slice of props changes
 // (visibility, width, aspect), not when sibling pages render.
@@ -41,6 +42,7 @@ const PdfPage = React.memo(function PdfPage({
           width={pageWidth}
           renderTextLayer={true}
           renderAnnotationLayer={true}
+          renderForms={false}
           onRenderSuccess={onRenderSuccess}
           loading={
             <div
@@ -219,6 +221,11 @@ export default function PdfPreview({
   );
 
   const onDocumentLoadSuccess = useCallback(function ({ numPages: np }) {
+    if (!canRenderPdfPageCount(np)) {
+      setNumPages(null);
+      setError("This PDF exceeds the supported preview limit of " + MAX_PREVIEW_PAGES + " pages or has an invalid page count. Contact StudyKarle support.");
+      return;
+    }
     setNumPages(np);
     const savedPage = restoredPageRef.current;
     const startPage =
@@ -242,6 +249,12 @@ export default function PdfPreview({
 
   const onDocumentLoadError = useCallback(
     function (err) {
+      const unsupported = unsupportedPdfMessage(err);
+      if (unsupported) {
+        setNumPages(null);
+        setError(unsupported);
+        return;
+      }
       if (!fallbackTriedRef.current) {
         // Range/streaming load failed (e.g. proxy without Range support) —
         // fall back to downloading the full file as an ArrayBuffer, which is
@@ -322,6 +335,11 @@ export default function PdfPreview({
             <Document
               file={file}
               options={PDF_OPTIONS}
+              externalLinkTarget="_blank"
+              externalLinkRel="noopener noreferrer nofollow"
+              onPassword={function () {
+                setError("Password-protected PDFs cannot be opened here. Contact StudyKarle support.");
+              }}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
               onLoadProgress={handleLoadProgress}

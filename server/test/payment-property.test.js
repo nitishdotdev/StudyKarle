@@ -4,9 +4,7 @@
 //  - Any change to the token's decoded bytes invalidates the token (the signature binds
 //    the content).
 //  - The charged amount is ₹9 whatever the environment says.
-// Known gap, recorded as todo: the base64url signature has non-canonical spellings that
-// decode to the same bytes, so more than one string verifies. This sits in the payment
-// area, so it is recorded and not changed here.
+// Issued tokens have canonical base64url encoding; alternate encodings are rejected.
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "payment_property_jwt_secret_for_tests_only";
@@ -34,14 +32,16 @@ const textArb = fc.oneof(
   fc.tuple(fc.constantFrom("SK-", "sk-", "drive-", "file-"), fc.array(fc.constantFrom(..."0123456789abcdef".split("")), { minLength: 1, maxLength: 16 }).map((a) => a.join(""))).map((t) => t[0] + t[1])
 );
 
+const uuidArb = fc.constantFrom("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222");
+
 test("a checkout token verifies only for the reference and resource it was issued for", function () {
   fc.assert(
-    fc.property(textArb, textArb, textArb, textArb, (ref, drv, otherRef, otherDrv) => {
+    fc.property(textArb, uuidArb, textArb, uuidArb, (ref, drv, otherRef, otherDrv) => {
       const issued = svc.issueCheckoutToken(ref, drv);
       const same = svc.verifyCheckoutToken(issued.token, ref, drv);
       assert.equal(same.ok, true);
       assert.equal(same.payload.ref, ref);
-      assert.equal(same.payload.drv, drv);
+      assert.equal(same.payload.resource, drv);
       if (otherRef !== ref) {
         assert.equal(svc.verifyCheckoutToken(issued.token, otherRef, drv).ok, false);
       }
@@ -56,7 +56,7 @@ test("a checkout token verifies only for the reference and resource it was issue
 
 test("changing the decoded token content always invalidates the token", function () {
   fc.assert(
-    fc.property(textArb, textArb, fc.nat({ max: 10000 }), fc.constantFrom(...BASE64URL.split("")), (ref, drv, pos, replacement) => {
+    fc.property(textArb, uuidArb, fc.nat({ max: 10000 }), fc.constantFrom(...BASE64URL.split("")), (ref, drv, pos, replacement) => {
       const issued = svc.issueCheckoutToken(ref, drv);
       const [body, sig] = issued.token.split(".");
       // Mutate one character of the payload and keep the signature unchanged.
@@ -85,16 +85,17 @@ test("the charged amount is ₹9 whatever the environment amount says", function
   );
 });
 
-// Known gap, not fixed: a signature's final base64url character carries two padding bits,
-// so up to three other characters decode to the same 32 bytes and verify. Recorded here
-// as todo; the token grants no access on its own (it binds a reference to a resource).
-test("the signature has one canonical spelling (known gap: todo)", { todo: "non-canonical base64url signature accepted; not fixed (payment area)" }, function () {
-  const issued = svc.issueCheckoutToken("SK-0123456789ABCDEF", "drive-file-1");
+test("verification accepts only the canonical spelling of the signature", function () {
+  const issued = svc.issueCheckoutToken("SK-0123456789ABCDEF", "11111111-1111-4111-8111-111111111111");
   const [body, sig] = issued.token.split(".");
   const sigBytes = Buffer.from(sig, "base64url");
   const alternates = BASE64URL.split("").filter((c) => c !== sig.slice(-1)).filter((c) => {
     const candidate = sig.slice(0, -1) + c;
     return Buffer.from(candidate, "base64url").equals(sigBytes);
   });
-  assert.equal(alternates.length, 0, "alternate spellings of the signature: " + alternates.join(","));
+  assert.equal(svc.verifyCheckoutToken(issued.token, "SK-0123456789ABCDEF", "11111111-1111-4111-8111-111111111111").ok, true);
+  for (const alternate of alternates) {
+    assert.equal(svc.verifyCheckoutToken(body + "." + sig.slice(0, -1) + alternate,
+      "SK-0123456789ABCDEF", "11111111-1111-4111-8111-111111111111").ok, false);
+  }
 });

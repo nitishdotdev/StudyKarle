@@ -43,7 +43,7 @@ StudyKarle solves one problem: students waste time hunting for reliable study ma
 
 ### Backend (`server/`)
 
-- **Node.js 20** · **Express 4**
+- **Node.js 24.24.0 LTS** (preferred; Node.js 22.24.0 LTS qualification matrix) · **Express 4**
 - **PostgreSQL** with **Knex** query builder and migrations
 - **Google Drive API** (content sync)
 - JWT auth with HTTP-only cookies · bcrypt · rate limiting · express-validator
@@ -51,8 +51,8 @@ StudyKarle solves one problem: students waste time hunting for reliable study ma
 
 ### Frontend (`client/`)
 
-- **React 18** · **Vite 2**
-- **React Router 6** · **Tailwind CSS 3**
+- **React 18** · **Vite 6**
+- **React Router 7** · **Tailwind CSS 3**
 - **Axios** · **react-pdf** (pdf.js) for previews
 
 ## Architecture
@@ -197,7 +197,7 @@ Admins can use **Course Publications** to choose which synced course folders and
 ### Backend (`server/`)
 
 - `npm start` — production mode
-- `npm run dev` — development mode (nodemon)
+- `npm run dev` — development mode (native Node.js watch; use the pinned supported LTS runtime)
 - `npm run migrate` — apply pending migrations
 - `npm run migrate:rollback` — roll back the last batch
 - `npm run seed` — seed baseline data

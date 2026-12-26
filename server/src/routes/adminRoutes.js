@@ -18,16 +18,38 @@ const {
   updateSubjectValidator,
 } = require("../validators/subjectValidators");
 const constants = require("../config/constants");
+const ApiError = require("../utils/ApiError");
+const { MAX_BULK_FILES, uploadMetadata, uploadBudget } = require("../utils/adminUploadInput");
 const { authenticatedActionLimiter, sensitiveActionLimiter, credentialDeliveryLimiter } = require("../middleware/rateLimiter");
 
+const { createAdminUploadAdmission } = require("../middleware/adminUploadAdmission");
+
 const router = express.Router();
+const adminUploads = createAdminUploadAdmission();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: constants.MAX_UPLOAD_BYTES },
+  limits: { fieldNestingDepth: 0, fieldArrayIndexLimit: 0, fieldNameSize: 100, fileSize: constants.MAX_UPLOAD_BYTES, files: MAX_BULK_FILES, fields: 5, fieldSize: 8192, parts: MAX_BULK_FILES + 6 },
 });
 
+function parseAdminUpload(parser) {
+  return function parseNoteForm(req, res, next) {
+    return parser(req, res, error => {
+      if (error instanceof multer.MulterError) {
+        return next(error.code === "LIMIT_FILE_SIZE"
+          ? new ApiError(413, "Note PDFs must be 25 MiB or smaller.")
+          : ApiError.badRequest("The note upload exceeds its form limits."));
+      }
+      return next(error);
+    });
+  };
+}
+
 router.use(authenticate, authorize("admin"), authenticatedActionLimiter);
+router.use(["/payments", "/semester-access"], (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 
 router.get("/stats", adminController.stats);
 router.get("/activity", adminController.activity);
@@ -39,19 +61,26 @@ router.get("/drive-sync/status", adminController.driveSyncStatus);
 router.post("/drive-sync", adminController.triggerDriveSync);
 
 router.get("/notes", adminController.listNotes);
+router.get("/notes/upload-operations", adminController.listUploadOperations);
 router.post(
   "/notes",
-  upload.single("file"),
+  adminUploads.admit,
+  parseAdminUpload(upload.single("file")),
+  uploadBudget(true),
+  uploadMetadata(true),
   createNoteValidator,
   validate,
-  adminController.createNote
+  adminUploads.run(adminController.createNote)
 );
 router.post(
   "/notes/bulk-upload",
-  upload.array("files", 50),
+  adminUploads.admit,
+  parseAdminUpload(upload.array("files", MAX_BULK_FILES)),
+  uploadBudget(false),
+  uploadMetadata(false),
   bulkUploadValidator,
   validate,
-  adminController.bulkUploadNotes
+  adminUploads.run(adminController.bulkUploadNotes)
 );
 router.patch(
   "/notes/:id",

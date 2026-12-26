@@ -22,6 +22,7 @@ test("accepts JPEG screenshots under the size limit", function () {
   });
   assert.equal(result.ok, true);
   assert.equal(result.mimeType, "image/jpeg");
+  assert.equal(result.originalName, "payment-proof.jpg");
 });
 
 test("accepts PNG screenshots", function () {
@@ -32,6 +33,7 @@ test("accepts PNG screenshots", function () {
     size: PNG.length,
   });
   assert.equal(result.ok, true);
+  assert.equal(result.originalName, "payment-proof.png");
 });
 
 test("accepts WEBP screenshots", function () {
@@ -42,6 +44,7 @@ test("accepts WEBP screenshots", function () {
     size: WEBP.length,
   });
   assert.equal(result.ok, true);
+  assert.equal(result.originalName, "payment-proof.webp");
 });
 
 test("rejects missing files", function () {
@@ -88,4 +91,10 @@ test("rejects SVG", function () {
     size: svg.length,
   });
   assert.equal(result.ok, false);
+});
+
+test("payment proof size must describe its actual bytes and media type must be scalar", () => {
+  assert.equal(validatePaymentProof({ buffer: JPEG, size: JPEG.length - 1, mimeType: "image/jpeg" }).ok, false);
+  assert.equal(validatePaymentProof({ buffer: JPEG, size: String(JPEG.length), mimeType: "image/jpeg" }).ok, false);
+  assert.equal(validatePaymentProof({ buffer: JPEG, size: JPEG.length, mimeType: ["image/jpeg"] }).ok, false);
 });

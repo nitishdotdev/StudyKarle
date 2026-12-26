@@ -43,9 +43,13 @@ const physicsGroup = [...guides.values()].find(({ target }) => target.slug === "
 for (const [subject] of physicsGroup.sections[0].links) {
   register({ id: "subject-fixture-child-" + subject.slug, slug: "unit-fixture", parent: subject, kind: "folder" });
 }
+const { randomUUID } = require("node:crypto");
+const mapping = new Map([...fixtures.keys(), process.env.GOOGLE_DRIVE_FOLDER_ID].map(raw => [raw, randomUUID()]));
+const opaque = raw => mapping.get(raw);
 let server, origin, seeded = false;
 before(async () => {
   await db("drive_nodes").insert([...fixtures.values()]);
+  await db("drive_resource_ids").insert([...mapping].map(([storage_id, resource_id]) => ({ storage_id, resource_id })));
   seeded = true;
   server = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
@@ -54,12 +58,15 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   try {
-    if (seeded) await db("drive_nodes").whereIn("drive_id", [...fixtures.keys()]).del();
+    if (seeded) {
+      await db("drive_nodes").whereIn("drive_id", [...fixtures.keys()]).del();
+      await db("drive_resource_ids").whereIn("storage_id", [...mapping.keys()]).del();
+    }
   } finally {
     await db.destroy();
   }
 });
-const route = (ref) => "/seo/" + ref.kind.replace("file", "resource") + "/" + ref.id + "/" + ref.slug;
+const route = (ref) => "/seo/" + ref.kind.replace("file", "resource") + "/" + opaque(ref.id) + "/" + ref.slug;
 
 test("all verified guides agree in public HTML and metadata, with canonical gated links", async () => {
   assert.equal(guides.size, 11);
@@ -71,7 +78,7 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     const response = await fetch(origin + route(target));
     assert.equal(response.status, 200, target.slug);
     const html = await response.text();
-    const url = origin + "/api/public/library/" + (target.kind === "folder" ? "nodes/" : "files/") + target.id;
+    const url = origin + "/api/public/library/" + (target.kind === "folder" ? "nodes/" : "files/") + opaque(target.id);
     const { data: { seo } } = await (await fetch(url)).json();
     assert.equal(seo.studySections?.length, sections.length, target.slug);
     assert.equal((html.match(/<h1>/g) || []).length, 1);
@@ -107,7 +114,7 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
       assert.equal((html.match(/>Open File<\/a>/g) || []).length, 1);
       assert.ok(html.indexOf(">Open File<") < html.indexOf('id="file-topics"'));
       assert.equal(seo.extraGraph.find(n => n["@type"] === "LearningResource").description, summary.intro);
-      assert.ok(html.includes('/access/guest?resource=' + target.id + '">Open File</a>'));
+      assert.ok(html.includes('/access/guest?resource=' + opaque(target.id) + '">Open File</a>'));
     }
     if (target.kind === "folder") {
       assert.match(html, /href="#folder-contents"[\s\S]+id="folder-contents"/);
@@ -115,7 +122,7 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     if (target.slug === "sem-1-physics-group") {
       assert.match(html, /<h2>Semester 1 subject notes<\/h2>/);
       assert.equal(seo.studySections[0].links.length, 5);
-      assert.doesNotMatch(sitemap, /1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR\/notes<\/loc>/);
+      assert.ok(!sitemap.includes(opaque("1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR") + "/notes</loc>"));
     }
     if (target.slug === "coa") {
       assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);
@@ -128,12 +135,12 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     if (target.slug === "ds") {
       assert.match(html, /BCS301 revision roadmap/);
       assert.match(html, /BCS301 Unit 2 practice: trace a circular queue[\s\S]+Answer: 56, 78, 90, 21 in that order\./);
-      assert.match(html, /href="\/explore\/f\/11nTiupTAjO10IvyO4oJL039VWDjGzK2h\/quesn">Choose a Data Structures exam paper/);
+      assert.ok(html.includes('href="/explore/f/' + opaque("11nTiupTAjO10IvyO4oJL039VWDjGzK2h") + '/quesn">Choose a Data Structures exam paper'));
       assert.doesNotMatch(html, /2022–23/);
     }
     if (target.slug === "quesn") {
       assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
-      assert.match(html, /href="\/explore\/f\/1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7\/ds">Try the original BCS301 circular queue exercise<\/a>/);
+      assert.ok(html.includes('href="/explore/f/' + opaque("1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7") + '/ds">Try the original BCS301 circular queue exercise</a>'));
     }
     if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
     if (target.slug === "dstl") {
@@ -165,15 +172,15 @@ test("old slugs still redirect once, and replaced or moved files cannot inherit 
     ["1estzQUfJYkz0I4HCxUfDFk3ZmzfKZmAh", "coa-unit-01-pdf", "unit-1-introduction-bitwise-learning-pdf"],
     ["1dBjTxpPqdgLf6mYrdvKkBEgYo-55UQ1a", "coa-unit-2-notes-pdf", "unit-2-notes-pdf"],
   ]) {
-    const res = await fetch(origin + "/seo/resource/" + id + "/" + oldSlug, { redirect: "manual" });
+    const res = await fetch(origin + "/seo/resource/" + opaque(id) + "/" + oldSlug, { redirect: "manual" });
     assert.equal(res.status, 301);
-    assert.equal(res.headers.get("location"), "/resource/" + id + "/" + expected);
+    assert.equal(res.headers.get("location"), "/resource/" + opaque(id) + "/" + expected);
     const file = () => db("drive_nodes").where("drive_id", id);
     const original = fixtures.get(id);
     try {
       for (const changed of [{ modified_time: null }, { mime_type: "text/plain" }, { parent_drive_id: "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9" }]) {
         await file().update({ ...original, ...changed });
-        const html = await (await fetch(origin + "/seo/resource/" + id + "/" + expected)).text();
+        const html = await (await fetch(origin + "/seo/resource/" + opaque(id) + "/" + expected)).text();
         assert.doesNotMatch(html, /<div data-study-guide|id="file-topics"/);
         assert.match(html, /Open File/);
       }
@@ -186,7 +193,7 @@ test("a moved exam paper cannot stay linked under the old subject", async () => 
   const file = () => db("drive_nodes").where("drive_id", id);
   try {
     await file().update({ parent_drive_id: "1Cm35XzybZTvWEv1MVezxxnHDtq4e4QLo" });
-    const html = await (await fetch(origin + "/seo/folder/1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9/dstl")).text();
+    const html = await (await fetch(origin + "/seo/folder/" + opaque("1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9") + "/dstl")).text();
     assert.doesNotMatch(html, /2025–26 · BCS303|<h2>DSTL previous-year/);
     assert.match(html, /<h2>Revision by topic/);
   } finally { await file().update(fixtures.get(id)); }

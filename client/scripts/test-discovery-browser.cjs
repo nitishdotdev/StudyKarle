@@ -417,6 +417,45 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
   assert.match(writes[1][1], /fixture-quote/);
 });
 
+for (const student of [false, true]) {
+  for (const mobile of [false, true]) {
+    test(`payment disclosure precedes payment for ${student ? "student" : "guest"} on ${mobile ? "mobile" : "desktop"}`, async (t) => {
+      const { page, writes } = await fixture(t, { student, mobile });
+      await page.route("**/api/payments/offer", route => route.fulfill({
+        json: { success: true, data: { status: "none", available: true, hasAccess: false } },
+      }));
+      let checkoutRequests = 0;
+      await page.route("**/api/payments/" + (student ? "checkout" : "guest/checkout"), route => {
+        checkoutRequests += 1;
+        return route.fulfill({
+          json: { success: true, data: { amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee",
+            paymentReference: "SK-FIXTURE", upiUri: "upi://pay?pa=fixture@upi", checkoutToken: "fixture-quote",
+            ...(mobile ? { qrDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dUAAAAASUVORK5CYII=" } : {}) } },
+        });
+      });
+      await page.goto(origin + (student ? "/access" : "/access/guest?resource=" + file.nodeId));
+      const disclosure = page.getByRole("region", { name: "Important information" });
+      const payment = page.getByRole("button", { name: "Continue to payment · ₹9" });
+      await disclosure.waitFor();
+      assert.match(await disclosure.innerText(), /Downloading original PDFs and direct Google Drive access are not included/);
+      assert.match(await disclosure.innerText(), /Rights in third-party materials remain with their respective rights holders/);
+      assert.equal(await disclosure.getByRole("link", { name: "Contact & Support" }).getAttribute("href"), "/contact");
+      assert.ok((await disclosure.boundingBox()).y + (await disclosure.boundingBox()).height <= (await payment.boundingBox()).y);
+      assert.deepEqual(writes, []);
+      assert.equal(checkoutRequests, 0);
+      await payment.click();
+      await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
+      await disclosure.waitFor();
+      assert.equal(checkoutRequests, 1);
+      const paymentControl = mobile
+        ? page.getByRole("img", { name: "UPI payment QR code" })
+        : page.getByRole("link", { name: "Open UPI app" });
+      const notice = await disclosure.boundingBox();
+      assert.ok(notice.y + notice.height <= (await paymentControl.boundingBox()).y);
+    });
+  }
+}
+
 test("guest mobile navigation is exact, Settings holds Help & Support, and Community Upload requires login", async (t) => {
   const { page, writes } = await fixture(t, { mobile: true });
   await page.goto(origin + "/explore");

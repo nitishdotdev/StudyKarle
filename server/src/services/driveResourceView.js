@@ -33,4 +33,4 @@ function breadcrumbView(ancestors, identities) {
   }));
 }
 
-module.exports = { resourceView, breadcrumbView };
+module.exports = { mappedId, resourceView, breadcrumbView };

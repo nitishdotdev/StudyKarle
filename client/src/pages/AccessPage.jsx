@@ -293,7 +293,7 @@ export default function AccessPage() {
       form.append("screenshot", file);
       form.append("paymentReference", current.paymentReference);
       form.append("checkoutToken", current.checkoutToken);
-      form.append("driveId", resource);
+      form.append("driveId", current.resourceId || resource);
       return form;
     };
     submitGuestProof(build())
@@ -301,7 +301,7 @@ export default function AccessPage() {
         if (failure.code !== "CHECKOUT_TOKEN_EXPIRED") throw failure;
         return refreshGuestCheckout({
           reference: current.paymentReference,
-          driveId: resource,
+          driveId: current.resourceId || resource,
           checkoutToken: current.checkoutToken,
         }).then(function (refreshed) {
           current = refreshed;

@@ -1,6 +1,6 @@
 import useAuth from "./hooks/useAuth";
 import React, { lazy, Suspense } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import { CatalogStartup } from "./components/seo/InitialCatalog";
 import OrganicAnalytics from "./components/seo/OrganicAnalytics";
 
@@ -124,6 +124,17 @@ function SuspenseRoute({ children }) {
   );
 }
 
+// Old provider-ID bookmarks lead to the general browse entry, never to a
+// permanent raw-ID resolver. Private administrator Office slots remain
+// separate, non-provider identifiers with their original server-side gate.
+function ApplicationResourceRoute({ children, fallback = "/explore", allowOfficeSlot = false }) {
+  const { nodeId } = useParams();
+  const { isAdmin } = useAuth();
+  const uuid = typeof nodeId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nodeId);
+  const office = allowOfficeSlot && isAdmin && ["private-office-bfs-docx", "private-office-bfs-pptx"].includes(nodeId);
+  return uuid || office ? children : <Navigate to={fallback} replace />;
+}
+
 export default function App() {
   const { isAdmin, isAuthenticated } = useAuth();
   return (
@@ -143,10 +154,10 @@ export default function App() {
         <Route path="/drive/share/:token" element={<SuspenseRoute><DriveSharePage /></SuspenseRoute>} />
       </Route>
       <Route path="/explore" element={<SuspenseRoute><DashboardPage /></SuspenseRoute>} />
-      <Route path="/explore/f/:nodeId/:slug" element={<SuspenseRoute><DashboardPage /></SuspenseRoute>} />
+      <Route path="/explore/f/:nodeId/:slug" element={<ApplicationResourceRoute><SuspenseRoute><DashboardPage /></SuspenseRoute></ApplicationResourceRoute>} />
       <Route path="/settings" element={isAuthenticated ? <Navigate to="/profile" replace /> : <SuspenseRoute><GuestSettingsPage /></SuspenseRoute>} />
       <Route path="/explore/search" element={<SuspenseRoute><PublicSearchPage /></SuspenseRoute>} />
-      <Route path="/resource/:nodeId/:slug" element={<SuspenseRoute><PublicResourcePage /></SuspenseRoute>} />
+      <Route path="/resource/:nodeId/:slug" element={<ApplicationResourceRoute><SuspenseRoute><PublicResourcePage /></SuspenseRoute></ApplicationResourceRoute>} />
       <Route path="/access/guest" element={<SuspenseRoute><AccessPage /></SuspenseRoute>} />
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<SuspenseRoute><LoginPage /></SuspenseRoute>} />
@@ -177,7 +188,7 @@ export default function App() {
         path="/drive/folder/:nodeId"
         element={
           <ProtectedRoute>
-            <SuspenseRoute><DriveBrowsePage /></SuspenseRoute>
+            <ApplicationResourceRoute fallback="/drive"><SuspenseRoute><DriveBrowsePage /></SuspenseRoute></ApplicationResourceRoute>
           </ProtectedRoute>
         }
       />
@@ -185,7 +196,7 @@ export default function App() {
         path="/drive/file/:nodeId"
         element={
           <ProtectedRoute>
-            <SuspenseRoute><DriveFilePage /></SuspenseRoute>
+            <ApplicationResourceRoute fallback="/drive" allowOfficeSlot><SuspenseRoute><DriveFilePage /></SuspenseRoute></ApplicationResourceRoute>
           </ProtectedRoute>
         }
       />

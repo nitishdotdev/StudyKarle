@@ -17,6 +17,9 @@
 const { createHash } = require("node:crypto");
 const { resourceETag } = require("../utils/cryptoHash");
 const driveNodeService = require("../services/driveNodeService");
+const appResource = require("../services/applicationResourceView");
+const identities = require("../models/driveResourceIdModel");
+const { mappedId } = require("../services/driveResourceView");
 const driveNodeModel = require("../models/driveNodeModel");
 const driveShareModel = require("../models/driveShareModel");
 const driveShareService = require("../services/driveShareService");
@@ -35,13 +38,13 @@ module.exports = {
   listRoot: asyncHandler(async function (req, res) {
     const data = await driveNodeService.listRoot();
     await decorateListing(req.user, data);
-    return ApiResponse.ok(res, data);
+    return ApiResponse.ok(res, await appResource.listing(data));
   }),
 
   listFolder: asyncHandler(async function (req, res) {
     const data = await driveNodeService.listFolder(req.params.nodeId);
     await decorateListing(req.user, data);
-    return ApiResponse.ok(res, data);
+    return ApiResponse.ok(res, await appResource.listing(data));
   }),
 
   getFile: asyncHandler(async function (req, res) {
@@ -75,7 +78,7 @@ module.exports = {
       data.node.previewKind = policy?.kind || "unavailable";
       data.node.previewMimeType = policy?.mime || null;
     }
-    return ApiResponse.ok(res, data);
+    return ApiResponse.ok(res, await appResource.listing(data));
   }),
 
   thumbnail: asyncHandler(async function (req, res) {
@@ -238,9 +241,11 @@ module.exports = {
     const share = await driveShareService.resolveActiveToken(req.params.token);
     const node = await findFileOrThrow(share.drive_id);
     await denyProtectedPublicShare(node);
+    const ids = await identities.publicIds([node.drive_id]);
+    res.setHeader("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, {
       node: {
-        nodeId: node.drive_id,
+        nodeId: mappedId(node.drive_id, ids),
         name: node.name,
         mimeType: node.mime_type,
         sizeBytes: node.size_bytes ? Number(node.size_bytes) : null,

@@ -37,12 +37,14 @@ const viewHistoryModel = require("../src/models/viewHistoryModel");
 const tokenService = require("../src/services/tokenService");
 const driveService = require("../src/services/driveService");
 const app = require("../src/app");
+const resourceIds = require("../src/models/driveResourceIdModel");
 
 let server;
 let port;
 let admin;
 let student;
 let driveFileId;
+let applicationFileId;
 let noteId;
 let orphanPdfId; // drive id with no row in drive_nodes (simulates a deleted PDF)
 
@@ -99,6 +101,9 @@ async function seedData() {
     depth: 1,
     path: "DBMS Unit 1 Notes.pdf",
   });
+
+  await resourceIds.ensure([driveFileId]);
+  applicationFileId = (await resourceIds.publicIds([driveFileId])).get(driveFileId);
 
   const note = (
     await db("notes")
@@ -447,21 +452,21 @@ test("drive preview and download record activity only on success", async functio
   streamFileStub(true);
   // Hit the preview endpoint several times (simulating pdf.js Range requests /
   // React re-renders / remounts). Dedup must collapse them into one open.
-  const preview1 = await api("GET", "/api/drive/files/" + driveFileId + "/preview", {
+  const preview1 = await api("GET", "/api/drive/files/" + applicationFileId + "/preview", {
     user: student,
   });
-  const preview2 = await api("GET", "/api/drive/files/" + driveFileId + "/preview", {
+  const preview2 = await api("GET", "/api/drive/files/" + applicationFileId + "/preview", {
     user: student,
   });
-  const preview3 = await api("GET", "/api/drive/files/" + driveFileId + "/preview", {
+  const preview3 = await api("GET", "/api/drive/files/" + applicationFileId + "/preview", {
     user: student,
   });
   assert.equal(preview1.status, 200);
   assert.equal(preview2.status, 200);
   assert.equal(preview3.status, 200);
 
-  const download = await api("GET", "/api/drive/files/" + driveFileId + "/download", {
-    user: student,
+  const download = await api("GET", "/api/drive/files/" + applicationFileId + "/download", {
+    user: admin,
   });
   assert.equal(download.status, 200);
 
@@ -477,7 +482,7 @@ test("drive preview and download record activity only on success", async functio
 
 test("failed preview does not create a false open event", async function () {
   streamFileStub(false);
-  const res = await api("GET", "/api/drive/files/" + driveFileId + "/preview", {
+  const res = await api("GET", "/api/drive/files/" + applicationFileId + "/preview", {
     user: student,
   });
   assert.equal(res.status, 500);
@@ -490,8 +495,8 @@ test("failed preview does not create a false open event", async function () {
 
 test("failed download does not create a false download event", async function () {
   streamFileStub(false);
-  const res = await api("GET", "/api/drive/files/" + driveFileId + "/download", {
-    user: student,
+  const res = await api("GET", "/api/drive/files/" + applicationFileId + "/download", {
+    user: admin,
   });
   assert.equal(res.status, 500);
 
@@ -505,7 +510,7 @@ test("legacy note preview and download record activity", async function () {
   streamFileStub(true);
   const preview = await api("GET", "/api/notes/" + noteId + "/preview", { user: student });
   assert.equal(preview.status, 200);
-  const download = await api("GET", "/api/notes/" + noteId + "/download", { user: student });
+  const download = await api("GET", "/api/notes/" + noteId + "/download", { user: admin });
   assert.equal(download.status, 200);
 
   const got = await waitForActivityRows([
@@ -522,13 +527,13 @@ test("creating a share link records pdf_shared; mere listing does not", async fu
   streamFileStub(true);
 
   // Listing shares / viewing the file must NOT create a share event.
-  await api("GET", "/api/drive/files/" + driveFileId + "/share", { user: student });
+  await api("GET", "/api/drive/files/" + applicationFileId + "/share", { user: student });
   let count = await db("pdf_activity").where({ activity_type: "pdf_shared" }).count("id as c").first();
   assert.equal(Number(count.c), 0);
 
   const created = await api(
     "POST",
-    "/api/drive/files/" + driveFileId + "/share",
+    "/api/drive/files/" + applicationFileId + "/share",
     { user: student, body: { permission: "preview" }, headers: { "X-Requested-With": "XMLHttpRequest" } }
   );
   assert.equal(created.status, 201);
@@ -552,6 +557,7 @@ test("admin can retrieve activity; student gets 403; anonymous gets 401", async 
   assert.ok(Array.isArray(asAdmin.body.data));
   assert.equal(asAdmin.body.data.length, 1);
   assert.equal(asAdmin.body.data[0].userName, "Nitish Singh");
+  assert.equal(asAdmin.body.data[0].pdfId, applicationFileId);
 
   const asStudent = await api("GET", "/api/admin/pdf-activity", { user: student });
   assert.equal(asStudent.status, 403);

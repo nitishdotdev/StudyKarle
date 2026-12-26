@@ -27,6 +27,19 @@ function stubRel(rel, exports) {
 const users = new Map();
 let nextUserId = 1;
 const driveNodes = new Map();
+// Explicit fixture mapping; never derives production application UUIDs from
+// storage IDs. Random IDs stay stable for this test process.
+const fixtureIds = new Map();
+function fixtureId(raw) {
+  if (!fixtureIds.has(raw)) fixtureIds.set(raw, require("node:crypto").randomUUID());
+  return fixtureIds.get(raw);
+}
+stubRel("models/driveResourceIdModel.js", {
+  async publicIds(ids) { return new Map(ids.filter(id => id && (id === "root-folder" || driveNodes.has(id))).map(id => [id, fixtureId(id)])); },
+  async storageIdFor(uuid) { return [...fixtureIds].find(([raw, id]) => id === uuid && (raw === "root-folder" || driveNodes.has(raw)))?.[0] || null; },
+  async ensure(ids) { for (const id of ids) fixtureId(id); },
+});
+
 const shares = new Map();
 let nextShareId = 1;
 const notes = new Map();
@@ -750,7 +763,7 @@ async function authedGet(user, urlPath) {
 
 test("unpaid student cannot preview a protected Drive file", async function () {
   const student = await createStudent("Unpaid");
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/preview");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/preview"));
   assert.equal(res.status, 402);
   assert.equal(res.json.success, false);
   assert.equal(res.json.details.code, "PAYMENT_REQUIRED");
@@ -759,7 +772,7 @@ test("unpaid student cannot preview a protected Drive file", async function () {
 
 test("unpaid student cannot download a protected Drive file", async function () {
   const student = await createStudent("UnpaidDl");
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/download");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/download"));
   assert.equal(res.status, 402);
   assert.equal(streamedFiles.length, 0);
 });
@@ -772,7 +785,7 @@ test("pending payment does not unlock protected preview", async function () {
     amount_rupees: 9,
     status: "pending",
   });
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/preview");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/preview"));
   assert.equal(res.status, 402);
   assert.equal(res.json.details.code, "PAYMENT_PENDING");
   assert.equal(streamedFiles.length, 0);
@@ -786,7 +799,7 @@ test("rejected payment does not unlock protected preview", async function () {
     amount_rupees: 9,
     status: "rejected",
   });
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/preview");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/preview"));
   assert.equal(res.status, 402);
   assert.equal(res.json.details.code, "PAYMENT_REJECTED");
 });
@@ -803,7 +816,7 @@ test("approved unexpired student can preview protected material", async function
     payment_request_id: pay.id,
     ends_at: new Date("2099-12-31T18:30:00.000Z"),
   });
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/preview");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/preview"));
   assert.equal(res.status, 200);
   assert.match(res.body, /%PDF/);
   assert.equal(streamedFiles[0], "y1-pdf");
@@ -821,7 +834,7 @@ test("approved student still cannot download protected material", async function
     payment_request_id: pay.id,
     ends_at: new Date("2099-12-31T18:30:00.000Z"),
   });
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/download");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/download"));
   assert.equal(res.status, 403);
   assert.equal(streamedFiles.length, 0);
 });
@@ -838,7 +851,7 @@ test("expired entitlement cannot preview protected material", async function () 
     payment_request_id: pay.id,
     ends_at: new Date("2020-01-01T00:00:00.000Z"),
   });
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/preview");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/preview"));
   assert.equal(res.status, 402);
   assert.equal(res.json.details.code, "PAYMENT_EXPIRED");
   assert.equal(streamedFiles.length, 0);
@@ -846,28 +859,28 @@ test("expired entitlement cannot preview protected material", async function () 
 
 test("admin can preview and download protected material without paying", async function () {
   const admin = await createAdmin();
-  const preview = await authedGet(admin, "/api/drive/files/y1-pdf/preview");
+  const preview = await authedGet(admin, ("/api/drive/files/" + fixtureId("y1-pdf") + "/preview"));
   assert.equal(preview.status, 200);
-  const download = await authedGet(admin, "/api/drive/files/y1-pdf/download");
+  const download = await authedGet(admin, ("/api/drive/files/" + fixtureId("y1-pdf") + "/download"));
   assert.equal(download.status, 200);
   assert.equal(streamedFiles.length, 2);
 });
 
 test("Year 3 files are paywalled: unpaid preview and download return 402", async function () {
   const student = await createStudent("Year3Unpaid");
-  const preview = await authedGet(student, "/api/drive/files/y3-pdf/preview");
+  const preview = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/preview"));
   assert.equal(preview.status, 402);
   assert.equal(preview.json.details.code, "PAYMENT_REQUIRED");
-  const download = await authedGet(student, "/api/drive/files/y3-pdf/download");
+  const download = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/download"));
   assert.equal(download.status, 402);
   assert.equal(streamedFiles.length, 0);
 });
 
 test("files outside any year folder remain previewable without payment", async function () {
   const student = await createStudent("FreeFile");
-  const preview = await authedGet(student, "/api/drive/files/misc-pdf/preview");
+  const preview = await authedGet(student, ("/api/drive/files/" + fixtureId("misc-pdf") + "/preview"));
   assert.equal(preview.status, 200);
-  const download = await authedGet(student, "/api/drive/files/misc-pdf/download");
+  const download = await authedGet(student, ("/api/drive/files/" + fixtureId("misc-pdf") + "/download"));
   assert.equal(download.status, 403);
   assert.equal(streamedFiles.length, 1);
   assert.equal(streamedFiles[0], "misc-pdf");
@@ -875,7 +888,7 @@ test("files outside any year folder remain previewable without payment", async f
 
 test("unpaid student cannot download a Year 3 file", async function () {
   const student = await createStudent("Year3Dl");
-  const res = await authedGet(student, "/api/drive/files/y3-pdf/download");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/download"));
   assert.equal(res.status, 402);
   assert.equal(streamedFiles.length, 0);
 });
@@ -888,7 +901,7 @@ test("pending student cannot download Year 3 material", async function () {
     amount_rupees: 9,
     status: "pending",
   });
-  const res = await authedGet(student, "/api/drive/files/y3-pdf/download");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/download"));
   assert.equal(res.status, 402);
   assert.equal(res.json.details.code, "PAYMENT_PENDING");
   assert.equal(streamedFiles.length, 0);
@@ -902,7 +915,7 @@ test("rejected student cannot download Year 3 material", async function () {
     amount_rupees: 9,
     status: "rejected",
   });
-  const res = await authedGet(student, "/api/drive/files/y3-pdf/download");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/download"));
   assert.equal(res.status, 402);
   assert.equal(res.json.details.code, "PAYMENT_REJECTED");
   assert.equal(streamedFiles.length, 0);
@@ -920,7 +933,7 @@ test("expired student cannot download Year 3 material", async function () {
     payment_request_id: pay.id,
     ends_at: new Date("2020-01-01T00:00:00.000Z"),
   });
-  const res = await authedGet(student, "/api/drive/files/y3-pdf/download");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/download"));
   assert.equal(res.status, 402);
   assert.equal(res.json.details.code, "PAYMENT_EXPIRED");
   assert.equal(streamedFiles.length, 0);
@@ -938,17 +951,17 @@ test("approved student can preview Year 3 material but not download it", async f
     payment_request_id: pay.id,
     ends_at: new Date("2099-12-31T18:30:00.000Z"),
   });
-  const preview = await authedGet(student, "/api/drive/files/y3-pdf/preview");
+  const preview = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/preview"));
   assert.equal(preview.status, 200);
   assert.equal(streamedFiles[0], "y3-pdf");
-  const download = await authedGet(student, "/api/drive/files/y3-pdf/download");
+  const download = await authedGet(student, ("/api/drive/files/" + fixtureId("y3-pdf") + "/download"));
   assert.equal(download.status, 403);
   assert.equal(streamedFiles.length, 1);
 });
 
 test("admin can download unprotected material", async function () {
   const admin = await createAdmin();
-  const res = await authedGet(admin, "/api/drive/files/y3-pdf/download");
+  const res = await authedGet(admin, ("/api/drive/files/" + fixtureId("y3-pdf") + "/download"));
   assert.equal(res.status, 200);
   assert.equal(streamedFiles[0], "y3-pdf");
 });
@@ -993,7 +1006,7 @@ test("unpaid student cannot preview a Year 3 note", async function () {
 
 test("share URLs cannot bypass the protected-material paywall", async function () {
   const admin = await createAdmin();
-  const created = await mutating(admin, "POST", "/api/drive/files/y1-pdf/share", {
+  const created = await mutating(admin, "POST", ("/api/drive/files/" + fixtureId("y1-pdf") + "/share"), {
     permission: "preview",
   });
   // Admin may be forbidden from creating a public bypass, or the token
@@ -1023,7 +1036,7 @@ test("students cannot create share links for protected files", async function ()
     payment_request_id: pay.id,
     ends_at: new Date("2099-12-31T18:30:00.000Z"),
   });
-  const res = await mutating(student, "POST", "/api/drive/files/y1-pdf/share", {
+  const res = await mutating(student, "POST", ("/api/drive/files/" + fixtureId("y1-pdf") + "/share"), {
     permission: "preview",
   });
   assert.ok(res.status === 403 || res.status === 402);
@@ -1224,7 +1237,7 @@ test("preview checkout reuses a pending payment without creating another", async
 
 test("thumbnail endpoint returns an image, not the original PDF", async function () {
   const student = await createStudent("Thumbs");
-  const res = await authedGet(student, "/api/drive/files/y1-pdf/thumbnail");
+  const res = await authedGet(student, ("/api/drive/files/" + fixtureId("y1-pdf") + "/thumbnail"));
   assert.equal(res.status, 200);
   assert.match(String(res.headers["content-type"]), /image/);
   assert.equal(res.body.indexOf("%PDF"), -1);
@@ -1232,19 +1245,19 @@ test("thumbnail endpoint returns an image, not the original PDF", async function
 
 test("Drive listing marks Year 1 files as locked for unpaid students", async function () {
   const student = await createStudent("Catalog");
-  const y1Res = await authedGet(student, "/api/drive/nodes/year1-physics");
+  const y1Res = await authedGet(student, ("/api/drive/nodes/" + fixtureId("year1-physics")));
   assert.equal(y1Res.status, 200);
   const y1 = (y1Res.json.data.files || []).find(function (f) {
-    return f.nodeId === "y1-pdf";
+    return f.nodeId === fixtureId("y1-pdf");
   });
   assert.equal(y1 && y1.protected, true);
   assert.equal(y1 && y1.canPreview, false);
   assert.equal(y1 && y1.canDownload, false);
 
-  const y3Res = await authedGet(student, "/api/drive/nodes/year3");
+  const y3Res = await authedGet(student, ("/api/drive/nodes/" + fixtureId("year3")));
   assert.equal(y3Res.status, 200);
   const y3 = (y3Res.json.data.files || []).find(function (f) {
-    return f.nodeId === "y3-pdf";
+    return f.nodeId === fixtureId("y3-pdf");
   });
   assert.equal(y3 && y3.protected, true);
   assert.equal(y3 && y3.canPreview, false);
@@ -1253,7 +1266,7 @@ test("Drive listing marks Year 1 files as locked for unpaid students", async fun
   const root = await authedGet(student, "/api/drive");
   assert.equal(root.status, 200);
   const misc = (root.json.data.files || []).find(function (f) {
-    return f.nodeId === "misc-pdf";
+    return f.nodeId === fixtureId("misc-pdf");
   });
   assert.equal(misc && misc.protected, false);
   assert.equal(misc && misc.canPreview, true);
@@ -1291,10 +1304,10 @@ test("saved listings include access flags for unpaid students", async function (
     return n.id === 11;
   });
   const y1File = filesRows.find(function (f) {
-    return f.driveId === "y1-pdf";
+    return f.driveId === fixtureId("y1-pdf");
   });
   const y3File = filesRows.find(function (f) {
-    return f.driveId === "y3-pdf";
+    return f.driveId === fixtureId("y3-pdf");
   });
   assert.equal(y1Note && y1Note.protected, true);
   assert.equal(y1Note && y1Note.canPreview, false);
@@ -1395,7 +1408,7 @@ test("approval does not persist when entitlement write fails", async function ()
 
 test("students cannot create downloadable share links that bypass the download ban", async function () {
   const student = await createStudent("ShareBypass");
-  const created = await mutating(student, "POST", "/api/drive/files/y3-pdf/share", {
+  const created = await mutating(student, "POST", ("/api/drive/files/" + fixtureId("y3-pdf") + "/share"), {
     permission: "download",
   });
   if (created.status === 201) {
@@ -1410,7 +1423,7 @@ test("students cannot create downloadable share links that bypass the download b
 
 test("students cannot promote a preview share to download", async function () {
   const student = await createStudent("SharePromote");
-  const created = await mutating(student, "POST", "/api/drive/files/misc-pdf/share", {
+  const created = await mutating(student, "POST", ("/api/drive/files/" + fixtureId("misc-pdf") + "/share"), {
     permission: "preview",
   });
   assert.equal(created.status, 201);
@@ -1419,7 +1432,7 @@ test("students cannot promote a preview share to download", async function () {
   const updated = await mutating(
     student,
     "PATCH",
-    "/api/drive/files/misc-pdf/share/" + shareId,
+    ("/api/drive/files/" + fixtureId("misc-pdf") + "/share/") + shareId,
     { permission: "download" }
   );
   assert.equal(updated.status, 403);
@@ -1450,7 +1463,7 @@ test("existing download-labelled share tokens remain view-only", async function 
 
 test("student reference share defaults to view-only without a permission field", async function () {
   const student = await createStudent("ShareDefault");
-  const created = await mutating(student, "POST", "/api/drive/files/misc-pdf/share", {});
+  const created = await mutating(student, "POST", ("/api/drive/files/" + fixtureId("misc-pdf") + "/share"), {});
   assert.equal(created.status, 201);
   assert.equal(created.json.data.permission, "preview");
   const row = await driveShareModel.findByToken(created.json.data.token);
@@ -1459,25 +1472,25 @@ test("student reference share defaults to view-only without a permission field",
 
 test("admin direct downloads continue while new shares default to view-only", async function () {
   const admin = await createAdmin();
-  const denied = await mutating(admin, "POST", "/api/drive/files/misc-pdf/share", { permission: "download" });
+  const denied = await mutating(admin, "POST", ("/api/drive/files/" + fixtureId("misc-pdf") + "/share"), { permission: "download" });
   assert.equal(denied.status, 403);
-  const created = await mutating(admin, "POST", "/api/drive/files/misc-pdf/share", {});
+  const created = await mutating(admin, "POST", ("/api/drive/files/" + fixtureId("misc-pdf") + "/share"), {});
   assert.equal(created.status, 201);
   assert.equal(created.json.data.permission, "preview");
   const token = created.json.data.token;
-  assert.equal((await mutating(admin, "PATCH", "/api/drive/files/misc-pdf/share/" + created.json.data.shareId, {
+  assert.equal((await mutating(admin, "PATCH", ("/api/drive/files/" + fixtureId("misc-pdf") + "/share/") + created.json.data.shareId, {
     permission: "download"
   })).status, 403);
   const publicDl = await sendRequest("GET", "/api/drive/shares/" + token + "/download", {});
   assert.notEqual(publicDl.status, 200);
-  const direct = await authedGet(admin, "/api/drive/files/misc-pdf/download");
+  const direct = await authedGet(admin, ("/api/drive/files/" + fixtureId("misc-pdf") + "/download"));
   assert.equal(direct.status, 200);
   assert.equal(streamedFiles[0], "misc-pdf");
 });
 
 test("authorized private previews return stable opaque validators for conditional requests", async function () {
   const admin = await createAdmin();
-  for (const path of ["/api/drive/files/misc-pdf/preview", "/api/notes/44/preview"]) {
+  for (const path of [("/api/drive/files/" + fixtureId("misc-pdf") + "/preview"), "/api/notes/44/preview"]) {
     const first = await authedGet(admin, path);
     assert.equal(first.status, 200);
     assert.match(first.headers.etag, /^"r1-[a-f0-9]{64}"$/);
@@ -1505,7 +1518,7 @@ test("protected preview conditional requests recheck active entitlement", async 
   const credentials = await authCookieFor(student);
   const otherCredentials = await authCookieFor(other);
   const previews = [];
-  for (const path of ["/api/drive/files/y1-pdf/preview", "/api/notes/11/preview"]) {
+  for (const path of [("/api/drive/files/" + fixtureId("y1-pdf") + "/preview"), "/api/notes/11/preview"]) {
     const initial = await authedGet(student, path);
     assert.equal(initial.status, 200);
     assert.equal(initial.headers["cache-control"], "private, no-store");
@@ -1523,9 +1536,18 @@ test("protected preview conditional requests recheck active entitlement", async 
   assert.equal(streamedFiles.length, priorStreams);
 });
 
+test("drive and saved resources use mapped application identities", async function () {
+  const admin = await createAdmin();
+  const response = await authedGet(admin, "/api/drive/files/" + fixtureId("y1-pdf"));
+  assert.equal(response.status, 200);
+  assert.equal(response.json.data.node.nodeId, fixtureId("y1-pdf"));
+  assert.ok(!JSON.stringify(response.json.data).includes('"y1-pdf"'));
+  assert.equal((await authedGet(admin, "/api/drive/files/y1-pdf")).status, 404);
+});
+
 test("Year 3 files cannot be shared publicly, even by admins", async function () {
   const admin = await createAdmin();
-  const created = await mutating(admin, "POST", "/api/drive/files/y3-pdf/share", {
+  const created = await mutating(admin, "POST", ("/api/drive/files/" + fixtureId("y3-pdf") + "/share"), {
     permission: "preview",
   });
   assert.equal(created.status, 403);

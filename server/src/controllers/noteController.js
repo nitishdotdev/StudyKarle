@@ -20,6 +20,7 @@ module.exports = {
     note.canPreview = decision.canPreview;
     note.canDownload = decision.canDownload;
     note.accessCode = decision.code || null;
+    res.setHeader("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, note);
   }),
 

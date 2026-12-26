@@ -11,6 +11,7 @@ const email = "migration-fixture@example.invalid";
 const reference = "SK-MIGRATIONFIXTURE";
 const proof = Buffer.from("synthetic checkout proof");
 const driveId = "migration-fixture-file";
+process.env.GOOGLE_DRIVE_FOLDER_ID = "empty-configured-library-fixture";
 
 async function seedBaseline() {
   const migrations = readdirSync(join(__dirname, "../src/db/migrations"))
@@ -50,7 +51,7 @@ async function seedBaseline() {
     { user_id: student.id, activity_type: "pdf_opened", resource_type: "note",
       pdf_id: "987654321", pdf_name: "Legacy numeric note fixture.pdf" },
   ]);
-  const [year] = await db("years").insert({ label: "Migration fixture year", order_index: 902 }).returning("id");
+  const [year] = await db("years").insert({ label: "Migration fixture year", order_index: 902, drive_folder_id: "historical-year-folder-fixture" }).returning("id");
   const [semester] = await db("semesters").insert({ year_id: year.id, label: "Fixture term", order_index: 1 }).returning("id");
   const [subject] = await db("subjects").insert({ semester_id: semester.id, name: "Fixture subject" }).returning("id");
   await db("notes").insert({ subject_id: subject.id, title: "Legacy note fixture",
@@ -84,6 +85,11 @@ async function upgrade() {
     .update({ requested_drive_id: "historical-payment-drive-fixture" });
   const [, applied] = await db.migrate.latest();
   assert.ok(applied.includes(historicalName));
+  assert.ok(applied.includes("20261226000004_complete_folder_resource_ids.js"));
+  const mappedRoot = await db("drive_resource_ids").where({ storage_id: "empty-configured-library-fixture" }).first();
+  const mappedFolder = await db("drive_resource_ids").where({ storage_id: "historical-year-folder-fixture" }).first();
+  assert.ok(mappedRoot?.resource_id);
+  assert.ok(mappedFolder?.resource_id);
   await assertHistoricalRecords();
   const user = await db("users").where({ email }).first();
   assert.equal(user.must_change_password, false);
@@ -156,6 +162,9 @@ async function upgrade() {
   await historicalMigration.up(db);
   assert.equal((await identityModel.publicIds(["historical-payment-drive-fixture"], db)).get("historical-payment-drive-fixture"), paymentIdentity);
   await assertHistoricalRecords();
+  const folderMigration = require("../src/db/migrations/20261226000004_complete_folder_resource_ids");
+  await folderMigration.down(db); await folderMigration.up(db);
+  assert.equal((await db("drive_resource_ids").where({ storage_id: "empty-configured-library-fixture" }).first()).resource_id, mappedRoot.resource_id);
   const [, repeated] = await db.migrate.latest();
   assert.deepEqual(repeated, []);
 }

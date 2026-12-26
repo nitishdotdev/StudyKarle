@@ -1,5 +1,4 @@
-const driveService = require("./driveService");
-const noteModel = require("../models/noteModel");
+const { upload } = require("./adminUploadOperationService");
 const unitModel = require("../models/unitModel"); // NEW
 const logger = require("../utils/logger");
 const ApiError = require("../utils/ApiError");
@@ -12,29 +11,18 @@ const UPLOAD_CONCURRENCY = 3;
 async function uploadOne(file, metadata) {
   checkPdf(file);
   const filename = safePdfFilename(file.originalname);
-  const driveResult = await driveService.uploadFile(
-    file.buffer,
-    filename,
-    file.mimetype
-  );
-
-  const note = await noteModel.create({
+  const note = await upload(file, filename, {
     subjectId: metadata.subjectId,
-    unitId: metadata.unitId, // ← guaranteed valid
+    unitId: metadata.unitId,
     title: cleanTitle(filename),
-    description:
-      metadata.description || `Uploaded on ${new Date().toLocaleDateString()}`,
-    driveFileId: driveResult.driveFileId,
-    fileType: "pdf",
-    sizeBytes: driveResult.sizeBytes,
+    description: metadata.description,
     status: "published",
     uploadedBy: metadata.uploadedBy,
-  });
+  }, { defaultDescription: true });
 
   return {
     id: note.id,
     title: note.title,
-    driveFileId: note.drive_file_id,
     sizeBytes: note.size_bytes,
   };
 }

@@ -55,12 +55,17 @@ test("admin upload services validate metadata and ownership before mocked storag
   }
   stub("services/driveService.js", { async uploadFile() {
     calls.push("storage");
-    return { driveFileId: "fixture-file", sizeBytes: 16 };
+    return { driveFileId: "fixture-file", sizeBytes: pdfFixture().length };
   } });
-  stub("models/noteModel.js", { async create(input) {
-    calls.push("note");
-    return { id: 1, title: input.title, drive_file_id: input.driveFileId, size_bytes: 16 };
-  } });
+  stub("models/noteModel.js", {});
+  stub("models/adminUploadOperationModel.js", {
+    async claim(id) { return { created: true, operation: { id, created_at: new Date() } }; },
+    async rememberStorage() {},
+    async commit(id, input) {
+      calls.push("note");
+      return { id: 1, title: input.title, drive_file_id: "fixture-file", size_bytes: 16 };
+    },
+  });
   stub("models/unitModel.js", { async findById(unitId) {
     calls.push("ownership");
     return unitId === 5 ? { subject_id: 12 } : null;

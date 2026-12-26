@@ -73,6 +73,7 @@ jobs:
           node --test test/checkout-refresh-postgres.test.js
           node --test test/password-change-revocation-postgres.test.js
           node --test test/password-reset-concurrency-postgres.test.js
+          node --test test/admin-upload-operation-postgres.test.js
 
       - name: Rehearse database upgrade and recovery
         working-directory: server
@@ -93,7 +94,7 @@ jobs:
   frontend-build:
     name: Frontend production build (Node 20)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -108,20 +109,39 @@ jobs:
         run: npm ci
       - name: Build frontend
         working-directory: client
-        run: npm run build
+        run: |
+          npm run build
+          node --test scripts/test-resource-cache-version.mjs
 
       - name: Install browser for isolated frontend verification
         run: |
           npm install --prefix "$RUNNER_TEMP/studykarle-browser" --no-save --package-lock=false playwright@1.57.0
-          "$RUNNER_TEMP/studykarle-browser/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/studykarle-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
 
       - name: Test public and student browser flows with synthetic API responses
         working-directory: client
         env:
           NODE_PATH: ${{ runner.temp }}/studykarle-browser/node_modules
+          STUDYKARLE_TEST_ORIGIN: http://127.0.0.1:4173
+          STUDYKARLE_BROWSER_EVIDENCE_DIR: ${{ runner.temp }}/studykarle-browser-evidence
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort &
           server_pid=$!
           trap 'kill "$server_pid" || true' EXIT
           curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/explore -o /dev/null
-          node --test scripts/test-discovery-browser.cjs
+          result=0
+          for browser in chromium firefox webkit; do
+            echo "::group::Synthetic browser tests ($browser)"
+            STUDYKARLE_BROWSER="$browser" node --test scripts/test-discovery-browser.cjs || result=1
+            echo "::endgroup::"
+          done
+          exit "$result"
+
+      - name: Upload synthetic browser screenshots and navigation timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studykarle-synthetic-browser-evidence
+          path: ${{ runner.temp }}/studykarle-browser-evidence
+          if-no-files-found: warn
+          retention-days: 7

@@ -76,7 +76,10 @@ const catalogIds = {
   "moved-electronics": "1sztG19erDJ6Q2zmar-ffcLC6Q-Gm7VYe",
   "soft-skills": "1LRoooDid1l6tO1a05tYhCkSu-pElJzBK",
 };
-const id = (name) => catalogIds[name] || (yearTwoSubjects.some(([subject]) => subject === name) ? name : "seo-fixture-" + name);
+const storageId = (name) => catalogIds[name] || (yearTwoSubjects.some(([subject]) => subject === name) ? name : "seo-fixture-" + name);
+const { randomUUID } = require("node:crypto");
+const mapping = new Map([...nodes.map(([key]) => storageId(key)), "seo-root-fixture"].map(raw => [raw, randomUUID()]));
+const id = name => mapping.get(storageId(name));
 const paths = {
   yearTwo: "/explore/f/" + id("year-two") + "/year-2",
   semesterThree: "/explore/f/" + id("sem3") + "/semester-3",
@@ -92,13 +95,15 @@ let server, origin;
 
 before(async () => {
   await db("drive_nodes").insert(nodes.map(([key, parent, name, kind = "folder"]) => ({
-    drive_id: id(key),
-    parent_drive_id: parent === "seo-root-fixture" ? parent : id(parent),
+    drive_id: storageId(key),
+    parent_drive_id: parent === "seo-root-fixture" ? parent : storageId(parent),
     name,
     kind,
     mime_type: kind === "file" ? "application/pdf" : "application/vnd.google-apps.folder",
     modified_time: key === "file3" ? new Date("2026-11-28T12:30:00Z") : null,
   })));
+
+  await db("drive_resource_ids").insert([...mapping].map(([storage_id, resource_id]) => ({ storage_id, resource_id })));
 
   server = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
@@ -108,7 +113,8 @@ before(async () => {
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   try {
-    await db("drive_nodes").whereIn("drive_id", nodes.map(([key]) => id(key))).del();
+    await db("drive_nodes").whereIn("drive_id", nodes.map(([key]) => storageId(key))).del();
+    await db("drive_resource_ids").whereIn("storage_id", [...mapping.keys()]).del();
   } finally {
     await db.destroy();
   }
@@ -126,7 +132,7 @@ test("sitemap includes Semester 3 and 4 through individual resources with canoni
   assert.ok(urls.includes(site + "/explore"));
   assert.ok(!urls.includes(site + "/dashboard"));
   for (const [subjectId, , name] of yearTwoSubjects) {
-    const canonical = site + "/explore/f/" + subjectId + "/" + name.toLowerCase();
+    const canonical = site + "/explore/f/" + id(subjectId) + "/" + name.toLowerCase();
     assert.equal(urls.filter((url) => url === canonical).length, 1, name);
   }
   assert.ok(!xml.includes("detached"));
@@ -137,6 +143,7 @@ test("sitemap includes Semester 3 and 4 through individual resources with canoni
 test("folder and file return useful HTML, canonical metadata, structured data and gated links", async () => {
   const folder = await fetch(origin + "/seo/folder/" + id("unit3") + "/unit-1");
   assert.equal(folder.status, 200);
+  assert.equal((await fetch(origin + "/seo/folder/" + storageId("unit3") + "/unit-1")).status, 404);
   const folderHtml = await folder.text();
   assert.match(folderHtml, /<h1>Unit 1<\/h1>/);
   assert.ok(folderHtml.includes('href="' + paths.fileThree + '"'));
@@ -145,6 +152,7 @@ test("folder and file return useful HTML, canonical metadata, structured data an
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("x-robots-tag"), null);
   const html = await page.text();
+  assert.ok(!html.includes(storageId("file3")));
   assert.equal((html.match(/<h1>/g) || []).length, 1);
   assert.match(html, /<h1>Notes &lt;script&gt;\.pdf<\/h1>/);
   assert.match(html, /<title>Notes &lt;script&gt;\.pdf in Unit 1, Semester 3 \| StudyKarle<\/title>/);
@@ -212,7 +220,7 @@ test("out-of-scope details are noindex and detached or deleted entries return 40
   const publicSearch = await fetch(origin + "/api/public/library/search?q=Data%20Structures").then((response) => response.json());
   assert.ok(publicSearch.data.items.some((item) => item.nodeId === id("subject3")));
 
-  await db("drive_nodes").where({ drive_id: id("file4") }).del();
+  await db("drive_nodes").where({ drive_id: storageId("file4") }).del();
   const deleted = await fetch(origin + "/seo" + paths.fileFour);
   assert.equal(deleted.status, 404);
   assert.equal((await fetch(origin + "/api/public/library/files/" + id("file4"))).status, 404);
@@ -225,15 +233,15 @@ test("semester links identify reviewed subjects and generic file titles carry su
   const semester = await fetch(origin + "/seo/folder/" + id("sem3") + "/semester-3").then((response) => response.text());
   const first = yearTwoSubjects[0][0];
   const second = yearTwoSubjects[1][0];
-  assert.ok(semester.includes('href="/explore/f/' + first + '/coa">Computer Organization and Architecture (COA, BCS302)</a>'));
+  assert.ok(semester.includes('href="/explore/f/' + id(first) + '/coa">Computer Organization and Architecture (COA, BCS302)</a>'));
   const { data: { seo: semesterSeo } } = await fetch(origin + "/api/public/library/nodes/" + id("sem3")).then((response) => response.json());
-  assert.equal(semesterSeo.folderLabels[second], "Cyber Security (BCC301)");
+  assert.equal(semesterSeo.folderLabels[id(second)], "Cyber Security (BCC301)");
   const titles = [];
   for (const subject of [first, second]) {
     const fileId = id(subject + "-notes");
     const page = await fetch(origin + "/seo/resource/" + fileId + "/notes-pdf").then((response) => response.text());
     const { data: { seo } } = await fetch(origin + "/api/public/library/files/" + fileId).then((response) => response.json());
-    assert.equal(seo.heading, "Notes.pdf for " + semesterSeo.folderLabels[subject]);
+    assert.equal(seo.heading, "Notes.pdf for " + semesterSeo.folderLabels[id(subject)]);
     assert.ok(page.includes("<h1>" + seo.heading + "</h1>"));
     assert.ok(page.includes(seo.accessNotice));
     assert.ok(page.includes('rel="canonical" href="' + site + seo.path + '"'));
@@ -246,7 +254,7 @@ test("the Year 2 collection and every subject share metadata and crawlable listi
   const collections = [
     [id("year-two"), "year-2", "AKTU B.Tech 2nd Year Notes, PYQs & Study Materials", [paths.semesterThree, paths.semesterFour]],
     ...yearTwoSubjects.map(([subject, , name, code]) => [
-      subject, name.toLowerCase(), code, ["/resource/" + id(subject + "-notes") + "/notes-pdf"],
+      id(subject), name.toLowerCase(), code, ["/resource/" + id(subject + "-notes") + "/notes-pdf"],
     ]),
   ];
   const titles = new Set();
@@ -317,7 +325,7 @@ test("only the reviewed Year 2 folder gains eligibility among the Year 2 aliases
   assert.equal(alias.status, 301);
   assert.equal(alias.headers.get("location"), paths.yearTwo);
 
-  await db("drive_nodes").where({ drive_id: id("year-two") }).update({ parent_drive_id: id("year-three") });
+  await db("drive_nodes").where({ drive_id: storageId("year-two") }).update({ parent_drive_id: storageId("year-three") });
   try {
     const moved = await fetch(origin + canonical);
     assert.equal(moved.status, 200);
@@ -325,7 +333,7 @@ test("only the reviewed Year 2 folder gains eligibility among the Year 2 aliases
     const sitemap = await fetch(origin + "/seo/sitemap.xml").then((response) => response.text());
     assert.ok(!sitemap.includes(paths.yearTwo));
   } finally {
-    await db("drive_nodes").where({ drive_id: id("year-two") }).update({ parent_drive_id: "seo-root-fixture" });
+    await db("drive_nodes").where({ drive_id: storageId("year-two") }).update({ parent_drive_id: "seo-root-fixture" });
   }
 });
 
@@ -369,7 +377,7 @@ test("the existing TC unit notes folder has a descriptive title without expandin
 
   // Move the Notes parent outside the Sem 4 index scope without changing
   // the child’s ID or immediate parent. Editorial data must not enfranchise it.
-  await db("drive_nodes").where({ drive_id: notesId }).update({ parent_drive_id: id("year-three-notes") });
+  await db("drive_nodes").where({ drive_id: storageId("tc-notes") }).update({ parent_drive_id: storageId("year-three-notes") });
   try {
     const moved = await fetch(origin + "/seo/folder/" + folderId + "/y");
     assert.equal(moved.status, 200);
@@ -379,13 +387,14 @@ test("the existing TC unit notes folder has a descriptive title without expandin
     const movedSitemap = await fetch(origin + "/seo/sitemap.xml").then((response) => response.text());
     assert.ok(!movedSitemap.includes("<loc>" + site + path + "</loc>"));
   } finally {
-    await db("drive_nodes").where({ drive_id: notesId }).update({ parent_drive_id: "17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL" });
+    await db("drive_nodes").where({ drive_id: storageId("tc-notes") }).update({ parent_drive_id: "17sI9GHU7Jqm17T2JRdxVdwLwcxNhoATL" });
   }
 });
 
 test("deep public file details reuse the file and immediate-parent metadata reads", async () => {
   const fileId = id("coa-question-bank");
-  const folderId = "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi";
+  const folderStorage = "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi";
+  const folderId = id(folderStorage);
   const queries = [];
   const countQuery = (query) => {
     if (query.sql.includes('"drive_nodes"')) queries.push(query.bindings || []);
@@ -398,8 +407,8 @@ test("deep public file details reuse the file and immediate-parent metadata read
     assert.equal(data.node.nodeId, fileId);
     assert.equal(data.parent.nodeId, folderId);
     assert.equal(data.ancestors.at(-1).nodeId, folderId);
-    assert.equal(queries.filter((bindings) => bindings.includes(fileId)).length, 1);
-    assert.equal(queries.filter((bindings) => bindings.includes(folderId)).length, 1);
+    assert.equal(queries.filter((bindings) => bindings.includes(storageId("coa-question-bank"))).length, 1);
+    assert.equal(queries.filter((bindings) => bindings.includes(folderStorage)).length, 1);
   } finally {
     db.removeListener("query", countQuery);
   }
@@ -427,10 +436,10 @@ test("only the existing Year 1 hub at root with both reviewed groups is indexabl
   assert.equal(alias.headers.get("location"), path);
 
   for (const [key, temporaryParent, originalParent] of [
-    ["year-one", id("sem3"), "seo-root-fixture"],
-    ["chemistry-group", id("year-three"), id("year-one")],
+    ["year-one", storageId("sem3"), "seo-root-fixture"],
+    ["chemistry-group", storageId("year-three"), storageId("year-one")],
   ]) {
-    await db("drive_nodes").where({ drive_id: id(key) }).update({ parent_drive_id: temporaryParent });
+    await db("drive_nodes").where({ drive_id: storageId(key) }).update({ parent_drive_id: temporaryParent });
     try {
       const rejected = await fetch(route);
       assert.equal(rejected.status, 200);
@@ -438,7 +447,7 @@ test("only the existing Year 1 hub at root with both reviewed groups is indexabl
       assert.doesNotMatch(await rejected.text(), /AKTU B.Tech First-Year Notes and Question Papers/);
       assert.ok(!(await sitemap()).includes("<loc>" + site + path + "</loc>"));
     } finally {
-      await db("drive_nodes").where({ drive_id: id(key) }).update({ parent_drive_id: originalParent });
+      await db("drive_nodes").where({ drive_id: storageId(key) }).update({ parent_drive_id: originalParent });
     }
   }
 });

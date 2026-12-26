@@ -1,4 +1,5 @@
 const noteModel = require("../models/noteModel");
+const { upload } = require("./adminUploadOperationService");
 const driveService = require("./driveService");
 const unitModel = require("../models/unitModel"); // NEW
 const ApiError = require("../utils/ApiError");
@@ -27,25 +28,17 @@ module.exports = {
       );
     }
 
-    const driveResult = await driveService.uploadFile(
-      file.buffer,
-      safePdfFilename(meta.title),
-      file.mimetype
-    );
-
-    const note = await noteModel.create({
+    const note = await upload(file, safePdfFilename(meta.title), {
       subjectId: meta.subjectId,
-      unitId: meta.unitId, // ← now guaranteed present and valid
+      unitId: meta.unitId,
       title: meta.title,
       description: meta.description,
-      driveFileId: driveResult.driveFileId,
-      fileType: "pdf",
-      sizeBytes: driveResult.sizeBytes,
       status: meta.status || "published",
       uploadedBy: adminId,
     });
 
-    return note;
+    const { drive_file_id, ...publicNote } = note;
+    return publicNote;
   },
 
   async deleteNote(noteId) {

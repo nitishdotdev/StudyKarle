@@ -47,6 +47,7 @@ const db = require("../src/config/db");
 const token = require("../src/services/tokenService");
 const shares = require("../src/services/driveShareService");
 const app = require("../src/app");
+const resourceIds = require("../src/models/driveResourceIdModel");
 const thumbnailService = require("../src/services/thumbnailService");
 
 const address = (purpose) => prefix + "-" + purpose + "@example.com";
@@ -61,7 +62,26 @@ function cookie(user) {
   return "studykarle_token=" + token.signToken(user.id, user.token_version || 0);
 }
 
-async function request(path, { method = "GET", session, body, extraHeaders } = {}) {
+async function appId(storageId) {
+  await resourceIds.ensure([storageId]);
+  return (await resourceIds.publicIds([storageId])).get(storageId);
+}
+async function request(path, { method = "GET", session, body, extraHeaders, rawPath = false } = {}) {
+  // Test data is intentionally seeded through SQL rather than mirror sync.
+  // Reconcile those fixture mappings before calling the new HTTP interfaces.
+  await resourceIds.ensure([ROOT]);
+  await resourceIds.reconcileMirror();
+  if (!rawPath) {
+    const match = path.match(/^(\/api\/(?:public\/library|drive)\/(?:nodes|files)\/|\/seo\/(?:resource|folder)\/)([^/?]+)(.*)$/);
+    if (match) {
+      const known = await resourceIds.publicIds([match[2]]);
+      if (known.has(match[2])) path = match[1] + known.get(match[2]) + match[3];
+    }
+    if (body && typeof body.driveId === "string") {
+      const known = await resourceIds.publicIds([body.driveId]);
+      if (known.has(body.driveId)) body = { ...body, driveId: known.get(body.driveId) };
+    }
+  }
   const headers = { ...extraHeaders };
   if (session) headers.cookie = session;
   if (method !== "GET") {
@@ -114,6 +134,9 @@ test("public library responses expose only allowlisted fields, never storage lin
     assert.equal(file.hasCdnThumbnail, false);
   }
   const serialized = JSON.stringify(data);
+  assert.ok(!serialized.includes(year3File));
+  assert.ok(!serialized.includes(year3Folder));
+  assert.equal((await request("/api/public/library/nodes/" + year3Folder, { rawPath: true })).status, 404);
   for (const forbidden of ["webViewLink", "webContentLink", "downloadUrl", "owners", "permissions", "parents", "thumbnailLink"]) {
     assert.ok(!serialized.includes(forbidden), forbidden);
   }
@@ -306,11 +329,12 @@ test("private list hints require authorization and a current receipt without leg
   await saved.create(admin.id, enrolled);
   await saved.create(student.id, enrolled);
   async function hint(path, key, auth) {
+    const enrolledApplicationId = await appId(enrolled);
     const response = await request(path, auth);
     assert.equal(response.status, 200);
     const envelope = await response.json();
     const row = (Array.isArray(envelope.data) ? envelope.data : envelope.data?.[key]).find(
-      (item) => item.nodeId === enrolled || item.driveId === enrolled);
+      (item) => item.nodeId === enrolledApplicationId || item.driveId === enrolledApplicationId);
     assert.ok(row);
     assert.equal(JSON.stringify(row).includes(privateReceipt.assets[160].driveId), false);
     return row.hasPrivateThumbnail;
@@ -500,12 +524,13 @@ test("guest and student listings preserve identical Drive positions and reflect 
   }
   const before = await compare();
   assert.deepEqual(before.folders.map((item) => item.name), ["Z folder", "A folder"]);
-  assert.deepEqual(before.files.filter((item) => item.nodeId.includes("-ordered-file-")).map((item) => item.name), ["Z notes.pdf", "A notes.pdf"]);
+  assert.deepEqual(before.files.filter((item) => ["Z notes.pdf", "A notes.pdf"].includes(item.name)).map((item) => item.name), ["Z notes.pdf", "A notes.pdf"]);
   await db("drive_nodes").where({ drive_id: ordered[2].drive_id }).update({ name: "Renamed notes.pdf", position: 4 });
   await db("drive_nodes").where({ drive_id: ordered[3].drive_id }).del();
   const after = await compare();
   assert.ok(after.files.some((item) => item.name === "Renamed notes.pdf"));
-  assert.ok(!after.files.some((item) => item.nodeId === ordered[3].drive_id));
+  const removedApplicationId = await appId(ordered[3].drive_id);
+  assert.ok(!after.files.some((item) => item.nodeId === removedApplicationId));
 });
 
 // A temporary editorial privacy hold is stronger than entitlement, admin role,

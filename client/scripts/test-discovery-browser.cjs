@@ -1,17 +1,52 @@
 const assert = require("node:assert/strict");
 const { before, after, test } = require("node:test");
-const { chromium } = require("playwright");
+const fs = require("node:fs/promises");
+const { createHash } = require("node:crypto");
+// Stable synthetic UUIDs: only fixture labels pass through this helper.
+function fixtureId(label) {
+  const hex = createHash("sha256").update("studykarle-browser:" + label).digest("hex");
+  return hex.slice(0,8) + "-" + hex.slice(8,12) + "-4" + hex.slice(13,16) + "-8" + hex.slice(17,20) + "-" + hex.slice(20,32);
+}
+const path = require("node:path");
+const playwright = require("playwright");
+
+const engine = process.env.STUDYKARLE_BROWSER || "chromium";
+if (!["chromium", "firefox", "webkit"].includes(engine)) throw new Error("Unsupported test browser: " + engine);
+const evidenceDir = process.env.STUDYKARLE_BROWSER_EVIDENCE_DIR;
+
+async function captureEvidence(page, label) {
+  if (!evidenceDir) return;
+  // This harness only captures mocked, local application data.
+  if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(page.url()).hostname)) {
+    throw new Error("Evidence capture is restricted to loopback");
+  }
+  const dir = path.join(evidenceDir, engine);
+  await fs.mkdir(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, label + ".png"), fullPage: true, animations: "disabled" });
+  const timing = await page.evaluate(() => {
+    const entry = performance.getEntriesByType("navigation")[0];
+    return {
+      viewport: { width: innerWidth, height: innerHeight },
+      navigation: entry ? {
+        domContentLoadedMs: entry.domContentLoadedEventEnd,
+        loadEventMs: entry.loadEventEnd,
+      } : null,
+      resources: performance.getEntriesByType("resource").length,
+    };
+  });
+  await fs.writeFile(path.join(dir, label + ".json"), JSON.stringify(timing, null, 2) + "\n");
+}
 
 const origin = process.env.STUDYKARLE_TEST_ORIGIN || "http://127.0.0.1:4173";
 const file = {
-  nodeId: "fixture-notes",
+  nodeId: fixtureId("fixture-notes"),
   name: "Fixture Notes.pdf",
   kind: "file",
   mimeType: "application/pdf",
   slug: "fixture-notes-pdf",
 };
 const folders = Array.from({ length: 4 }, (_, index) => ({
-  nodeId: "fixture-year-" + (index + 1),
+  nodeId: fixtureId("fixture-year-" + (index + 1)),
   name: "Year " + (index + 1) + " Materials",
   kind: "folder",
   academicYear: index + 1,
@@ -20,7 +55,8 @@ const folders = Array.from({ length: 4 }, (_, index) => ({
 let browser;
 
 before(async () => {
-  browser = await chromium.launch({ executablePath: process.env.STUDYKARLE_CHROMIUM_PATH });
+  browser = await playwright[engine].launch(engine === "chromium" && process.env.STUDYKARLE_CHROMIUM_PATH
+    ? { executablePath: process.env.STUDYKARLE_CHROMIUM_PATH } : {});
 });
 after(async () => { if (browser) await browser.close(); });
 
@@ -51,7 +87,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
       if (rootMode === "retry" && rootRequests === 1) return respond(null, 500);
       if (rootMode === "empty") return respond({ folders: [], files: [] });
       if (rootMode === "broken-thumbnail") return respond({ folders, files: [{ ...file, hasCdnThumbnail: true }] });
-      return respond({ node: { name: "Academic library" }, folders: yearTwo ? [yearTwo.node] : folders, files: [], ancestors: [] });
+      return respond({ node: { nodeId: fixtureId("root"), name: "Academic library", kind: "folder" }, folders: yearTwo ? [yearTwo.node] : folders, files: [], ancestors: [] });
     }
     if (path === "/public/library/nodes/" + yearTwo?.node.nodeId) {
       return respond(yearTwo);
@@ -60,30 +96,30 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
       const folder = folders.find((item) => item.nodeId === path.split("/").at(-1));
       if (thumbnailFixture) return respond({
         node: folder, folders: [], ancestors: [],
-        files: Array.from({ length: 18 }, (_, i) => ({ ...file, nodeId: "thumb-fixture-" + i, name: "Thumb " + i + ".pdf" })),
+        files: Array.from({ length: 18 }, (_, i) => ({ ...file, nodeId: fixtureId("thumb-fixture-" + i), name: "Thumb " + i + ".pdf" })),
       });
-      return respond({ node: folder, folders: [], files: [file, { ...file, nodeId: "fixture-second", name: "A second.pdf", slug: "a-second-pdf" }], ancestors: [] });
+      return respond({ node: folder, folders: [], files: [file, { ...file, nodeId: fixtureId("fixture-second"), name: "A second.pdf", slug: "a-second-pdf" }], ancestors: [] });
     }
     if (resource && path === "/public/library/files/" + resource.node.nodeId) {
       return respond(resource);
     }
     if (listThumbnails && path === "/search") {
       const items = Array.from({ length: 20 }, (_, i) => ({
-        title: "Private result " + i + ".pdf", nodeId: "list-" + i, source: "drive", kind: "file",
+        title: "Private result " + i + ".pdf", nodeId: fixtureId("list-" + i), source: "drive", kind: "file",
         canPreview: i !== 1, hasPrivateThumbnail: i > 0,
       }));
       return route.fulfill({ status: 200, json: { success: true, data: items, meta: { total: items.length, totalPages: 1 } } });
     }
     if (listThumbnails && path === "/saved") return respond({ notes: [], files: [
-      { driveId: "saved-private", name: "Saved private.pdf", canPreview: true, hasPrivateThumbnail: true },
-      { driveId: "saved-unenrolled", name: "Saved unenrolled.pdf", canPreview: true, hasPrivateThumbnail: false },
+      { driveId: fixtureId("saved-private"), name: "Saved private.pdf", canPreview: true, hasPrivateThumbnail: true },
+      { driveId: fixtureId("saved-unenrolled"), name: "Saved unenrolled.pdf", canPreview: true, hasPrivateThumbnail: false },
     ] });
     if (path.endsWith("/thumbnail")) {
-      if (listThumbnails && path.endsWith("/saved-private/thumbnail")) return route.fulfill({
+      if (listThumbnails && path.endsWith("/" + fixtureId("saved-private") + "/thumbnail")) return route.fulfill({
         contentType: "image/webp",
         body: Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64"),
       });
-      if (thumbnailFixture && path.includes("thumb-fixture-16")) return respond(null, 402);
+      if (thumbnailFixture && path.includes(fixtureId("thumb-fixture-16"))) return respond(null, 402);
       if (rootMode === "broken-thumbnail") return route.abort();
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
     }
@@ -91,7 +127,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
     if (path === "/auth/setup-password") return respond({ message: "Password set. You can now sign in." });
     if (path === "/community-submissions") return respond({ id: 1, status: "pending" }, 201);
     if (path === "/payments/guest/checkout") {
-      return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE", checkoutToken: "fixture-quote" });
+      return respond({ amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee", paymentReference: "SK-FIXTURE", resourceId: file.nodeId, checkoutToken: "fixture-quote" });
     }
     if (path === "/payments/guest/submit") return respond({ status: "pending" }, 201);
     if (path === "/saved") return respond({ notes: [], files: [] });
@@ -131,7 +167,7 @@ test("Vercel performance tracking stays off on public, sign-in and checkout page
   await page.getByRole("button", { name: "Toggle menu" }).click();
   await page.getByRole("link", { name: "Login / Signup", exact: true }).click();
   await page.waitForURL(origin + "/login");
-  await page.goto(origin + "/access/guest?resource=fixture-notes");
+  await page.goto(origin + "/access/guest?resource=" + file.nodeId);
   await page.waitForLoadState("networkidle");
   assert.deepEqual(attempted, []);
   assert.equal(await page.locator('script[src*="speed-insights"]').count(), 0);
@@ -160,14 +196,14 @@ test("the mobile setup link clears the fragment and sets a password without an O
 
 test("the public dashboard links to Year 2 and client navigation applies the catalog metadata", async (t) => {
   const site = "https://www.studykarle.me";
-  const node = { ...folders[1], nodeId: "1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc", name: "Year 2", slug: "year-2" };
+  const node = { ...folders[1], nodeId: folders[1].nodeId, name: "Year 2", slug: "year-2" };
   const path = "/explore/f/" + node.nodeId + "/" + node.slug;
   const canonical = site + path;
   const heading = "AKTU B.Tech 2nd Year Notes, PYQs & Study Materials";
   const description = "Browse notes and question papers for AKTU B.Tech Semesters 3 and 4.";
   const breadcrumb = { "@type": "BreadcrumbList", "@id": canonical + "#breadcrumbs" };
   const semesters = [3, 4].map((number) => ({
-    ...node, nodeId: "fixture-sem-" + number, name: "Semester " + number, slug: "sem-" + number,
+    ...node, nodeId: fixtureId("fixture-sem-" + number), name: "Semester " + number, slug: "sem-" + number,
   }));
   const fallback = await browser.newContext({ javaScriptEnabled: false });
   t.after(() => fallback.close());
@@ -342,7 +378,7 @@ test("the public question bank shows its unit guide without opening the protecte
 
 test("reviewed file guides keep the mobile access action above topics and link only to catalog pages", async (t) => {
   const path = "/resource/" + file.nodeId + "/" + file.slug;
-  const related = "/explore/f/fixture-unit/notes";
+  const related = "/explore/f/" + fixtureId("fixture-unit") + "/notes";
   const { page, writes } = await fixture(t, { mobile: true, resource: { node: file, ancestors: [],
     seo: { path, heading: file.name, title: file.name + " | StudyKarle", description: "Example",
       fileSummary: { intro: "Fixture revision material.", topics: ["Bus connections.", "Addressing modes."] },
@@ -375,6 +411,7 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
   assert.deepEqual(await navLabels(nav), GUEST_DESKTOP);
+  await captureEvidence(page, "guest-library-desktop");
   assert.equal(await page.getByRole("link", { name: "My Access" }).count(), 0);
   assert.equal(await page.getByRole("link", { name: "Saved Notes" }).count(), 0);
   assert.equal(await page.getByRole("link", { name: "Community Upload" }).count(), 0);
@@ -412,7 +449,7 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
   await page.getByRole("heading", { name: "We have your payment proof" }).waitFor();
   await page.getByText("student@example.invalid", { exact: false }).waitFor();
   assert.deepEqual(writes.map(([path]) => path), ["/payments/guest/checkout", "/payments/guest/submit"]);
-  assert.deepEqual(JSON.parse(writes[0][1]), { driveId: "fixture-notes" });
+  assert.deepEqual(JSON.parse(writes[0][1]), { driveId: fixtureId("fixture-notes") });
   assert.match(writes[1][1], /student@example\.invalid/);
   assert.match(writes[1][1], /fixture-quote/);
 });
@@ -429,7 +466,7 @@ for (const student of [false, true]) {
         checkoutRequests += 1;
         return route.fulfill({
           json: { success: true, data: { amountRupees: 9, upiId: "fixture@upi", payeeName: "Fixture Payee",
-            paymentReference: "SK-FIXTURE", upiUri: "upi://pay?pa=fixture@upi", checkoutToken: "fixture-quote",
+            paymentReference: "SK-FIXTURE", resourceId: file.nodeId, upiUri: "upi://pay?pa=fixture@upi", checkoutToken: "fixture-quote",
             ...(mobile ? { qrDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dUAAAAASUVORK5CYII=" } : {}) } },
         });
       });
@@ -443,6 +480,7 @@ for (const student of [false, true]) {
       assert.ok((await disclosure.boundingBox()).y + (await disclosure.boundingBox()).height <= (await payment.boundingBox()).y);
       assert.deepEqual(writes, []);
       assert.equal(checkoutRequests, 0);
+      await captureEvidence(page, `disclosure-${student ? "student" : "guest"}-${mobile ? "mobile" : "desktop"}-before`);
       await payment.click();
       await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
       await disclosure.waitFor();
@@ -452,6 +490,7 @@ for (const student of [false, true]) {
         : page.getByRole("link", { name: "Open UPI app" });
       const notice = await disclosure.boundingBox();
       assert.ok(notice.y + notice.height <= (await paymentControl.boundingBox()).y);
+      await captureEvidence(page, `disclosure-${student ? "student" : "guest"}-${mobile ? "mobile" : "desktop"}-payment`);
     });
   }
 }
@@ -533,15 +572,15 @@ test("guest nested folder uses the student listing order and back navigation wit
   guest.page.on("request", (request) => {
     if (/\/api\/public\/library\/files\/[^/]+\/thumbnail$/.test(new URL(request.url()).pathname)) thumbnailRequests.push(request.url());
   });
-  await guest.page.goto(origin + "/explore/f/fixture-year-1/year-1-materials?year=2");
-  await student.page.goto(origin + "/drive/folder/fixture-year-1");
+  await guest.page.goto(origin + "/explore/f/" + folders[0].nodeId + "/year-1-materials?year=2");
+  await student.page.goto(origin + "/drive/folder/" + folders[0].nodeId);
   for (const { page } of [guest, student]) {
     await page.getByRole("heading", { name: "Year 1 Materials", exact: true }).waitFor();
     await page.getByRole("heading", { name: "A second.pdf", exact: true }).waitFor();
     assert.deepEqual(await page.getByRole("main").getByRole("heading", { level: 4 }).allTextContents(), ["Fixture Notes.pdf", "A second.pdf"]);
   }
   const guestCard = guest.page.getByRole("link", { name: /Fixture Notes\.pdf/ });
-  assert.equal(await guestCard.getAttribute("href"), "/access/guest?resource=fixture-notes");
+  assert.equal(await guestCard.getAttribute("href"), "/access/guest?resource=" + file.nodeId);
   assert.equal(await guest.page.getByRole("link", { name: "Resource details" }).count(), 0);
   const image = guestCard.locator("img");
   await image.waitFor();
@@ -557,15 +596,15 @@ test("guest nested folder uses the student listing order and back navigation wit
 test("guest and student history is below folders and clear is account scoped", async (t) => {
   for (const student of [false, true]) {
     const { page } = await fixture(t, { student });
-    await page.addInitScript(({ file, student }) => {
+    await page.addInitScript(({ file, student, otherId }) => {
       const ownKey = student ? "studykarle:student-recent:11" : "studykarle:public-recent";
       const otherKey = student ? "studykarle:public-recent" : "studykarle:student-recent:11";
       if (!sessionStorage.getItem("history-fixture")) {
         localStorage.setItem(ownKey, JSON.stringify([file]));
-        localStorage.setItem(otherKey, JSON.stringify([{ ...file, nodeId: "other-history", name: "Other history.pdf" }]));
+        localStorage.setItem(otherKey, JSON.stringify([{ ...file, nodeId: otherId, name: "Other history.pdf" }]));
         sessionStorage.setItem("history-fixture", "1");
       }
-    }, { file, student });
+    }, { file, student, otherId: fixtureId("other-history") });
     await page.goto(origin + (student ? "/dashboard" : "/explore"));
     const main = page.getByRole("main");
     await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor();
@@ -574,6 +613,11 @@ test("guest and student history is below folders and clear is account scoped", a
     assert.ok(headings.indexOf("Folders") >= 0);
     assert.ok(headings.indexOf("Folders") < headings.indexOf("Recently Viewed"));
     assert.equal(await main.getByText("Other history.pdf", { exact: true }).count(), 0);
+    // UUID values are used by the new routes. The storage format activation
+    // is deliberately deferred; opt-in strict purging is covered by unit tests.
+    const ownHistory = await page.evaluate((student) => JSON.parse(localStorage.getItem(student ? "studykarle:student-recent:11" : "studykarle:public-recent")), student);
+    assert.equal(ownHistory[0].nodeId, file.nodeId);
+    assert.equal(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:student-recent-uuid-v4:11" : "studykarle:public-recent-uuid-v4"), student), null);
     await main.getByRole("button", { name: "Clear history" }).click();
     await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor({ state: "detached" });
     assert.equal(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:student-recent:11" : "studykarle:public-recent"), student), null);
@@ -598,6 +642,22 @@ test("retired study guide is absent and resolves to the client not-found page", 
   await page.goto(origin + "/aktu-study-guide");
   await page.getByRole("heading", { name: "Page not found", exact: true }).waitFor();
   assert.match(await page.locator('meta[name="robots"]').getAttribute("content"), /noindex/);
+});
+
+test("obsolete provider-style bookmarks navigate to the generic catalog without requesting a resource", async (t) => {
+  const { page } = await fixture(t);
+  const requests = [];
+  page.on("request", request => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith("/api/public/library/nodes/") || pathname.startsWith("/api/public/library/files/")) requests.push(pathname);
+  });
+  await page.goto(origin + "/explore/f/legacy-storage-fixture/year-1");
+  await page.waitForURL(origin + "/explore");
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  await page.goto(origin + "/resource/legacy-storage-fixture/notes");
+  await page.waitForURL(origin + "/explore");
+  await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  assert.deepEqual(requests, []);
 });
 
 test("landing hero loads a responsive WebP without horizontal overflow", async (t) => {
@@ -684,7 +744,7 @@ test("public search keeps the newest request and uses URL history without openin
     const q = new URL(route.request().url()).searchParams.get("q");
     searches.push(q);
     if (q === "old" && searches.length === 1) await hold;
-    const item = { ...file, nodeId: "fixture-" + q, name: q + " result", path: "Fixture" };
+    const item = { ...file, nodeId: fixtureId("fixture-" + q), name: q + " result", path: "Fixture" };
     await route.fulfill({ json: { success: true, data: { items: [item] } } }).catch(() => {
       // The browser may discard a request superseded by a newer query.
     });
@@ -869,7 +929,7 @@ test("catalog empty state and failure/retry still render scoped icons", async (t
 });
 
 test("cold descendant, signed-in search and dashboard keep the original icon font", async (t) => {
-  for (const [path, student] of [["/explore/f/fixture-year-1/year-1-materials",false],["/search",true],["/dashboard",true]]) {
+  for (const [path, student] of [["/explore/f/" + folders[0].nodeId + "/year-1-materials",false],["/search",true],["/dashboard",true]]) {
     const { page } = await fixture(t, { mobile: true, student });
     const fonts = observeIconFonts(page);
     const loaded = page.waitForResponse((r) => r.url() === origin + FULL_ICON_FONT && r.ok());
@@ -958,9 +1018,12 @@ test("public catalog HTML never overrides another path, a real removal or a deni
 // collection and ordinary links must still be readable when JS boots but
 // the API is not accessible to the crawler.
 test("the new Year 1 collection keeps its headings and group links without API access", async (t) => {
-  const { academicDiscoveryLinks } = await import("../src/content/academic-collections.mjs");
-  const hub = academicDiscoveryLinks.find(({ path }) => path.endsWith("/year-1"));
-  const groups = academicDiscoveryLinks.filter(({ path }) => /-(physics|chemistry)-group$/.test(path));
+  const hub = { path: "/explore/f/" + fixtureId("year-one-hub") + "/year-1" };
+  // Runtime mapped group URLs are distinct from the generic build-time browse link.
+  const groups = [
+    { label: "Physics Group", path: "/explore/f/" + fixtureId("year-one-physics") + "/first-year-physics-group" },
+    { label: "Chemistry Group", path: "/explore/f/" + fixtureId("year-one-chemistry") + "/first-year-chemistry-group" },
+  ];
   assert.ok(hub);
   assert.equal(groups.length, 2);
   const { page, writes } = await fixture(t, { mobile: true });
@@ -1262,6 +1325,7 @@ test("an interrupted guest checkout confirms existing proof without offering ano
   assert.equal(await page.getByRole("link", { name: "Back to library", exact: true }).getByRole("button").count(), 0);
   assert.equal(submits, 1);
   assert.equal(refreshes, 1);
+  await captureEvidence(page, "guest-payment-recovery-mobile");
 });
 
 test("authenticated thumbnails fetch only in view and recheck authorization after scrolling away", async (t) => {
@@ -1270,18 +1334,18 @@ test("authenticated thumbnails fetch only in view and recheck authorization afte
   const widths = [];
   page.on("request", request => {
     const url = new URL(request.url());
-    if (url.pathname === "/api/drive/files/thumb-fixture-17/thumbnail") {
+    if (url.pathname === "/api/drive/files/" + fixtureId("thumb-fixture-17") + "/thumbnail") {
       requests++;
       widths.push(url.searchParams.get("width"));
     }
   });
-  await page.goto(origin + "/drive/folder/fixture-year-1");
+  await page.goto(origin + "/drive/folder/" + folders[0].nodeId);
   const entitled = page.getByRole("link", { name: /Thumb 17\.pdf/ });
   await entitled.waitFor();
   assert.equal(requests, 0);
   assert.equal(await entitled.locator("img").count(), 0);
   const blocked = page.getByRole("link", { name: /Thumb 16\.pdf/ });
-  const deniedResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/thumb-fixture-16/thumbnail") && response.status() === 402);
+  const deniedResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/" + fixtureId("thumb-fixture-16") + "/thumbnail") && response.status() === 402);
   await blocked.scrollIntoViewIfNeeded();
   await deniedResponse;
   assert.equal(await blocked.locator("img").count(), 0);
@@ -1313,7 +1377,7 @@ test("pending thumbnail requests share only within the same session and are neve
 });
 
 test("mobile Drive previews render literal UTF-8 text and raster, never offer download", async (t) => {
-  const textNode = { ...file, nodeId:"preview-csv", name:"Practice.csv", mimeType:"text/csv", previewKind:"text" };
+  const textNode = { ...file, nodeId:fixtureId("preview-csv"), name:"Practice.csv", mimeType:"text/csv", previewKind:"text" };
   const formatFixture = {node:textNode, type:"text/plain; charset=utf-8", bytes:"Topic,Score\n<em>λ</em>,9",requests:0};
   const {page} = await fixture(t,{ student:true,mobile:true,formatFixture });
   await page.goto(origin + "/drive/file/" + textNode.nodeId);
@@ -1325,8 +1389,8 @@ test("mobile Drive previews render literal UTF-8 text and raster, never offer do
   assert.equal(await page.getByLabel("Zoom",{exact:true}).textContent(),"125%");
   assert.equal(formatFixture.requests,1);
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=","base64");
-  Object.assign(formatFixture,{node:{...file,nodeId:"preview-png",name:"Practice.png",mimeType:"image/png",previewKind:"image"},type:"image/png",bytes:png});
-  await page.goto(origin + "/drive/file/preview-png");
+  Object.assign(formatFixture,{node:{...file,nodeId:fixtureId("preview-png"),name:"Practice.png",mimeType:"image/png",previewKind:"image"},type:"image/png",bytes:png});
+  await page.goto(origin + "/drive/file/" + fixtureId("preview-png"));
   const image = page.getByRole("img",{name:"Practice.png"});
   await image.waitFor();
   await page.waitForFunction(() => [...document.images].some((img) => img.alt === "Practice.png" && img.naturalWidth > 0));
@@ -1335,16 +1399,16 @@ test("mobile Drive previews render literal UTF-8 text and raster, never offer do
 });
 
 test("Drive preview denies unexpected SVG, bounds oversized text, and does not fetch Office originals", async (t) => {
-  const formatFixture = {node:{...file,nodeId:"wrong-format",name:"Preview.png",mimeType:"image/png",previewKind:"image"},type:"image/svg+xml",bytes:"<svg/>",requests:0};
+  const formatFixture = {node:{...file,nodeId:fixtureId("wrong-format"),name:"Preview.png",mimeType:"image/png",previewKind:"image"},type:"image/svg+xml",bytes:"<svg/>",requests:0};
   const {page} = await fixture(t,{student:true,mobile:true,formatFixture});
-  await page.goto(origin + "/drive/file/wrong-format");
+  await page.goto(origin + "/drive/file/" + fixtureId("wrong-format"));
   await page.getByText("This preview format is unavailable.",{exact:true}).waitFor();
   assert.equal(await page.locator('img[src^="blob:"]').count(),0);
-  Object.assign(formatFixture,{node:{...file,nodeId:"large-text",name:"Practice.txt",mimeType:"text/plain",previewKind:"text"},type:"text/plain",bytes:"a".repeat(256*1024+1)});
-  await page.goto(origin + "/drive/file/large-text");
+  Object.assign(formatFixture,{node:{...file,nodeId:fixtureId("large-text"),name:"Practice.txt",mimeType:"text/plain",previewKind:"text"},type:"text/plain",bytes:"a".repeat(256*1024+1)});
+  await page.goto(origin + "/drive/file/" + fixtureId("large-text"));
   await page.getByText("This file is too large to preview here.",{exact:true}).waitFor();
-  Object.assign(formatFixture,{node:{...file,nodeId:"office-doc",name:"Practice.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",previewKind:"unavailable"}});
-  await page.goto(origin + "/drive/file/office-doc");
+  Object.assign(formatFixture,{node:{...file,nodeId:fixtureId("office-doc"),name:"Practice.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",previewKind:"unavailable"}});
+  await page.goto(origin + "/drive/file/" + fixtureId("office-doc"));
   await page.getByText("A preview is not available for this file.",{exact:true}).waitFor();
   await page.getByText("DOCX",{exact:true}).waitFor();
   assert.equal(formatFixture.requests,2);
@@ -1384,7 +1448,7 @@ test("Drive preview uses the existing PDF canvas for server-approved document de
   const formatFixture = {type:"application/pdf",bytes:samplePdf(),requests:0};
   const {page} = await fixture(t,{student:true,mobile:true,formatFixture});
   for (const [extension,mimeType,badge = extension.toUpperCase()] of office) {
-    formatFixture.node = {...file,nodeId:"approved-"+extension,name:extension.startsWith("native-") ? "Practice Workbook" : "Practice."+extension,mimeType,previewKind:"pdf",previewMimeType:"application/pdf"};
+    formatFixture.node = {...file,nodeId:fixtureId("approved-" + extension),name:extension.startsWith("native-") ? "Practice Workbook" : "Practice."+extension,mimeType,previewKind:"pdf",previewMimeType:"application/pdf"};
     await page.goto(origin + "/drive/file/" + formatFixture.node.nodeId);
     await page.getByText(badge,{exact:true}).waitFor();
     await page.getByText(/^Page [12] of 2$/).waitFor();
@@ -1393,6 +1457,23 @@ test("Drive preview uses the existing PDF canvas for server-approved document de
   }
   assert.equal(formatFixture.requests,office.length);
 });
+
+for (const mobile of [false, true]) {
+  test(`approved synthetic PDF viewer on ${mobile ? "mobile" : "desktop"} offers no download control`, async (t) => {
+    const formatFixture = {
+      node: { ...file, name: "Synthetic Study Notes.pdf", previewKind: "pdf", previewMimeType: "application/pdf" },
+      type: "application/pdf", bytes: samplePdf(), requests: 0,
+    };
+    const { page } = await fixture(t, { student: true, mobile, formatFixture });
+    await page.goto(origin + "/drive/file/" + file.nodeId);
+    await page.getByText(/^Page [12] of 2$/).waitFor();
+    await page.locator("[data-page-number='1'] canvas").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Download", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Download", exact: true }).count(), 0);
+    assert.equal(formatFixture.requests, 1);
+    await captureEvidence(page, `approved-pdf-${mobile ? "mobile" : "desktop"}`);
+  });
+}
 
 test("only exact approved original cover art can yield a first-party srcset", async () => {
   const { approvedCardCover, cardVisual } = await import("../src/utils/catalogCardVisuals.mjs");
@@ -1447,7 +1528,7 @@ test("public thumbnail negotiates an approved width locally and falls back if de
       assert.match(await image.getAttribute("srcset"), /width=160 160w, .*width=320 320w$/);
     }
     assert.equal(await page.getByRole("link", { name: "Open File", exact: true }).getAttribute("href"),
-      "/access/guest?resource=fixture-notes");
+      "/access/guest?resource=" + file.nodeId);
   }
 });
 
@@ -1460,19 +1541,19 @@ test("private Search and Saved covers request only eligible visible rows, using 
   await page.goto(origin + "/search?q=private");
   const offscreen = page.getByRole("heading", { name: "Private result 19.pdf" });
   await offscreen.waitFor();
-  assert.equal(urls.some(url => url.pathname.endsWith("/list-19/thumbnail")), false);
-  const offscreenFetch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/list-19/thumbnail"));
+  assert.equal(urls.some(url => url.pathname.endsWith("/" + fixtureId("list-19") + "/thumbnail")), false);
+  const offscreenFetch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/" + fixtureId("list-19") + "/thumbnail"));
   await offscreen.scrollIntoViewIfNeeded();
   await offscreenFetch;
-  assert.equal(urls.some(url => /\/list-[01]\/thumbnail$/.test(url.pathname)), false);
+  assert.equal(urls.some(url => [0, 1].some(i => url.pathname.endsWith("/" + fixtureId("list-" + i) + "/thumbnail"))), false);
   assert.ok(urls.every(url => url.searchParams.get("source") === "private"));
-  const savedFetch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/saved-private/thumbnail"));
+  const savedFetch = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/" + fixtureId("saved-private") + "/thumbnail"));
   await page.goto(origin + "/saved");
   await savedFetch;
   const savedImage = page.locator('img[src^="blob:"]');
   await savedImage.waitFor();
   assert.equal(await savedImage.evaluate(img => img.decode().then(() => img.naturalWidth)), 160);
   await page.getByRole("heading", { name: "Saved unenrolled.pdf" }).scrollIntoViewIfNeeded();
-  assert.equal(urls.some(url => url.pathname.endsWith("/saved-unenrolled/thumbnail")), false);
+  assert.equal(urls.some(url => url.pathname.endsWith("/" + fixtureId("saved-unenrolled") + "/thumbnail")), false);
   assert.ok(urls.every(url => url.searchParams.get("source") === "private"));
 });

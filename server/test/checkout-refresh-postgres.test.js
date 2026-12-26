@@ -24,6 +24,8 @@ const app = require("../src/app");
 const prefix = "refresh-" + randomUUID();
 const address = (purpose) => prefix + "-" + purpose + "@example.com";
 const driveId = prefix + "-pdf";
+let resourceId;
+const mapping = require("../src/models/driveResourceIdModel");
 const paymentIds = [];
 const userIds = [];
 let listener, origin;
@@ -84,6 +86,8 @@ before(async () => {
     drive_id: driveId, parent_drive_id: "test-payment-root", name: "Fixture.pdf",
     mime_type: "application/pdf", kind: "file", depth: 2, path: "Year 4/Fixture.pdf",
   });
+  await mapping.ensure([driveId]);
+  resourceId = (await mapping.publicIds([driveId])).get(driveId);
   listener = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => listener.once("listening", resolve).once("error", reject));
   origin = "http://127.0.0.1:" + listener.address().port;
@@ -103,8 +107,8 @@ after(async () => {
 
 test("an expired checkout token is refused with a refresh code and writes no payment row", async () => {
   const reference = "SK-EXPIRED00000001";
-  const stale = require("../src/services/paymentService").issueCheckoutToken(reference, driveId, Date.now() - 31 * 60 * 1000);
-  const response = await proofForm({ paymentReference: reference, driveId, checkoutToken: stale.token, name: "Stale Guest", email: address("stale") });
+  const stale = require("../src/services/paymentService").issueCheckoutToken(reference, resourceId, Date.now() - 31 * 60 * 1000);
+  const response = await proofForm({ paymentReference: reference, driveId: resourceId, checkoutToken: stale.token, name: "Stale Guest", email: address("stale") });
   assert.equal(response.status, 410);
   const body = await response.json();
   assert.equal(body.code, "CHECKOUT_TOKEN_EXPIRED");
@@ -113,7 +117,9 @@ test("an expired checkout token is refused with a refresh code and writes no pay
 
 test("refresh keeps the payment reference, and the refreshed token submits once", async () => {
   const reference = "SK-REFRESH0000001A";
-  const stale = require("../src/services/paymentService").issueCheckoutToken(reference, driveId, Date.now() - 45 * 60 * 1000);
+  const oldTime = Date.now() - 45 * 60 * 1000;
+  const legacyJson = JSON.stringify({ v: 2, ref: reference, drv: driveId, iat: oldTime, exp: oldTime + 30 * 60 * 1000 });
+  const stale = { token: Buffer.from(legacyJson).toString("base64url") + "." + require("node:crypto").createHmac("sha256", process.env.CHECKOUT_SIGNING_SECRET).update("studykarle-checkout-v2." + legacyJson).digest("base64url") };
   const refreshed = await request("/api/payments/guest/refresh", {
     method: "POST",
     body: { reference, driveId, checkoutToken: stale.token },
@@ -123,10 +129,13 @@ test("refresh keeps the payment reference, and the refreshed token submits once"
   const { data } = await refreshed.json();
   assert.equal(data.paymentReference, reference);
   assert.equal(data.refreshed, true);
+  assert.equal(data.resourceId, resourceId);
+  assert.equal(JSON.parse(Buffer.from(data.checkoutToken.split(".")[0], "base64url")).resource, resourceId);
+  assert.equal(JSON.stringify(data).includes(driveId), false);
   assert.ok(data.checkoutToken && data.checkoutToken !== stale.token);
 
   const email = address("refreshed");
-  const submit = await proofForm({ paymentReference: reference, driveId, checkoutToken: data.checkoutToken, name: "Refreshed Guest", email });
+  const submit = await proofForm({ paymentReference: reference, driveId: resourceId, checkoutToken: data.checkoutToken, name: "Refreshed Guest", email });
   assert.equal(submit.status, 200);
   const row = await db("payment_requests").where({ payment_reference: reference }).first();
   paymentIds.push(row.id);
@@ -136,15 +145,15 @@ test("refresh keeps the payment reference, and the refreshed token submits once"
 });
 
 test("a consumed reference cannot be refreshed or submitted again", async () => {
-  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId } });
+  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: resourceId } });
   const { data } = await quote.json();
-  const first = await proofForm({ paymentReference: data.paymentReference, driveId, checkoutToken: data.checkoutToken, name: "First Use", email: address("consumed-1") });
+  const first = await proofForm({ paymentReference: data.paymentReference, driveId: resourceId, checkoutToken: data.checkoutToken, name: "First Use", email: address("consumed-1") });
   assert.equal(first.status, 200);
   paymentIds.push((await db("payment_requests").where({ payment_reference: data.paymentReference }).first()).id);
 
   const refresh = await request("/api/payments/guest/refresh", {
     method: "POST",
-    body: { reference: data.paymentReference, driveId, checkoutToken: data.checkoutToken },
+    body: { reference: data.paymentReference, driveId: resourceId, checkoutToken: data.checkoutToken },
   });
   assert.equal(refresh.status, 409);
   const notice = await refresh.json();
@@ -152,7 +161,7 @@ test("a consumed reference cannot be refreshed or submitted again", async () => 
   assert.match(notice.message, /do not pay again/i);
   assert.doesNotMatch(JSON.stringify(notice), /@|pending|approved|rejected|token/i);
 
-  const second = await proofForm({ paymentReference: data.paymentReference, driveId, checkoutToken: data.checkoutToken, name: "Second Use", email: address("consumed-2") });
+  const second = await proofForm({ paymentReference: data.paymentReference, driveId: resourceId, checkoutToken: data.checkoutToken, name: "Second Use", email: address("consumed-2") });
   assert.equal(second.status, 409);
   assert.deepEqual(await second.json(), notice);
   const rows = await db("payment_requests").where({ payment_reference: data.paymentReference });
@@ -168,10 +177,10 @@ test("a consumed reference cannot be refreshed or submitted again", async () => 
 
 test("refresh rejects a tampered token and a token for another resource", async () => {
   const reference = "SK-TAMPER00000001A";
-  const issued = require("../src/services/paymentService").issueCheckoutToken(reference, driveId);
+  const issued = require("../src/services/paymentService").issueCheckoutToken(reference, resourceId);
   const sig = issued.token.split(".")[1];
-  const tampered = Buffer.from(JSON.stringify({ v: 2, ref: reference, drv: driveId, iat: Date.now(), exp: Date.now() + 9e9 })).toString("base64url") + "." + sig;
-  const forged = await request("/api/payments/guest/refresh", { method: "POST", body: { reference, driveId, checkoutToken: tampered } });
+  const tampered = Buffer.from(JSON.stringify({ v: 2, ref: reference, resource: resourceId, iat: Date.now(), exp: Date.now() + 9e9 })).toString("base64url") + "." + sig;
+  const forged = await request("/api/payments/guest/refresh", { method: "POST", body: { reference, driveId: resourceId, checkoutToken: tampered } });
   assert.equal(forged.status, 400);
   const otherResource = await request("/api/payments/guest/refresh", { method: "POST", body: { reference, driveId: "other-file", checkoutToken: issued.token } });
   assert.equal(otherResource.status, 400);

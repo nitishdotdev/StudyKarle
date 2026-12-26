@@ -246,4 +246,27 @@ async function sitemapResources() {
   return entries;
 }
 
-module.exports = { lookup, pageMetadata, metadataForPage, resourcePath, sitemapResources };
+const identityModel = require("../models/driveResourceIdModel");
+const catalogView = require("./publicCatalogView");
+
+async function resolvePublicId(id) {
+  const value = await identityModel.storageIdFor(id);
+  if (!value) throw ApiError.notFound("Resource not found");
+  return value;
+}
+
+async function publicPage(kind, id) {
+  const data = await lookup(kind, await resolvePublicId(id));
+  const meta = await metadataForPage(data);
+  const ids = await identityModel.publicIds([...catalogView.catalogIds(data), ...catalogView.metadataIds(meta)]);
+  return { ...catalogView.catalogView(data, ids), seo: catalogView.metadataView(meta, ids) };
+}
+
+async function publicSitemapResources() {
+  const entries = await sitemapResources();
+  const ids = await identityModel.publicIds(entries.map(item => catalogView.pathId(item.path)).filter(Boolean));
+  return entries.map(({ path, lastmod }) => ({ path: catalogView.projectPath(path, ids), lastmod }));
+}
+
+module.exports = { lookup, pageMetadata, metadataForPage, resourcePath, sitemapResources,
+  publicPage, publicSitemapResources, resolvePublicId };

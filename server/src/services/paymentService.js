@@ -12,6 +12,7 @@ const bcrypt = require("bcryptjs");
 const env = require("../config/env");
 const adminActivity = require("../models/adminActivityModel");
 const driveNodeModel = require("../models/driveNodeModel");
+const driveResourceIdModel = require("../models/driveResourceIdModel");
 const paymentWelcome = require("./paymentWelcomeService");
 const { isPlausibleEmail, hasKnownPaymentEmailTypo } = require("../utils/paymentEmail");
 
@@ -153,12 +154,14 @@ function guestIdentity(input) {
 // leaked session secret cannot mint checkout tokens and vice versa. The payload
 // binds the payment reference, the resource and an expiry. Expiry is checked on
 // submission; refresh reissues a token for the same reference only.
-const CHECKOUT_TOKEN_DOMAIN = "studykarle-checkout-v2.";
+const CHECKOUT_TOKEN_DOMAIN = "studykarle-checkout-v3.";
+const LEGACY_CHECKOUT_TOKEN_DOMAIN = "studykarle-checkout-v2.";
+const APPLICATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CHECKOUT_REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-function signCheckoutPayload(payloadJson) {
+function signCheckoutPayload(payloadJson, version = 3) {
   return crypto.createHmac("sha256", env.checkoutSigningSecret)
-    .update(CHECKOUT_TOKEN_DOMAIN + payloadJson)
+    .update((version === 2 ? LEGACY_CHECKOUT_TOKEN_DOMAIN : CHECKOUT_TOKEN_DOMAIN) + payloadJson)
     .digest();
 }
 
@@ -167,7 +170,8 @@ function signCheckoutPayload(payloadJson) {
 // cannot be extended indefinitely by refreshing.
 function issueCheckoutToken(reference, driveId, now = Date.now(), issuedAt = now) {
   const ttlMs = env.guestPayment.tokenTtlMinutes * 60 * 1000;
-  const payloadJson = JSON.stringify({ v: 2, ref: reference, drv: driveId, iat: issuedAt, exp: now + ttlMs });
+  if (typeof driveId !== "string" || !APPLICATION_ID.test(driveId)) throw new TypeError("Invalid application resource identity");
+  const payloadJson = JSON.stringify({ v: 3, ref: reference, resource: driveId, iat: issuedAt, exp: now + ttlMs });
   const body = Buffer.from(payloadJson, "utf8").toString("base64url");
   return {
     token: body + "." + signCheckoutPayload(payloadJson).toString("base64url"),
@@ -185,21 +189,29 @@ function verifyCheckoutToken(token, reference, driveId, options = {}) {
     return { ok: false, reason: "malformed" };
   }
   const payloadJson = Buffer.from(parts[0], "base64url").toString("utf8");
-  const expected = signCheckoutPayload(payloadJson);
-  const given = Buffer.from(parts[1], "base64url");
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
-    return { ok: false, reason: "signature" };
-  }
   let payload;
   try {
     payload = JSON.parse(payloadJson);
   } catch (err) {
     return { ok: false, reason: "malformed" };
   }
-  if (!payload || payload.v !== 2 || payload.ref !== reference || payload.drv !== driveId) {
+  if (!payload || (payload.v !== 2 && payload.v !== 3)) return { ok: false, reason: "malformed" };
+  const expected = signCheckoutPayload(payloadJson, payload.v);
+  const given = Buffer.from(parts[1], "base64url");
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+    return { ok: false, reason: "signature" };
+  }
+  // Only an authentic, time-bounded v2 capability may designate a historical
+  // storage reference. Ordinary checkout cannot resolve a raw identifier.
+  const boundId = payload.v === 2 ? payload.drv : payload.resource;
+  if (payload.ref !== reference || boundId !== driveId ||
+      typeof boundId !== "string" || (payload.v === 3 && !APPLICATION_ID.test(boundId))) {
     return { ok: false, reason: "mismatch" };
   }
   const now = options.now || Date.now();
+  if (!Number.isFinite(payload.iat) || !Number.isFinite(payload.exp) || payload.iat > now || payload.exp < payload.iat || now - payload.iat > CHECKOUT_REFRESH_MAX_AGE_MS) {
+    return { ok: false, reason: "too_old" };
+  }
   if (options.forRefresh) {
     if (!Number.isFinite(payload.iat) || now - payload.iat > CHECKOUT_REFRESH_MAX_AGE_MS) {
       return { ok: false, reason: "too_old" };
@@ -208,6 +220,21 @@ function verifyCheckoutToken(token, reference, driveId, options = {}) {
   }
   if (!Number.isFinite(payload.exp) || now >= payload.exp) return { ok: false, reason: "expired" };
   return { ok: true, payload };
+}
+
+async function resolveCheckoutResource(resourceId, verified = null) {
+  let storageId, applicationId;
+  if (verified?.payload.v === 2) {
+    storageId = verified.payload.drv;
+    applicationId = (await driveResourceIdModel.publicIds([storageId])).get(storageId);
+  } else {
+    applicationId = resourceId;
+    storageId = await driveResourceIdModel.storageIdFor(applicationId);
+  }
+  if (!storageId || !applicationId || !(await driveNodeModel.findFileById(storageId))) {
+    throw ApiError.badRequest("Choose a valid resource before checkout.");
+  }
+  return { storageId, applicationId };
 }
 
 function checkoutTokenError(reason) {
@@ -254,12 +281,13 @@ async function guestCheckout(input = {}) {
   if (input.email != null || input.name != null) {
     throw ApiError.badRequest("Contact details are collected after the payment details are shown. Reload the page and try again.");
   }
-  const driveId = String(input.driveId || "").trim();
-  if (!driveId || !(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
+  const resource = typeof input.driveId === "string" ? input.driveId.trim() : "";
+  const { applicationId } = await resolveCheckoutResource(resource);
   const reference = await uniqueReference();
-  const issued = issueCheckoutToken(reference, driveId);
+  const issued = issueCheckoutToken(reference, applicationId);
   return checkoutPayload(cfg, reference, {
     guest: true,
+    resourceId: applicationId,
     checkoutToken: issued.token,
     checkoutTokenExpiresAt: issued.expiresAt,
   });
@@ -273,18 +301,19 @@ async function refreshGuestCheckout(input = {}) {
   const cfg = requireAvailableConfig();
   const ref = sanitizeReference(input.reference);
   if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
-  const driveId = String(input.driveId || "").trim();
-  const verified = verifyCheckoutToken(input.checkoutToken, ref, driveId, { forRefresh: true });
+  const resource = typeof input.driveId === "string" ? input.driveId.trim() : "";
+  const verified = verifyCheckoutToken(input.checkoutToken, ref, resource, { forRefresh: true });
   if (!verified.ok) throw checkoutTokenError(verified.reason);
-  if (!(await driveNodeModel.findFileById(driveId))) throw ApiError.badRequest("Choose a valid resource before checkout.");
+  const { storageId: driveId, applicationId } = await resolveCheckoutResource(resource, verified);
   const existing = await paymentRequestModel.findByReference(ref);
   if (existing) {
     throw consumedGuestCheckout(existing, driveId);
   }
-  const issued = issueCheckoutToken(ref, driveId, Date.now(), verified.payload.iat);
+  const issued = issueCheckoutToken(ref, applicationId, Date.now(), verified.payload.iat);
   return checkoutPayload(cfg, ref, {
     guest: true,
     refreshed: true,
+    resourceId: applicationId,
     checkoutToken: issued.token,
     checkoutTokenExpiresAt: issued.expiresAt,
   });
@@ -306,9 +335,10 @@ function normalizeUtr(value) {
 async function submitGuestProof(reference, file, input = {}) {
   const ref = sanitizeReference(reference);
   if (!ref) throw ApiError.badRequest("A valid payment reference is required.");
-  const driveId = String(input.driveId || "").trim();
-  const verified = verifyCheckoutToken(input.checkoutToken, ref, driveId);
+  const resource = typeof input.driveId === "string" ? input.driveId.trim() : "";
+  const verified = verifyCheckoutToken(input.checkoutToken, ref, resource);
   if (!verified.ok) throw checkoutTokenError(verified.reason);
+  const { storageId: driveId } = await resolveCheckoutResource(resource, verified);
   const identity = guestIdentity(input);
   const utr = normalizeUtr(input.utr);
   const check = validatePaymentProof(file);

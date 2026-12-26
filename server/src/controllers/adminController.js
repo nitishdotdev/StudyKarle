@@ -4,6 +4,7 @@ const subjectModel = require("../models/subjectModel");
 const userModel = require("../models/userModel");
 const savedNoteModel = require("../models/savedNoteModel");
 const viewHistoryModel = require("../models/viewHistoryModel");
+const appResource = require("../services/applicationResourceView");
 const adminActivityModel = require("../models/adminActivityModel");
 const noteService = require("../services/noteService");
 const adminNoteService = require("../services/adminNoteService");
@@ -12,6 +13,16 @@ const asyncHandler = require("../middleware/asyncHandler");
 const ApiResponse = require("../utils/ApiResponse");
 const ApiError = require("../utils/ApiError");
 
+function adminAuditView(row) {
+  // Preserve audit records in storage; the application activity view needs
+  // summary properties only, not arbitrary historical metadata.
+  return { id: row.id, action: row.action, entity_type: row.entity_type, entity_id: row.entity_id,
+    created_at: row.created_at, admin_name: row.admin_name };
+}
+function subjectView(row) {
+  return { id: row.id, name: row.name, icon: row.icon, color: row.color, semester_id: row.semester_id,
+    semester_label: row.semester_label, year_label: row.year_label, created_at: row.created_at, updated_at: row.updated_at };
+}
 module.exports = {
   stats: asyncHandler(async function (req, res) {
     const totalNotes = await noteModel.countAll();
@@ -28,8 +39,8 @@ module.exports = {
       totalViews: totalViews,
       totalSizeBytes: totalSizeBytes,
       recentUploads: recentUploads,
-      recentActivity: recentActivity,
-      pdfActivity: pdfActivity,
+      recentActivity: recentActivity.map(adminAuditView),
+      pdfActivity: await appResource.activity(pdfActivity),
     });
   }),
 
@@ -113,7 +124,11 @@ module.exports = {
       note.id,
       {}
     );
-    return ApiResponse.ok(res, note);
+    return ApiResponse.ok(res, {
+      id: note.id, title: note.title, description: note.description, status: note.status,
+      subject_id: note.subject_id, unit_id: note.unit_id, file_type: note.file_type,
+      size_bytes: note.size_bytes, page_count: note.page_count, updated_at: note.updated_at, created_at: note.created_at,
+    });
   }),
 
   deleteNote: asyncHandler(async function (req, res) {
@@ -144,7 +159,7 @@ module.exports = {
         name: subject.name,
       }
     );
-    return ApiResponse.created(res, subject);
+    return ApiResponse.created(res, subjectView(subject));
   }),
 
   updateSubject: asyncHandler(async function (req, res) {
@@ -159,7 +174,7 @@ module.exports = {
       subject.id,
       {}
     );
-    return ApiResponse.ok(res, subject);
+    return ApiResponse.ok(res, subjectView(subject));
   }),
 
   deleteSubject: asyncHandler(async function (req, res) {
@@ -238,7 +253,7 @@ module.exports = {
   activity: asyncHandler(async function (req, res) {
     const limit = parseInt(req.query.limit, 10) || 30;
     const activity = await adminActivityModel.recent(limit);
-    return ApiResponse.ok(res, activity);
+    return ApiResponse.ok(res, activity.map(adminAuditView));
   }),
 
   // User PDF activity (opened / downloaded / shared) for the Recent Activity
@@ -246,7 +261,7 @@ module.exports = {
   pdfActivity: asyncHandler(async function (req, res) {
     const limit = parseInt(req.query.limit, 10) || 20;
     const activity = await pdfActivityService.recent(limit);
-    return ApiResponse.ok(res, activity);
+    return ApiResponse.ok(res, await appResource.activity(activity));
   }),
 
   // Clears ONLY the pdf_activity rows backing the Recent Activity dashboard.
@@ -260,13 +275,18 @@ module.exports = {
   driveSyncStatus: asyncHandler(async function (req, res) {
     const driveSyncService = require("../services/driveSyncService");
     const status = await driveSyncService.getSyncStatus();
-    return ApiResponse.ok(res, status);
+    return ApiResponse.ok(res, {
+      configured: status.configured, status: status.status, last_synced_at: status.last_synced_at,
+      last_attempt_at: status.last_attempt_at, folders_count: status.folders_count, files_count: status.files_count,
+    });
   }),
 
   triggerDriveSync: asyncHandler(async function (req, res) {
     const driveSyncService = require("../services/driveSyncService");
     // runSync never throws; it returns a result object with a status field.
     const result = await driveSyncService.runSync();
-    return ApiResponse.ok(res, result);
+    return ApiResponse.ok(res, { status: result.status, counts: result.counts,
+      ...(result.status === "error" && { error: "Library refresh failed. Please try again." }),
+    });
   }),
 };

@@ -1,10 +1,19 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import LoginForm from "../components/auth/LoginForm";
 import { authReturnQuery, isSafeReturnPath, readReturnTo } from "../utils/sessionReturn";
 import useAuth from "../hooks/useAuth";
 import { useToast } from "../context/ToastContext";
 import LoginImage from "../assets/illustrations/login.png";
+
+const loginArtworkQuery = "(min-width: 768px)";
+function subscribeArtwork(change) {
+  const media = window.matchMedia(loginArtworkQuery);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+const desktopArtwork = () => window.matchMedia(loginArtworkQuery).matches;
+const noArtwork = () => false;
 
 function Icon({ name, className = "" }) {
   return (
@@ -21,6 +30,7 @@ function Icon({ name, className = "" }) {
 export default function LoginPage() {
   const { isAuthenticated, loading } = useAuth();
   const toast = useToast();
+  const showArtwork = useSyncExternalStore(subscribeArtwork, desktopArtwork, noArtwork);
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(function () {
@@ -73,14 +83,15 @@ export default function LoginPage() {
                 Welcome back!
               </h2>
 
-              <picture className="mt-8 flex flex-col items-center">
-                <source media="(min-width: 768px)" srcSet={LoginImage} />
-                <img
-                  src="/studykarle-logo.svg"
-                  alt="Book catalogue illustration"
-                  className="max-h-[260px] w-full max-w-[360px] object-contain drop-shadow-[0_16px_30px_rgba(15,23,42,0.12)]"
-                />
-              </picture>
+              {showArtwork && (
+                <div className="mt-8 flex flex-col items-center">
+                  <img
+                    src={LoginImage}
+                    alt="Book catalogue illustration"
+                    className="max-h-[260px] w-full max-w-[360px] object-contain drop-shadow-[0_16px_30px_rgba(15,23,42,0.12)]"
+                  />
+                </div>
+              )}
             </div>
           </section>
 

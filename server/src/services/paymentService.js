@@ -188,7 +188,9 @@ function verifyCheckoutToken(token, reference, driveId, options = {}) {
   if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]{43}$/.test(parts[1])) {
     return { ok: false, reason: "malformed" };
   }
-  const payloadJson = Buffer.from(parts[0], "base64url").toString("utf8");
+  const bodyBytes = Buffer.from(parts[0], "base64url");
+  if (bodyBytes.toString("base64url") !== parts[0]) return { ok: false, reason: "malformed" };
+  const payloadJson = bodyBytes.toString("utf8");
   let payload;
   try {
     payload = JSON.parse(payloadJson);
@@ -198,7 +200,7 @@ function verifyCheckoutToken(token, reference, driveId, options = {}) {
   if (!payload || (payload.v !== 2 && payload.v !== 3)) return { ok: false, reason: "malformed" };
   const expected = signCheckoutPayload(payloadJson, payload.v);
   const given = Buffer.from(parts[1], "base64url");
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+  if (given.toString("base64url") !== parts[1] || given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
     return { ok: false, reason: "signature" };
   }
   // Only an authentic, time-bounded v2 capability may designate a historical

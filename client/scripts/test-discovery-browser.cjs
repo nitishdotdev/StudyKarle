@@ -1388,7 +1388,7 @@ test("mobile Drive previews render literal UTF-8 text and raster, never offer do
   await page.getByRole("button",{name:"Zoom in"}).click();
   assert.equal(await page.getByLabel("Zoom",{exact:true}).textContent(),"125%");
   assert.equal(formatFixture.requests,1);
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=","base64");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQaHgAAAJEAYFxwsaxAAAAAElFTkSuQmCC","base64");
   Object.assign(formatFixture,{node:{...file,nodeId:fixtureId("preview-png"),name:"Practice.png",mimeType:"image/png",previewKind:"image"},type:"image/png",bytes:png});
   await page.goto(origin + "/drive/file/" + fixtureId("preview-png"));
   const image = page.getByRole("img",{name:"Practice.png"});
@@ -1512,10 +1512,13 @@ test("public thumbnail negotiates an approved width locally and falls back if de
     await page.goto(origin + path);
     const image = page.locator("article img");
     await image.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => {
+    await page.waitForFunction((fail) => {
       const img = document.querySelector("article img");
-      return img?.complete && img.naturalWidth > 0;
-    });
+      if (!img?.complete || img.naturalWidth === 0) return false;
+      return fail
+        ? !img.hasAttribute("srcset") && img.currentSrc.endsWith("/catalog-thumbnail.svg")
+        : img.hasAttribute("srcset") && new URL(img.currentSrc).pathname.endsWith("/thumbnail");
+    }, fail);
     assert.equal(requests.length, 1, "only one viewport variant was requested");
     assert.equal(requests[0].origin, origin);
     assert.equal(requests[0].searchParams.get("source"), modifiedTime);

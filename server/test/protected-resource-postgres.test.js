@@ -186,7 +186,7 @@ test("eligible exact-version thumbnails redirect only to the two pre-generated W
   const getThumbnail = t.mock.method(thumbnailService, "getThumbnail", () => {
     throw new Error("Guest images cannot retrieve stored bytes");
   });
-  const endpoint = "/api/public/library/files/" + cdnFile + "/thumbnail";
+  const endpoint = "/api/public/library/files/" + await appId(cdnFile) + "/thumbnail";
   const assetRoot = "https://res.cloudinary.com/synthetic-only/image/upload/";
   const node = (await (await request("/api/public/library/files/" + cdnFile)).json()).data.node;
   assert.equal(node.hasCdnThumbnail, true);
@@ -204,7 +204,7 @@ test("eligible exact-version thumbnails redirect only to the two pre-generated W
   for (const path of [
     endpoint + "?width=640",
     endpoint + "?source=2025-12-16T12:00:00.000Z",
-    "/api/public/library/files/" + year3File + "/thumbnail",
+    "/api/public/library/files/" + await appId(year3File) + "/thumbnail",
   ]) {
     const res = await fetch(origin + path, { redirect: "manual" });
     assert.equal(res.status, 200);

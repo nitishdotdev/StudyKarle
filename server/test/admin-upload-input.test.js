@@ -192,3 +192,77 @@ test("multipart upload admission handles parsing, rejected size and disconnect s
   }
   assert.equal(retry, 201);
 });
+
+// Single bounded synthetic upload at the existing parser ceiling. The
+// loopback client shares the test process, so the measurements include its
+// small streaming buffer and are not a production Render memory guarantee.
+test("measure bounded multipart allocation at the ordinary upload budget", { timeout: 20000 }, async t => {
+  const http = require("node:http");
+  const { once } = require("node:events");
+  const express = require("express");
+  const multer = require("multer");
+  const app = express();
+  const guard = createAdminUploadAdmission();
+  const parser = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: MAX_UPLOAD_BYTES, fields: 5, fieldSize: 8192, parts: 7 } }).single("file");
+  // Multer emits a size-limit event upon reaching its configured boundary;
+  // measure the largest definitely accepted integer byte count.
+  const fileSize = MAX_UPLOAD_BYTES - 1;
+  const sample = () => {
+    const m = process.memoryUsage();
+    return { rss: m.rss, external: m.external, heapUsed: m.heapUsed };
+  };
+  const before = sample();
+  const peak = { ...before };
+  const capture = () => {
+    const value = sample();
+    for (const key of Object.keys(peak)) peak[key] = Math.max(peak[key], value[key]);
+    return value;
+  };
+  let parsed;
+  app.post("/measure", guard.admit, parser, guard.run(async (req, res) => {
+    checkUploadBudget([req.file]);
+    assert.equal(req.file.size, fileSize);
+    parsed = capture();
+    res.status(201).end();
+  }));
+  app.use((err, req, res, next) => res.status(err.statusCode || 400).end());
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const sampler = setInterval(capture, 5);
+  t.after(() => {
+    clearInterval(sampler);
+    server.closeAllConnections();
+    return new Promise(resolve => server.close(resolve));
+  });
+  const boundary = "studykarle-measurement-fixture";
+  const prefix = Buffer.from("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"Synthetic.pdf\"\r\nContent-Type: application/pdf\r\n\r\n");
+  const suffix = Buffer.from("\r\n--" + boundary + "--\r\n");
+  const chunk = Buffer.alloc(64 * 1024);
+  let req;
+  const response = new Promise((resolve, reject) => {
+    req = http.request({ host: "127.0.0.1", port: server.address().port, method: "POST",
+      path: "/measure", headers: { "Content-Type": "multipart/form-data; boundary=" + boundary,
+        "Content-Length": prefix.length + fileSize + suffix.length } }, res => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode));
+    });
+    req.on("error", reject);
+    req.setTimeout(15000, () => req.destroy(new Error("Synthetic measurement timed out")));
+  });
+  try {
+    if (!req.write(prefix)) await once(req, "drain");
+    for (let left = fileSize; left > 0;) {
+      const count = Math.min(left, chunk.length);
+      if (!req.write(chunk.subarray(0, count))) await once(req, "drain");
+      left -= count;
+    }
+    req.end(suffix);
+    assert.equal(await response, 201);
+    assert.ok(parsed);
+    const after = capture();
+    t.diagnostic("SYNTHETIC_UPLOAD_MEMORY " + JSON.stringify({ fileBytes: fileSize, before, parsed, peak, after }));
+  } finally {
+    clearInterval(sampler);
+    req.destroy();
+  }
+});

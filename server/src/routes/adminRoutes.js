@@ -61,6 +61,7 @@ router.get("/drive-sync/status", adminController.driveSyncStatus);
 router.post("/drive-sync", adminController.triggerDriveSync);
 
 router.get("/notes", adminController.listNotes);
+router.get("/notes/upload-operations", adminController.listUploadOperations);
 router.post(
   "/notes",
   adminUploads.admit,

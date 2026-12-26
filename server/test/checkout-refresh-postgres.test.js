@@ -144,6 +144,26 @@ test("refresh keeps the payment reference, and the refreshed token submits once"
   assert.equal(row.requested_drive_id, driveId);
 });
 
+test("a normally issued legacy checkout can submit the existing reference during its valid lifetime", async () => {
+  const reference = "SK-LEGACY0000001B";
+  const issuedAt = Date.now() - 60 * 1000;
+  const legacyJson = JSON.stringify({ v: 2, ref: reference, drv: driveId, iat: issuedAt, exp: issuedAt + 30 * 60 * 1000 });
+  const checkoutToken = Buffer.from(legacyJson).toString("base64url") + "." +
+    require("node:crypto").createHmac("sha256", process.env.CHECKOUT_SIGNING_SECRET).update("studykarle-checkout-v2." + legacyJson).digest("base64url");
+  const email = address("legacy-valid");
+  const result = await proofForm({ paymentReference: reference, driveId, checkoutToken, name: "Existing checkout", email });
+  assert.equal(result.status, 200);
+  const row = await db("payment_requests").where({ payment_reference: reference }).first();
+  paymentIds.push(row.id);
+  assert.equal(row.requested_drive_id, driveId);
+  assert.equal(row.guest_email, email);
+  assert.equal((await db("payment_requests").where({ payment_reference: reference })).length, 1);
+});
+test("new checkout cannot use an application resource with no mapping", async () => {
+  const result = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: randomUUID() } });
+  assert.equal(result.status, 400);
+});
+
 test("a consumed reference cannot be refreshed or submitted again", async () => {
   const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: resourceId } });
   const { data } = await quote.json();

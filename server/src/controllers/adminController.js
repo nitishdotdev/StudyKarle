@@ -44,6 +44,14 @@ module.exports = {
     });
   }),
 
+  listUploadOperations: asyncHandler(async function (req, res) {
+    const rows = await require("../models/adminUploadOperationModel").listUnresolved(50);
+    res.set("Cache-Control", "private, no-store");
+    return ApiResponse.ok(res, { operations: rows.map(row => ({
+      id: row.id, state: row.state, updated_at: row.updated_at,
+    })) });
+  }),
+
   listNotes: asyncHandler(async function (req, res) {
     const pagination = noteService.parsePagination(req.query);
     const params = Object.assign({ search: req.query.search }, pagination);

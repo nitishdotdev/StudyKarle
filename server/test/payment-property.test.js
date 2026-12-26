@@ -4,9 +4,7 @@
 //  - Any change to the token's decoded bytes invalidates the token (the signature binds
 //    the content).
 //  - The charged amount is ₹9 whatever the environment says.
-// Known gap, recorded as todo: the base64url signature has non-canonical spellings that
-// decode to the same bytes, so more than one string verifies. This sits in the payment
-// area, so it is recorded and not changed here.
+// Issued tokens have canonical base64url encoding; alternate encodings are rejected.
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "payment_property_jwt_secret_for_tests_only";
@@ -87,10 +85,7 @@ test("the charged amount is ₹9 whatever the environment amount says", function
   );
 });
 
-// Known gap, not fixed: a signature's final base64url character carries two padding bits,
-// so up to three other characters decode to the same 32 bytes and verify. Recorded here
-// as todo; the token grants no access on its own (it binds a reference to a resource).
-test("the signature has one canonical spelling (known gap: todo)", { todo: "non-canonical base64url signature accepted; not fixed (payment area)" }, function () {
+test("verification accepts only the canonical spelling of the signature", function () {
   const issued = svc.issueCheckoutToken("SK-0123456789ABCDEF", "11111111-1111-4111-8111-111111111111");
   const [body, sig] = issued.token.split(".");
   const sigBytes = Buffer.from(sig, "base64url");
@@ -98,5 +93,9 @@ test("the signature has one canonical spelling (known gap: todo)", { todo: "non-
     const candidate = sig.slice(0, -1) + c;
     return Buffer.from(candidate, "base64url").equals(sigBytes);
   });
-  assert.equal(alternates.length, 0, "alternate spellings of the signature: " + alternates.join(","));
+  assert.equal(svc.verifyCheckoutToken(issued.token, "SK-0123456789ABCDEF", "11111111-1111-4111-8111-111111111111").ok, true);
+  for (const alternate of alternates) {
+    assert.equal(svc.verifyCheckoutToken(body + "." + sig.slice(0, -1) + alternate,
+      "SK-0123456789ABCDEF", "11111111-1111-4111-8111-111111111111").ok, false);
+  }
 });

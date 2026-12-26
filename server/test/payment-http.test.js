@@ -40,6 +40,14 @@ stubRel("models/driveResourceIdModel.js", {
   async ensure(ids) { for (const id of ids) fixtureId(id); },
 });
 
+const uploadOperationId = require("node:crypto").randomUUID();
+stubRel("models/adminUploadOperationModel.js", {
+  async listUnresolved(limit) {
+    assert.equal(limit, 50);
+    return [{ id: uploadOperationId, state: "stored", updated_at: "2026-01-01T00:00:00.000Z",
+      storage_id: "synthetic-private-upload", request_key: "private-fixture-key" }];
+  },
+});
 const shares = new Map();
 let nextShareId = 1;
 const notes = new Map();
@@ -1543,6 +1551,17 @@ test("drive and saved resources use mapped application identities", async functi
   assert.equal(response.json.data.node.nodeId, fixtureId("y1-pdf"));
   assert.ok(!JSON.stringify(response.json.data).includes('"y1-pdf"'));
   assert.equal((await authedGet(admin, "/api/drive/files/y1-pdf")).status, 404);
+});
+
+test("administrator unresolved upload summaries omit storage identifiers", async function () {
+  const admin = await createAdmin();
+  const student = await createStudent("UploadStatus");
+  const path = "/api/admin/notes/upload-operations";
+  const result = await authedGet(admin, path);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers["cache-control"], "private, no-store");
+  assert.deepEqual(result.json.data.operations, [{ id: uploadOperationId, state: "stored", updated_at: "2026-01-01T00:00:00.000Z" }]);
+  assert.equal((await authedGet(student, path)).status, 403);
 });
 
 test("Year 3 files cannot be shared publicly, even by admins", async function () {

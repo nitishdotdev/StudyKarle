@@ -84,14 +84,14 @@ async function assertHistoricalRecords() {
 // synthetic database settings are passed to it.
 function verifyApplication(serverDirectory, mode, applicationId) {
   const fixture = join(__dirname, "application-rollback-fixture.cjs");
-  const currentDirectory = realpathSync(join(__dirname, ".."));
   const directory = realpathSync(serverDirectory);
-  assert.deepEqual(readFileSync(join(directory, "package-lock.json")),
-    readFileSync(join(currentDirectory, "package-lock.json")),
-    "baseline and current fixture use the identical installed dependency lock");
+  const lock = JSON.parse(readFileSync(join(directory, "package-lock.json")));
+  const installed = JSON.parse(readFileSync(join(directory, "node_modules/multer/package.json")));
+  assert.equal(installed.version, lock.packages["node_modules/multer"].version,
+    "each fixture uses its own pinned multipart dependency");
   const env = {
     PATH: process.env.PATH || "",
-    NODE_PATH: join(currentDirectory, "node_modules"),
+    NODE_PATH: join(directory, "node_modules"),
     NODE_ENV: "test", DB_HOST: "127.0.0.1", DB_PORT: process.env.DB_PORT,
     DB_NAME: process.env.DB_NAME, DB_USER: process.env.DB_USER,
     ...(process.env.DB_PASSWORD && { DB_PASSWORD: process.env.DB_PASSWORD }),

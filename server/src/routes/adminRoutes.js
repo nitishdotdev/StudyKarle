@@ -29,7 +29,7 @@ const adminUploads = createAdminUploadAdmission();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: constants.MAX_UPLOAD_BYTES, files: MAX_BULK_FILES, fields: 5, fieldSize: 8192, parts: MAX_BULK_FILES + 6 },
+  limits: { fieldNestingDepth: 0, fieldArrayIndexLimit: 0, fieldNameSize: 100, fileSize: constants.MAX_UPLOAD_BYTES, files: MAX_BULK_FILES, fields: 5, fieldSize: 8192, parts: MAX_BULK_FILES + 6 },
 });
 
 function parseAdminUpload(parser) {

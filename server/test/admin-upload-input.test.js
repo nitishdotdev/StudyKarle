@@ -204,9 +204,8 @@ test("measure bounded multipart allocation at the ordinary upload budget", { tim
   const app = express();
   const guard = createAdminUploadAdmission();
   const parser = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: MAX_UPLOAD_BYTES, fields: 5, fieldSize: 8192, parts: 7 } }).single("file");
-  // Multer emits a size-limit event upon reaching its configured boundary;
-  // measure the largest definitely accepted integer byte count.
-  const fileSize = MAX_UPLOAD_BYTES - 1;
+  // Measure the exact permitted file boundary with the pinned parser.
+  const fileSize = MAX_UPLOAD_BYTES;
   const sample = () => {
     const m = process.memoryUsage();
     return { rss: m.rss, external: m.external, heapUsed: m.heapUsed };

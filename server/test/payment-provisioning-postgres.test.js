@@ -405,6 +405,8 @@ test("guest can view UPI details before sharing identity, then submit email and 
     name: "Fixture Guest",
     email: address("pay-first").toUpperCase(),
   };
+  assert.equal((await paymentProof({ ...details, utr: "", extra: "unexpected" })).status, 400);
+  assert.equal(await db("payment_requests").where({ payment_reference: data.paymentReference }).first(), undefined);
   assert.equal((await paymentProof({ ...details, driveId: "wrong-resource" })).status, 400);
   assert.equal((await paymentProof({ ...details, email: "invalid" })).status, 400);
   const typo = await paymentProof({ ...details, email: " Fixture@GMAIL.CM " });

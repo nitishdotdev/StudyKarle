@@ -1,4 +1,4 @@
-import React, { useEffect, useSyncExternalStore } from "react";
+import React, { useEffect } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import LoginForm from "../components/auth/LoginForm";
 import { authReturnQuery, isSafeReturnPath, readReturnTo } from "../utils/sessionReturn";
@@ -6,14 +6,10 @@ import useAuth from "../hooks/useAuth";
 import { useToast } from "../context/ToastContext";
 import LoginImage from "../assets/illustrations/login.png";
 
+// Let the browser select the desktop artwork without mounting and unmounting
+// an image as viewport state settles. The mobile fallback is inline, not a request.
 const loginArtworkQuery = "(min-width: 768px)";
-function subscribeArtwork(change) {
-  const media = window.matchMedia(loginArtworkQuery);
-  media.addEventListener("change", change);
-  return () => media.removeEventListener("change", change);
-}
-const desktopArtwork = () => window.matchMedia(loginArtworkQuery).matches;
-const noArtwork = () => false;
+const transparentArtwork = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 function Icon({ name, className = "" }) {
   return (
@@ -30,7 +26,6 @@ function Icon({ name, className = "" }) {
 export default function LoginPage() {
   const { isAuthenticated, loading } = useAuth();
   const toast = useToast();
-  const showArtwork = useSyncExternalStore(subscribeArtwork, desktopArtwork, noArtwork);
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(function () {
@@ -83,15 +78,14 @@ export default function LoginPage() {
                 Welcome back!
               </h2>
 
-              {showArtwork && (
-                <div className="mt-8 flex flex-col items-center">
-                  <img
-                    src={LoginImage}
-                    alt="Book catalogue illustration"
-                    className="max-h-[260px] w-full max-w-[360px] object-contain drop-shadow-[0_16px_30px_rgba(15,23,42,0.12)]"
-                  />
-                </div>
-              )}
+              <picture className="mt-8 flex flex-col items-center">
+                <source media={loginArtworkQuery} srcSet={LoginImage} />
+                <img
+                  src={transparentArtwork}
+                  alt="Book catalogue illustration"
+                  className="max-h-[260px] w-full max-w-[360px] object-contain drop-shadow-[0_16px_30px_rgba(15,23,42,0.12)]"
+                />
+              </picture>
             </div>
           </section>
 

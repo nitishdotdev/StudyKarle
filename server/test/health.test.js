@@ -318,6 +318,13 @@ test("cold real HTTP responds with local images before Cloudinary settles", asyn
       assert.equal(reply.headers.get("etag"), '"' + variant.sha + '"');
     }
   }
+  for (const pathname of ["/worksheets/not-published.pdf", "/worksheets/BCS302-cache-mapping.pdf",
+    "/worksheets/bcs302-cache-mapping.pdf/"]) {
+    const reply = await fetch("http://127.0.0.1:" + local.address().port + pathname, {
+      signal: AbortSignal.timeout(1500),
+    });
+    assert.equal(reply.status, 404);
+  }
   assert.equal(attempts, 2);
   // This would not be reached before the client deadlines if either real
   // HTTP response waited for the artificial upstream to settle.

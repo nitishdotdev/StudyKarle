@@ -17,8 +17,7 @@ function randomToken(bytes) {
 }
 
 function generateNumericOtp() {
-  const num = crypto.randomBytes(4).readUInt32BE(0);
-  return String(100000 + (num % 900000));
+  return crypto.randomInt(100000, 1000000).toString();
 }
 
 function timingSafeEqualHex(a, b) {

@@ -180,3 +180,17 @@ test("resendOtp rolls back the OTP row when email send fails", async () => {
   await assert.rejects(() => otpService.resendOtp("r@example.com"));
   assert.equal(await otpVerificationModel.findByEmail("r@example.com"), null);
 });
+
+test("numeric OTPs use the bounded unbiased random integer API", (t) => {
+  const crypto = require("node:crypto");
+  const generate = require("../src/utils/cryptoHash").generateNumericOtp;
+  const bounds = [];
+  const stub = t.mock.method(crypto, "randomInt", (min, max) => {
+    bounds.push([min, max]);
+    return bounds.length === 1 ? min : max - 1;
+  });
+  assert.equal(generate(), "100000");
+  assert.equal(generate(), "999999");
+  assert.deepEqual(bounds, [[100000, 1000000], [100000, 1000000]]);
+  stub.mock.restore();
+});

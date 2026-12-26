@@ -3,17 +3,13 @@ import Modal from "../common/Modal";
 import Button from "../common/Button";
 import Spinner from "../common/Spinner";
 import { useToast } from "../../context/ToastContext";
-import useAuth from "../../hooks/useAuth";
 import {
   listDriveShares,
   createDriveShare,
   revokeDriveShare,
 } from "../../api/driveApi";
 
-const PERMISSION_LABELS = {
-  download: "Anyone with the link can view and download",
-  preview: "Anyone with the link can view (download disabled)",
-};
+const VIEW_ONLY_LABEL = "Anyone with the link can view (download disabled)";
 
 function shareUrlForToken(token) {
   return window.location.origin + "/drive/share/" + token;
@@ -21,11 +17,9 @@ function shareUrlForToken(token) {
 
 export default function ShareModal({ open, onClose, nodeId, fileName }) {
   const toast = useToast();
-  const { isAdmin } = useAuth();
   const [shares, setShares] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [permission, setPermission] = useState("preview");
   const [expiresInDays, setExpiresInDays] = useState("");
 
   function load() {
@@ -45,7 +39,6 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
   useEffect(
     function () {
       if (open && nodeId) {
-        setPermission(isAdmin ? "download" : "preview");
         setExpiresInDays("");
         load();
       }
@@ -56,7 +49,7 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
 
   function handleCreate() {
     setBusy(true);
-    const payload = { permission: permission };
+    const payload = { permission: "preview" };
     if (expiresInDays && Number(expiresInDays) > 0) {
       payload.expiresInDays = Number(expiresInDays);
     }
@@ -124,19 +117,8 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
                 <label className="font-label-md text-label-md text-text-primary block mb-1.5">
                   Permission
                 </label>
-                <select
-                  value={permission}
-                  onChange={function (e) {
-                    setPermission(e.target.value);
-                  }}
-                  className="w-full rounded-lg border border-border-subtle bg-white px-3 py-2 text-body-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  {isAdmin ? <option value="download">View + Download</option> : null}
-                  <option value="preview">Preview only</option>
-                </select>
-                <p className="text-body-xs text-text-muted mt-1.5">
-                  {PERMISSION_LABELS[permission]}
-                </p>
+                <p className="font-semibold text-text-primary">Preview only</p>
+                <p className="text-body-xs text-text-muted mt-1.5">{VIEW_ONLY_LABEL}</p>
               </div>
               <div>
                 <label className="font-label-md text-label-md text-text-primary block mb-1.5">
@@ -188,7 +170,7 @@ export default function ShareModal({ open, onClose, nodeId, fileName }) {
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-body-xs text-text-muted">
-                          {PERMISSION_LABELS[share.permission]}
+                          {VIEW_ONLY_LABEL}
                           {share.expiresAt
                             ? " · Expires " + new Date(share.expiresAt).toLocaleDateString()
                             : ""}

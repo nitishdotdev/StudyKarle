@@ -61,12 +61,19 @@ async function request(path, { method = "GET", session, body } = {}) {
   return fetch(origin + path, { method, headers, body: body && (body instanceof FormData ? body : JSON.stringify(body)) });
 }
 
+const mapping = require("../src/models/driveResourceIdModel");
+async function appId(storageId) {
+  await mapping.ensure([storageId]);
+  return (await mapping.publicIds([storageId])).get(storageId);
+}
+
 before(async () => {
   admin = await student(address("admin"), "admin");
   await db("drive_nodes").insert({
     drive_id: prefix + "-pdf", parent_drive_id: "test-payment-root", name: "Fixture.pdf",
     mime_type: "application/pdf", kind: "file", depth: 2, path: "Year 4/Fixture.pdf",
   });
+  await mapping.ensure(["test-payment-root", prefix + "-pdf"]);
   listener = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => listener.once("listening", resolve).once("error", reject));
   origin = "http://127.0.0.1:" + listener.address().port;
@@ -241,7 +248,7 @@ test("reissue is admin-only, expires old credentials and rotates sessions throug
   assert.equal(loggedIn.must_change_password, true);
   assert.ok(await bcrypt.compare(temporaryPassword, loggedIn.password_hash));
 
-  const protectedPath = "/api/drive/files/" + prefix + "-pdf";
+  const protectedPath = "/api/drive/files/" + await appId(prefix + "-pdf");
   assert.equal((await request(protectedPath, { session: cookie(loggedIn) })).status, 403);
   const newPassword = "NewStudyPassword1!";
   const changed = await request("/api/users/me/password", {
@@ -314,11 +321,13 @@ test("legacy paid, newly approved and newly setup students can preview all four 
         mime_type: "application/pdf", depth: 2, path: label + "/Fixture.pdf",
       },
     ]);
-    const browse = await request("/api/public/library/nodes/" + folderId);
+    const folderResource = await appId(folderId);
+    const fileResource = await appId(driveId);
+    const browse = await request("/api/public/library/nodes/" + folderResource);
     assert.equal(browse.status, 200, label);
-    assert.equal((await browse.json()).data.files[0].nodeId, driveId, label);
+    assert.equal((await browse.json()).data.files[0].nodeId, fileResource, label);
     for (const suffix of ["/preview", "/download"]) {
-      const endpoint = "/api/drive/files/" + driveId + suffix;
+      const endpoint = "/api/drive/files/" + fileResource + suffix;
       assert.equal((await request(endpoint)).status, 401, label + suffix);
       assert.equal((await request(endpoint, { session })).status, 402, label + suffix);
     }
@@ -350,7 +359,7 @@ test("legacy paid, newly approved and newly setup students can preview all four 
     response.status(200).end("synthetic-preview");
   });
   for (const driveId of files) {
-    const endpoint = "/api/drive/files/" + driveId;
+    const endpoint = "/api/drive/files/" + await appId(driveId);
     for (const paidSession of [sessionForLegacy, session, cookie(completed)]) {
       const preview = await request(endpoint + "/preview", { session: paidSession });
       assert.equal(preview.status, 200);
@@ -374,22 +383,30 @@ function paymentProof(input) {
 
 test("guest can view UPI details before sharing identity, then submit email and proof once", async () => {
   const driveId = prefix + "-pdf";
-  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId } });
+  const resourceId = await appId(driveId);
+  const rawQuote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId } });
+  assert.equal(rawQuote.status, 400);
+  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: resourceId } });
   assert.equal(quote.status, 201);
   assert.equal(quote.headers.get("cache-control"), "private, no-store");
   const { data } = await quote.json();
   assert.equal(data.amountRupees, 9);
   assert.equal(data.persisted, false);
+  assert.equal(data.resourceId, resourceId);
+  assert.equal(JSON.parse(Buffer.from(data.checkoutToken.split(".")[0], "base64url")).resource, resourceId);
+  assert.equal(JSON.stringify(data).includes(driveId), false);
   assert.ok(data.qrDataUrl);
   assert.equal(await db("payment_requests").where({ payment_reference: data.paymentReference }).first(), undefined);
 
   const details = {
-    driveId,
+    driveId: resourceId,
     paymentReference: data.paymentReference,
     checkoutToken: data.checkoutToken,
     name: "Fixture Guest",
     email: address("pay-first").toUpperCase(),
   };
+  assert.equal((await paymentProof({ ...details, utr: "", extra: "unexpected" })).status, 400);
+  assert.equal(await db("payment_requests").where({ payment_reference: data.paymentReference }).first(), undefined);
   assert.equal((await paymentProof({ ...details, driveId: "wrong-resource" })).status, 400);
   assert.equal((await paymentProof({ ...details, email: "invalid" })).status, 400);
   const typo = await paymentProof({ ...details, email: " Fixture@GMAIL.CM " });
@@ -399,11 +416,14 @@ test("guest can view UPI details before sharing identity, then submit email and 
 
   const results = await Promise.all([paymentProof(details), paymentProof(details)]);
   assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+  for (const result of results) assert.equal(result.headers.get("cache-control"), "private, no-store");
   const row = await db("payment_requests").where({ payment_reference: data.paymentReference }).first();
   paymentIds.push(row.id);
   assert.equal(row.guest_email, address("pay-first"));
   assert.equal(row.requested_drive_id, driveId);
   assert.equal(row.proof_size_bytes, 8);
+  assert.equal(row.proof_filename, "payment-proof.png");
+  assert.deepEqual(row.proof_bytes, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   assert.ok(row.submitted_at);
   assert.equal(row.status, "pending");
 });
@@ -428,10 +448,11 @@ test("proof submission requires the signed checkout token for its own reference"
 });
 
 async function quoteAndSubmit(email, extra = {}) {
-  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: prefix + "-pdf" } });
+  const resourceId = await appId(prefix + "-pdf");
+  const quote = await request("/api/payments/guest/checkout", { method: "POST", body: { driveId: resourceId } });
   const { data } = await quote.json();
   const result = await paymentProof({
-    driveId: prefix + "-pdf",
+    driveId: resourceId,
     paymentReference: data.paymentReference,
     checkoutToken: data.checkoutToken,
     name: "Cap Test",

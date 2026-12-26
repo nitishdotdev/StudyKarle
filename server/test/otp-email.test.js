@@ -180,3 +180,28 @@ test("resendOtp rolls back the OTP row when email send fails", async () => {
   await assert.rejects(() => otpService.resendOtp("r@example.com"));
   assert.equal(await otpVerificationModel.findByEmail("r@example.com"), null);
 });
+
+test("numeric OTPs use the bounded unbiased random integer API", (t) => {
+  const crypto = require("node:crypto");
+  const generate = require("../src/utils/cryptoHash").generateNumericOtp;
+  const bounds = [];
+  const stub = t.mock.method(crypto, "randomInt", (min, max) => {
+    bounds.push([min, max]);
+    return bounds.length === 1 ? min : max - 1;
+  });
+  assert.equal(generate(), "100000");
+  assert.equal(generate(), "999999");
+  assert.deepEqual(bounds, [[100000, 1000000], [100000, 1000000]]);
+  stub.mock.restore();
+});
+
+test("resource validators are opaque, stable and version-aware", () => {
+  const { resourceETag } = require("../src/utils/cryptoHash");
+  const id = "synthetic-storage-id";
+  const first = resourceETag("drive", id, 100);
+  assert.match(first, /^"r1-[a-f0-9]{64}"$/);
+  assert.equal(first.includes(id), false);
+  assert.equal(resourceETag("drive", id, 100), first);
+  assert.notEqual(resourceETag("drive", id, 101), first);
+  assert.notEqual(resourceETag("note", id, 100), first);
+});

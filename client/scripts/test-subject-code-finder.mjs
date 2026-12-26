@@ -124,6 +124,12 @@ test("the canonical page works without JS, preserves local-only behavior and sta
   for (const path of [...Object.values(yearCollectionPaths), ...subjectsByCode.map((subject) => subject.path).filter(Boolean)]) {
     assert.ok(html.includes(`href="${path}"`), path);
   }
+  assert.notEqual(yearCollectionPaths[1], yearCollectionPaths[2]);
+  for (const subject of subjectsByCode.filter(({ path }) => path)) {
+    const url = new URL(subject.path, site);
+    assert.equal(url.pathname, "/explore/search");
+    assert.equal(url.searchParams.get("q"), subject.name);
+  }
   const rewrite = JSON.parse(await read("vercel.json")).rewrites.find(({ source }) => source === subjectCodeFinderPath);
   assert.deepEqual(rewrite, { source: subjectCodeFinderPath, destination: subjectCodeFinderPath + "/index.html" });
 

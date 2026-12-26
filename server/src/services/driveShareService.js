@@ -40,7 +40,10 @@ async function resolveActiveToken(token) {
 }
 
 async function createShare({ driveId, createdBy, permission, expiresInDays }) {
-  const permissionValue = permission === "preview" ? "preview" : "download";
+  if (permission !== undefined && permission !== "preview") {
+    throw ApiError.forbidden("Public share links are view-only.");
+  }
+  const permissionValue = "preview";
   let expiresAt = null;
   if (Number.isFinite(expiresInDays) && expiresInDays > 0) {
     const ms =

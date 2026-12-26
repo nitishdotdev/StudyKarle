@@ -1,4 +1,5 @@
 const noteModel = require("../models/noteModel");
+const { resourceETag } = require("../utils/cryptoHash");
 const viewHistoryModel = require("../models/viewHistoryModel");
 const driveService = require("../services/driveService");
 const pdfActivityService = require("../services/pdfActivityService");
@@ -19,6 +20,7 @@ module.exports = {
     note.canPreview = decision.canPreview;
     note.canDownload = decision.canDownload;
     note.accessCode = decision.code || null;
+    res.setHeader("Cache-Control", "private, no-store");
     return ApiResponse.ok(res, note);
   }),
 
@@ -29,18 +31,16 @@ module.exports = {
     // Don't block the PDF stream on the view-history write.
     viewHistoryModel.record(req.user.id, note.id).catch(function () {});
 
-    // Version tag = Drive file id + Drive modified time, so a file updated in
-    // Drive produces a fresh ETag and the browser re-fetches the new bytes
-    // instead of serving a stale, long-cached copy.
-    const etag = '"' + note.drive_file_id + ":" + driveVersion(note) + '"';
+    // Use a keyed, opaque representation and update it on content changes.
+    const etag = resourceETag("note", note.drive_file_id, driveVersion(note));
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",
       'inline; filename="' + note.title + '.pdf"'
     );
-    // Short, revalidating cache: previews are fast (304 when unchanged) while
-    // still picking up Drive updates within the cache window.
-    res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
+    // Do not persist protected bytes in the browser HTTP cache. Explicit
+    // conditional requests still pass through authorization first.
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("ETag", etag);
     res.setHeader("Accept-Ranges", "bytes");
 
@@ -58,13 +58,13 @@ module.exports = {
   download: asyncHandler(async function (req, res) {
     const note = await loadPublishedNote(req.params.noteId);
     await materialGate.assertNoteDownload(req.user, note);
-    const etag = '"' + note.drive_file_id + ":" + driveVersion(note) + '"';
+    const etag = resourceETag("note", note.drive_file_id, driveVersion(note));
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",
       'attachment; filename="' + note.title + '.pdf"'
     );
-    res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("ETag", etag);
     res.setHeader("Accept-Ranges", "bytes");
 

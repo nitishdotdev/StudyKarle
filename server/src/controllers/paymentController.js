@@ -122,8 +122,13 @@ module.exports = {
 
   adminScreenshot: asyncHandler(async function (req, res) {
     const shot = await paymentService.adminScreenshot(req.params.id);
+    if (!paymentConfig.ALLOWED_PROOF_TYPES.includes(shot.mimeType)) {
+      throw new ApiError(415, "The screenshot format is not available.");
+    }
+    const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[shot.mimeType];
     res.setHeader("Content-Type", shot.mimeType);
-    res.setHeader("Content-Disposition", 'inline; filename="' + shot.filename + '"');
+    res.setHeader("Content-Disposition", 'inline; filename="payment-proof.' + ext + '"');
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");
     return res.status(200).end(Buffer.isBuffer(shot.bytes) ? shot.bytes : Buffer.from(shot.bytes));
   }),

@@ -199,6 +199,16 @@
       "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
     },
     {
+      "source": "/academic/:collection",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?studykarle\\.me$"
+        }
+      ],
+      "destination": "https://studykarle-backend.onrender.com/seo/academic/:collection"
+    },
+    {
       "source": "/explore",
       "destination": "/explore/index.html"
     },

@@ -98,6 +98,10 @@ function harness({ existing = [oldFile], nodes = [file], walkError, selectError,
         clientId: "fixture", clientSecret: "fixture",
       },
     },
+    "../models/driveResourceIdModel": {
+      async ensure(ids) { calls.push(["identity", Array.from(ids)]); },
+      async reconcileMirror() { calls.push(["reconcileIdentity"]); },
+    },
     "./driveService": {
       getFileMetadata: async () => ({ name: "Fixtures" }),
       async walkTree() {
@@ -126,7 +130,7 @@ test("sync reads only reconciliation columns and leaves an unchanged tree untouc
   assert.equal(result.status, "success");
   assert.equal(result.counts.files, 1);
   assert.deepEqual(calls, [
-    ["lock"], ["state", "syncing"], ["walk"], ["select", projection],
+    ["lock"], ["state", "syncing"], ["walk"], ["select", projection], ["identity", ["fixture-root"]], ["reconcileIdentity"],
     ["state", "idle"], ["unlock"], ["release"],
   ]);
 });
@@ -142,11 +146,12 @@ test("changed siblings retain source order and stale rows prune only after a com
   assert.deepEqual(writes.map(([, row]) => [row.drive_id, row.name, row.position]), [
     ["fixture-file", "Renamed file", 0], ["fixture-next", "New item", 1],
   ]);
+  assert.deepEqual(calls.filter(([kind]) => kind === "identity"), [["identity", ["fixture-root", "fixture-next"]]]);
   assert.deepEqual(calls.filter(([kind]) => kind === "prune"), [
     ["prune", "drive_id", ["fixture-stale"]],
   ]);
   assert.deepEqual(calls.map(([kind]) => kind), [
-    "lock", "state", "walk", "select", "insert", "merge", "insert", "merge",
+    "lock", "state", "walk", "select", "identity", "reconcileIdentity", "insert", "merge", "insert", "merge",
     "prune", "state", "unlock", "release",
   ]);
 });

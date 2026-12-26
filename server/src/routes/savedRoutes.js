@@ -2,6 +2,8 @@ const express = require("express");
 const { param } = require("express-validator");
 const savedController = require("../controllers/savedController");
 const authenticate = require("../middleware/authenticate");
+const asyncHandler = require("../middleware/asyncHandler");
+const { resolveApplicationResource } = require("../services/applicationResourceView");
 const validate = require("../middleware/validate");
 const { authenticatedActionLimiter } = require("../middleware/rateLimiter");
 
@@ -9,6 +11,14 @@ const router = express.Router();
 
 router.use(authenticate);
 router.use(authenticatedActionLimiter);
+router.use(function (req, res, next) {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+router.param("nodeId", asyncHandler(async function (req, res, next) {
+  req.params.nodeId = await resolveApplicationResource(req.params.nodeId);
+  next();
+}));
 
 const noteIdValidator = [
   param("noteId").isInt({ min: 1 }).withMessage("Invalid note id"),

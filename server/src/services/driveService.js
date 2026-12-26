@@ -4,6 +4,7 @@ const stream = require("stream");
 const env = require("../config/env");
 const logger = require("../utils/logger");
 const ApiError = require("../utils/ApiError");
+const { markerProperties, markedUploadQuery, selectMarkedUpload } = require("./adminUploadProvider");
 
 function getAuth() {
   const oauth2Client = new google.auth.OAuth2(
@@ -74,7 +75,7 @@ module.exports = {
       current = item.parents && item.parents[0];
     }
   },
-  async uploadFile(buffer, filename, mimeType, customFolderId) {
+  async uploadFile(buffer, filename, mimeType, customFolderId, operationId) {
     const drive = getDriveClient();
     const bufferStream = new stream.PassThrough();
     bufferStream.end(buffer);
@@ -82,17 +83,22 @@ module.exports = {
     const parentFolder =
       customFolderId || env.google.driveFolderId || undefined;
 
+    const marked = operationId !== undefined;
+    if (marked && (customFolderId || mimeType !== "application/pdf")) throw new TypeError("Invalid administrative upload operation");
+    const appProperties = marked ? markerProperties(operationId, env.google.driveFolderId) : null;
+
     const response = await drive.files.create({
       requestBody: {
         name: filename,
         parents: parentFolder ? [parentFolder] : undefined,
+        ...(marked && { appProperties }),
       },
       media: {
         mimeType: mimeType,
         body: bufferStream,
       },
       fields: "id, name, size, mimeType",
-    });
+    }, marked ? { timeout: 60000, retry: false, signal: AbortSignal.timeout(65000) } : undefined);
 
     return {
       driveFileId: response.data.id,
@@ -100,6 +106,13 @@ module.exports = {
       sizeBytes: Number(response.data.size) || buffer.length,
       mimeType: response.data.mimeType,
     };
+  },
+
+  async findAdminUploadByMarker(operationId, expectedSize, sha256) {
+    const root = env.google.driveFolderId;
+    const result = await getDriveClient().files.list(
+      markedUploadQuery(operationId, root), { timeout: 5000, retry: false, signal: AbortSignal.timeout(6000) });
+    return selectMarkedUpload(result.data, operationId, root, expectedSize, sha256);
   },
 
   async readBoundedPreview(fileId, limit) {

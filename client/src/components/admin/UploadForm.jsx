@@ -8,6 +8,8 @@ import {
 } from "../../api/adminApi"; // fetchSubjectUnits added
 import { useToast } from "../../context/ToastContext";
 
+const MAX_NOTE_UPLOAD_BYTES = 25 * 1024 * 1024;
+
 export default function UploadForm({ onUploaded }) {
   const toast = useToast();
   const [subjects, setSubjects] = useState([]);
@@ -57,6 +59,11 @@ export default function UploadForm({ onUploaded }) {
       setErrors(function (prev) {
         return { ...prev, file: "Only PDF files are supported" };
       });
+      setFile(null);
+      return;
+    }
+    if (selected && selected.size > MAX_NOTE_UPLOAD_BYTES) {
+      setErrors(prev => ({ ...prev, file: "Choose a PDF no larger than 25 MiB." }));
       setFile(null);
       return;
     }
@@ -221,7 +228,9 @@ export default function UploadForm({ onUploaded }) {
           accept="application/pdf"
           onChange={handleFileChange}
           className="mt-1 block w-full"
+          aria-describedby="upload-file-limit"
         />
+        <p id="upload-file-limit" className="mt-1 text-body-sm text-text-secondary">PDF only, up to 25 MiB per upload.</p>
         {errors.file && (
           <p className="text-red-600 text-sm mt-1">{errors.file}</p>
         )}

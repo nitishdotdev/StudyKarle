@@ -1,37 +1,28 @@
-const driveService = require("./driveService");
-const noteModel = require("../models/noteModel");
+const { upload } = require("./adminUploadOperationService");
 const unitModel = require("../models/unitModel"); // NEW
 const logger = require("../utils/logger");
-const ApiError = require("../utils/ApiError"); // NEW
+const ApiError = require("../utils/ApiError");
+const { parseFields, checkUploadBudget, checkPdf, safePdfFilename } = require("../utils/adminUploadInput");
 
 // Drive uploads are network-bound, so a handful of parallel uploads cuts
 // bulk-upload wall time dramatically without hammering the Drive API.
 const UPLOAD_CONCURRENCY = 3;
 
 async function uploadOne(file, metadata) {
-  const driveResult = await driveService.uploadFile(
-    file.buffer,
-    file.originalname,
-    file.mimetype
-  );
-
-  const note = await noteModel.create({
+  checkPdf(file);
+  const filename = safePdfFilename(file.originalname);
+  const note = await upload(file, filename, {
     subjectId: metadata.subjectId,
-    unitId: metadata.unitId, // ← guaranteed valid
-    title: cleanTitle(file.originalname),
-    description:
-      metadata.description || `Uploaded on ${new Date().toLocaleDateString()}`,
-    driveFileId: driveResult.driveFileId,
-    fileType: "pdf",
-    sizeBytes: driveResult.sizeBytes,
+    unitId: metadata.unitId,
+    title: cleanTitle(filename),
+    description: metadata.description,
     status: "published",
     uploadedBy: metadata.uploadedBy,
-  });
+  }, { defaultDescription: true });
 
   return {
     id: note.id,
     title: note.title,
-    driveFileId: note.drive_file_id,
     sizeBytes: note.size_bytes,
   };
 }
@@ -42,12 +33,11 @@ async function bulkUploadNotes(files, metadata) {
     failed: [],
   };
 
-  // NEW: Pre-validate unit ownership once
-  if (!metadata.unitId) {
-    throw ApiError.badRequest("Unit ID is required for bulk upload");
-  }
+  checkUploadBudget(files);
+  // Validate primitives before the first database or storage operation.
+  metadata = parseFields(metadata, { includeActor: true });
   const unit = await unitModel.findById(metadata.unitId);
-  if (!unit || unit.subject_id !== Number(metadata.subjectId)) {
+  if (!unit || unit.subject_id !== metadata.subjectId) {
     throw ApiError.badRequest(
       "Selected unit does not belong to the selected subject"
     );
@@ -60,11 +50,11 @@ async function bulkUploadNotes(files, metadata) {
         try {
           return { ok: true, file: file, note: await uploadOne(file, metadata) };
         } catch (err) {
-          logger.error(`Failed to upload ${file.originalname}:`, err.message);
+          logger.error("Note upload failed");
           return {
             ok: false,
             file: file,
-            error: err.message,
+            error: err?.isOperational === true ? err.message : "Upload failed. Please try again.",
           };
         }
       })
@@ -75,7 +65,7 @@ async function bulkUploadNotes(files, metadata) {
         results.success.push(item.note);
       } else {
         results.failed.push({
-          filename: item.file.originalname,
+          filename: typeof item.file?.originalname === "string" ? item.file.originalname.slice(0, 255) : "File",
           error: item.error,
         });
       }

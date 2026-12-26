@@ -134,7 +134,7 @@ const PUBLIC_CACHE = "public, max-age=0, s-maxage=300";
 
 router.get("/sitemap.xml", publicApiLimiter, asyncHandler(async function (req, res) {
   const entries = env.seo.indexable
-    ? STATIC_PUBLIC_PATHS.map((path) => ({ path })).concat(await resourceSeo.sitemapResources())
+    ? STATIC_PUBLIC_PATHS.map((path) => ({ path })).concat(await resourceSeo.publicSitemapResources())
     : [];
   // An empty catalog is still a valid, empty first page rather than a 404.
   const pageCount = Math.max(1, Math.ceil(entries.length / SITEMAP_PAGE_SIZE));
@@ -166,7 +166,7 @@ function renderResource(kind) {
     const { id, slug } = req.params;
     let data;
     try {
-      data = await resourceSeo.lookup(kind, id);
+      data = await resourceSeo.publicPage(kind, id);
     } catch (error) {
       if (error.statusCode !== 404) throw error;
       return res.status(404).set({
@@ -176,11 +176,11 @@ function renderResource(kind) {
     }
 
     if (slug !== data.node.slug) {
-      const meta = resourceSeo.pageMetadata(data);
+      const meta = data.seo;
       if (meta.noindex) res.set("X-Robots-Tag", "noindex, nofollow");
       return res.redirect(301, meta.path);
     }
-    const meta = await resourceSeo.metadataForPage(data);
+    const meta = data.seo;
     // Keep the transport directive in sync with the generated HTML, including aliases.
     if (meta.noindex) res.set("X-Robots-Tag", "noindex, nofollow");
 
@@ -234,6 +234,13 @@ function renderResource(kind) {
     return publicThumbnailUrl.active ? catalogCsp(req, res, sendHtml) : sendHtml();
   });
 }
+
+router.get("/academic/:collection", publicApiLimiter, asyncHandler(async function (req, res) {
+  const destination = await resourceSeo.academicDestination(req.params.collection);
+  // A temporary redirect allows renamed/moved/ambiguous collections to
+  // recover without a permanently cached wrong academic destination.
+  return res.set("Cache-Control", "no-store").redirect(302, destination);
+}));
 
 router.get("/folder/:id/:slug", publicApiLimiter, renderResource("folder"));
 router.get("/resource/:id/:slug", publicApiLimiter, renderResource("file"));

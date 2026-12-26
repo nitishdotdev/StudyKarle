@@ -26,6 +26,25 @@ test("rejects malformed emails", () => {
   assert.equal(inspectEmail(null).reason, "malformed");
 });
 
+test("email validation preserves valid aliases and internationalized domains", () => {
+  for (const address of ["student+notes@example.com", "first.last@college.edu", "  Student@Example.COM  ",
+    "élève@école.fr", "student@xn--cole-9oa.fr"]) {
+    assert.equal(isWellFormedEmail(address), true);
+  }
+  assert.equal(normalizeEmail("Élève@École.FR"), "élève@école.fr");
+  assert.equal(extractDomain("élève@école.fr"), "xn--cole-9oa.fr");
+});
+
+test("email validation rejects unsupported types, malformed separators and excessive length", () => {
+  for (const address of [null, 42, [], {}, "student@@example.com", "a..b@example.com", "a@-example.com",
+    "a@example..com", "a@example.com.", "a@example", "a b@example.com", "a@example_.com",
+    "a".repeat(65) + "@example.com", "a@" + "b".repeat(64) + ".com", "a".repeat(321)]) {
+    assert.equal(isWellFormedEmail(address), false);
+  }
+  assert.equal(normalizeEmail({}), "");
+  assert.equal(normalizeEmail("a".repeat(321)), "");
+});
+
 test("flags known disposable domains and subdomains", () => {
   assert.equal(isDisposableEmail("user@mailinator.com"), true);
   assert.equal(isDisposableEmail("User@Yopmail.COM"), true);

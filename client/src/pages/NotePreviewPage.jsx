@@ -156,7 +156,7 @@ export default function NotePreviewPage() {
   const isProtected = note ? !!note.protected : false;
   const canPreview = note ? note.canPreview !== false : true;
 
-  if (note && isProtected && !canPreview) {
+  if (source === "live" && note && isProtected && !canPreview) {
     return <Navigate to={paymentAccessPath(note.accessCode)} replace />;
   }
 

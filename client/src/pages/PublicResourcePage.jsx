@@ -63,16 +63,16 @@ export default function PublicResourcePage() {
         </div>
         <img
           className="aspect-[3/4] w-full max-w-[220px] rounded-xl border bg-surface-low object-contain md:order-first"
-          src={thumbnail}
-          srcSet={srcSet}
           sizes={srcSet ? "220px" : undefined}
+          srcSet={srcSet}
+          src={srcSet ? "/catalog-thumbnail.svg" : thumbnail}
           width={220}
           height={293}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           onError={(event) => {
-            if (!event.currentTarget.src.endsWith("/catalog-thumbnail.svg")) {
+            if (event.currentTarget.hasAttribute("srcset") || !event.currentTarget.src.endsWith("/catalog-thumbnail.svg")) {
               event.currentTarget.removeAttribute("srcset");
               event.currentTarget.removeAttribute("sizes");
               event.currentTarget.src = "/catalog-thumbnail.svg";

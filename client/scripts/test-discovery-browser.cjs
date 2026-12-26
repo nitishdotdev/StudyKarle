@@ -60,7 +60,7 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); });
 
-async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole, thumbnailFixture = false, listThumbnails = false, formatFixture } = {}) {
+async function fixture(t, { student = false, mobile = false, yearTwo, resource, rootMode, authGate, viewerRole, thumbnailFixture = false, listThumbnails = false, formatFixture, nativeStaticRequests = false } = {}) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
     serviceWorkers: "block",
@@ -68,7 +68,12 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
   t.after(() => context.close());
   const writes = [];
   let rootRequests = 0;
-  await context.route("**/*", async (route) => {
+  // Keep external traffic blocked and API fixtures mocked; optionally let local
+  // static assets use the native browser network path without route.continue().
+  const routePattern = nativeStaticRequests
+    ? (url) => url.origin !== origin || url.pathname.startsWith("/api/")
+    : "**/*";
+  await context.route(routePattern, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
@@ -1172,24 +1177,55 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
   assert.equal(artwork.length, 1, "exactly one built sign-in illustration");
   const illustrationPath = { test: (value) => value === "/assets/" + artwork[0] };
   for (const width of [390, 767, 768, 1280]) {
-    const { page, writes } = await fixture(t, { mobile: width < 768 });
+    const { page, writes } = await fixture(t, { mobile: width < 768, nativeStaticRequests: true });
     const fonts = observeIconFonts(page);
     await page.setViewportSize({ width, height: 844 });
-    const requests = [];
+    const requests = new Map();
     const diagnostics = [];
+    const isArtwork = request => illustrationPath.test(new URL(request.url()).pathname);
     page.on("request", request => {
-      const path = new URL(request.url()).pathname;
-      if (illustrationPath.test(path)) {
-        requests.push(path);
-        diagnostics.push({ event: "request", resourceType: request.resourceType(), method: request.method() });
-      }
+      if (!isArtwork(request)) return;
+      requests.set(request, { finished: false, status: null, error: null });
+      diagnostics.push({ event: "request", resourceType: request.resourceType(), method: request.method() });
     });
     page.on("requestfailed", request => {
-      if (illustrationPath.test(new URL(request.url()).pathname)) diagnostics.push({ event: "failed", error: request.failure()?.errorText });
+      if (!isArtwork(request)) return;
+      const error = request.failure()?.errorText;
+      requests.get(request).error = error;
+      diagnostics.push({ event: "failed", error });
     });
     page.on("response", response => {
-      if (illustrationPath.test(new URL(response.url()).pathname)) diagnostics.push({ event: "response", status: response.status() });
+      if (!isArtwork(response.request())) return;
+      requests.get(response.request()).status = response.status();
+      diagnostics.push({ event: "response", status: response.status() });
     });
+    page.on("requestfinished", request => {
+      if (!isArtwork(request)) return;
+      requests.get(request).finished = true;
+      diagnostics.push({ event: "finished" });
+    });
+    const assertArtworkTransfer = expected => {
+      const message = "illustration transfers at width " + width + " " + JSON.stringify(diagnostics);
+      const attempts = [...requests.values()];
+      if (!expected) {
+        assert.equal(attempts.length, 0, message);
+        return;
+      }
+      const completed = attempts.filter(attempt => attempt.finished);
+      const cancelled = attempts.filter(attempt => attempt.error !== null);
+      assert.equal(completed.length, 1, message);
+      assert.equal(completed[0].status, 200, message);
+      assert.equal(attempts.length, completed.length + cancelled.length, message);
+      // Firefox can cancel a responsive image before any response headers and
+      // immediately retry it. This is not a second completed download. Keep
+      // the exception bounded and reject every other error or duplicate transfer.
+      assert.ok(cancelled.length <= (engine === "firefox" ? 1 : 0), message);
+      for (const attempt of cancelled) {
+        assert.equal(attempt.error, "NS_BINDING_ABORTED", message);
+        assert.equal(attempt.status, null, message);
+        assert.equal(attempt.finished, false, message);
+      }
+    };
     await page.goto(origin + "/login", { waitUntil: "networkidle" });
     const illustration = page.getByAltText("Book catalogue illustration", { exact: true });
     const email = page.locator('input[type="email"]');
@@ -1216,7 +1252,7 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.equal(await illustration.isVisible(), width >= 768);
-    assert.equal(requests.length, width >= 768 ? 1 : 0, "illustration requests at width " + width + " " + JSON.stringify(diagnostics));
+    assertArtworkTransfer(width >= 768 ? 1 : 0);
     if (width >= 768) {
       const asset = await illustration.evaluate(node => ({ width: node.naturalWidth, height: node.naturalHeight, url: node.currentSrc }));
       assert.deepEqual([asset.width, asset.height], [541, 461]);
@@ -1228,7 +1264,8 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
       await page.setViewportSize({ width: 768, height: 844 });
       await (await loadAfterResize).finished();
       await illustration.waitFor();
-      assert.equal(requests.length, 1);
+      await illustration.evaluate(image => image.decode());
+      assertArtworkTransfer(1);
       assert.ok(await email.isVisible());
     }
   }

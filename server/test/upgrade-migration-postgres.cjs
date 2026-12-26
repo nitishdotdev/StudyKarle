@@ -37,6 +37,13 @@ async function seedBaseline() {
     mime_type: "application/pdf",
     kind: "file",
   });
+  const batchRows = Array.from({length: 251}, (_, i) => ({
+    drive_id: "migration-fixture-batch-" + i,
+    parent_drive_id: "migration-fixture-root",
+    name: "Migration batch fixture " + i + ".pdf",
+    mime_type: "application/pdf", kind: "file",
+  }));
+  await db("drive_nodes").insert(batchRows);
 }
 
 async function assertHistoricalRecords() {
@@ -69,6 +76,49 @@ async function upgrade() {
   }).returning("*");
   assert.equal(guest.user_id, null);
   assert.equal(guest.provisioning_status, "not_required");
+  const identities = await db("drive_resource_ids").where({ storage_id: driveId }).first();
+  assert.match(identities.resource_id, /^[0-9a-f-]{36}$/i);
+  const identityMigration = require("../src/db/migrations/20261226000001_add_drive_resource_ids");
+  await identityMigration.down(db); // retaining issued identities is intentional
+  await identityMigration.up(db);
+  assert.equal((await db("drive_resource_ids").where({ storage_id: driveId }).first()).resource_id, identities.resource_id);
+  const identityModel = require("../src/models/driveResourceIdModel");
+  const fixtureAnother = "migration-fixture-new-resource";
+  await identityModel.ensure([driveId, fixtureAnother, driveId], db);
+  const mapped = await identityModel.publicIds([driveId, fixtureAnother], db);
+  assert.equal(mapped.size, 2);
+  assert.equal(mapped.get(driveId), identities.resource_id);
+  assert.notEqual(mapped.get(fixtureAnother), identities.resource_id);
+  assert.equal(await identityModel.storageIdFor(mapped.get(driveId), db), driveId);
+  assert.equal(await identityModel.storageIdFor(driveId, db), null);
+  await identityModel.ensure([fixtureAnother], db);
+  assert.equal((await identityModel.publicIds([fixtureAnother], db)).get(fixtureAnother), mapped.get(fixtureAnother));
+  const batchIds = Array.from({ length: 251 }, (_, i) => "migration-fixture-batch-" + i);
+  const before = await identityModel.publicIds(batchIds, db);
+  assert.equal(before.size, batchIds.length);
+  assert.equal(new Set(before.values()).size, batchIds.length);
+  await identityModel.ensure(batchIds, db);
+  assert.deepEqual(await identityModel.publicIds(batchIds, db), before);
+
+  // A test-only fixture leaving/re-entering the mirror retains its issued ID.
+  const node = await db("drive_nodes").where({ drive_id: fixtureAnother }).first();
+  assert.equal(node, undefined);
+  await db("drive_nodes").insert({ drive_id: fixtureAnother, parent_drive_id: "migration-fixture-root",
+    name: "Returning fixture.pdf", mime_type: "application/pdf", kind: "file" });
+  assert.equal(await identityModel.reconcileMirror(db), 0);
+  await db("drive_nodes").where({ drive_id: fixtureAnother }).del();
+  await db("drive_nodes").insert({ drive_id: fixtureAnother, parent_drive_id: "migration-fixture-root",
+    name: "Returning fixture renamed.pdf", mime_type: "application/pdf", kind: "file" });
+  await identityModel.ensure([fixtureAnother], db);
+  assert.equal((await identityModel.publicIds([fixtureAnother], db)).get(fixtureAnother), mapped.get(fixtureAnother));
+
+  const directId = "migration-fixture-direct-import";
+  await db("drive_nodes").insert({ drive_id: directId, parent_drive_id: "migration-fixture-root",
+    name: "Direct import fixture.pdf", mime_type: "application/pdf", kind: "file" });
+  assert.equal(await identityModel.reconcileMirror(db), 1);
+  assert.equal(await identityModel.reconcileMirror(db), 0);
+  assert.ok((await identityModel.publicIds([directId], db)).has(directId));
+
   const [, repeated] = await db.migrate.latest();
   assert.deepEqual(repeated, []);
 }

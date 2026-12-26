@@ -43,6 +43,7 @@
 const db = require("../config/db");
 const env = require("../config/env");
 const driveService = require("./driveService");
+const driveResourceIdModel = require("../models/driveResourceIdModel");
 const logger = require("../utils/logger");
 const {
   formatGoogleOAuthError,
@@ -130,7 +131,7 @@ async function acquireLock() {
 // Nodes arrive breadth-first (parents always precede their children) and each
 // parent's children are consecutive, so the position counter below reproduces
 // Drive's per-folder ordering (folders and files interleaved by name).
-async function mirrorTree(nodes) {
+async function mirrorTree(nodes, rootFolderId) {
   // Reconciliation needs identity, order, and comparable source metadata only.
   const existing = await db("drive_nodes").select(
     "drive_id",
@@ -149,6 +150,14 @@ async function mirrorTree(nodes) {
   existing.forEach(function (n) {
     byDrive[n.drive_id] = n;
   });
+
+  // The migration covers existing mirror entries. Ensure the configured
+  // root and newly discovered IDs before adding new mirror rows; mappings
+  // survive a resource leaving/returning to the tree.
+  await driveResourceIdModel.ensure([rootFolderId, ...nodes
+    .filter(node => !Object.hasOwn(byDrive, node.driveId))
+    .map(node => node.driveId)]);
+  await driveResourceIdModel.reconcileMirror();
 
   const seen = new Set();
   const parentCounters = {};
@@ -267,7 +276,7 @@ async function runSync() {
 
     const nodes = await driveService.walkTree(rootFolderId);
 
-    await mirrorTree(nodes);
+    await mirrorTree(nodes, rootFolderId);
 
     const folders = nodes.filter(function (n) {
       return n.kind === "folder";

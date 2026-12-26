@@ -1,13 +1,15 @@
 const assert = require("node:assert/strict");
-const { readdirSync } = require("node:fs");
+const { readdirSync, readFileSync, realpathSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
 
-if (process.env.DATABASE_URL || !/^studykarle_course_test_(upgrade|recovery)$/.test(process.env.DB_NAME || "")) {
+if (process.env.DATABASE_URL || process.env.DB_HOST !== "127.0.0.1" || !/^studykarle_course_test_(upgrade|recovery)$/.test(process.env.DB_NAME || "")) {
   throw new Error("Use an isolated upgrade or recovery test database");
 }
 const db = require("knex")(require("../knexfile").development);
 const featureMigration = "20261130000001_public_discovery_and_guest_workflows.js";
 const email = "migration-fixture@example.invalid";
+const fixturePassword = "SyntheticMigrationPassword1!";
 const reference = "SK-MIGRATIONFIXTURE";
 const proof = Buffer.from("synthetic checkout proof");
 const driveId = "migration-fixture-file";
@@ -18,7 +20,8 @@ async function seedBaseline() {
     .filter((name) => name.endsWith(".js") && name < featureMigration).sort();
   for (const name of migrations) await db.migrate.up({ name });
   assert.equal(await db.schema.hasColumn("payment_requests", "guest_email"), false);
-  const [student] = await db("users").insert({ name: "Migration Fixture", email, role: "student" }).returning("id");
+  const [student] = await db("users").insert({ name: "Migration Fixture", email, role: "student",
+    password_hash: await require("bcryptjs").hash(fixturePassword, 10) }).returning("id");
   const [payment] = await db("payment_requests").insert({
     user_id: student.id,
     payment_reference: reference,
@@ -35,9 +38,11 @@ async function seedBaseline() {
     drive_id: driveId,
     parent_drive_id: "migration-fixture-root",
     name: "Migration fixture.pdf",
+    path: "Year 1/Migration fixture.pdf",
     mime_type: "application/pdf",
     kind: "file",
   });
+  await db("saved_files").insert({ user_id: student.id, drive_id: driveId });
   const batchRows = Array.from({length: 251}, (_, i) => ({
     drive_id: "migration-fixture-batch-" + i,
     parent_drive_id: "migration-fixture-root",
@@ -69,15 +74,53 @@ async function assertHistoricalRecords() {
   assert.deepEqual(payment.proof_bytes, proof);
   assert.equal(entitlement.payment_request_id, payment.id);
   assert.equal(entitlement.revoked_at, null);
+  assert.equal(new Date(entitlement.ends_at).toISOString(), "2040-01-01T00:00:00.000Z");
   assert.equal(file.parent_drive_id, "migration-fixture-root");
+  assert.equal((await db("saved_files").where({ user_id: user.id, drive_id: driveId })).length, 1);
 }
 
+// Each application phase runs in a fresh process, never a production
+// process. Only the explicitly selected, checked-out server source and
+// synthetic database settings are passed to it.
+function verifyApplication(serverDirectory, mode, applicationId) {
+  const fixture = join(__dirname, "application-rollback-fixture.cjs");
+  const currentDirectory = realpathSync(join(__dirname, ".."));
+  const directory = realpathSync(serverDirectory);
+  assert.deepEqual(readFileSync(join(directory, "package-lock.json")),
+    readFileSync(join(currentDirectory, "package-lock.json")),
+    "baseline and current fixture use the identical installed dependency lock");
+  const env = {
+    PATH: process.env.PATH || "",
+    NODE_PATH: join(currentDirectory, "node_modules"),
+    NODE_ENV: "test", DB_HOST: "127.0.0.1", DB_PORT: process.env.DB_PORT,
+    DB_NAME: process.env.DB_NAME, DB_USER: process.env.DB_USER,
+    ...(process.env.DB_PASSWORD && { DB_PASSWORD: process.env.DB_PASSWORD }),
+    JWT_SECRET: "synthetic-migration-jwt-only", CSRF_SECRET: "synthetic-migration-csrf-only",
+    COOKIE_NAME: "studykarle_token", GOOGLE_DRIVE_FOLDER_ID: "migration-fixture-root",
+    RESEND_API_KEY: "re_fixture_no_send", DRIVE_SYNC_ON_START: "false",
+  };
+  const result = spawnSync(process.execPath, [fixture, directory, mode, applicationId || driveId], {
+    cwd: directory, env, stdio: "inherit", timeout: 45000,
+  });
+  assert.equal(result.status, 0, "isolated application fixture process must succeed: " + mode);
+}
+
+let identityDb;
 async function upgrade() {
   await assertHistoricalRecords();
   const historicalName = "20261226000002_backfill_historical_drive_resource_ids.js";
+  const identityName = "20261226000001_add_drive_resource_ids.js";
+  const previousDirectory = process.env.BASELINE_APP_DIR;
+  assert.ok(previousDirectory, "pinned previous application checkout required");
+  const currentDirectory = join(__dirname, "..");
+
   const beforeHistorical = readdirSync(join(__dirname, "../src/db/migrations"))
     .filter(name => name.endsWith(".js") && name >= featureMigration && name < historicalName).sort();
-  for (const name of beforeHistorical) await db.migrate.up({ name });
+  for (const name of beforeHistorical.filter(name => name < identityName)) await db.migrate.up({ name });
+  assert.equal(await db.schema.hasTable("drive_resource_ids"), false);
+  verifyApplication(previousDirectory, "legacy-before-upgrade", driveId);
+  await assertHistoricalRecords();
+  await db.migrate.up({ name: identityName });
   assert.ok(beforeHistorical.includes(featureMigration));
   // Stage a real synthetic historical payment reference before the new
   // backfill; this exercises automatic upgrade rather than only catch-up.
@@ -108,7 +151,15 @@ async function upgrade() {
   await identityMigration.down(db); // retaining issued identities is intentional
   await identityMigration.up(db);
   assert.equal((await db("drive_resource_ids").where({ storage_id: driveId }).first()).resource_id, identities.resource_id);
+  // Initialize expected sanitized application configuration before any model
+  // imports cache the application environment.
+  process.env.NODE_ENV = "test";
+  process.env.JWT_SECRET = "synthetic-migration-jwt-only";
+  process.env.CSRF_SECRET = "synthetic-migration-csrf-only";
+  process.env.COOKIE_NAME = "studykarle_token";
+  process.env.GOOGLE_DRIVE_FOLDER_ID = "migration-fixture-root";
   const identityModel = require("../src/models/driveResourceIdModel");
+  identityDb = require("../src/config/db");
   const fixtureAnother = "migration-fixture-new-resource";
   await identityModel.ensure([driveId, fixtureAnother, driveId], db);
   const mapped = await identityModel.publicIds([driveId, fixtureAnother], db);
@@ -167,6 +218,15 @@ async function upgrade() {
   assert.equal((await db("drive_resource_ids").where({ storage_id: "empty-configured-library-fixture" }).first()).resource_id, mappedRoot.resource_id);
   const [, repeated] = await db.migrate.latest();
   assert.deepEqual(repeated, []);
+  verifyApplication(currentDirectory, "uuid-after-upgrade", identities.resource_id);
+  await assertHistoricalRecords();
+  verifyApplication(previousDirectory, "legacy-application-rollback", driveId);
+  await assertHistoricalRecords();
+  assert.equal((await identityModel.publicIds([driveId], db)).get(driveId), identities.resource_id);
+  verifyApplication(currentDirectory, "uuid-reapplied", identities.resource_id);
+  await assertHistoricalRecords();
+  assert.equal((await identityModel.publicIds([driveId], db)).get(driveId), identities.resource_id);
+
 }
 
 async function main() {
@@ -176,6 +236,7 @@ async function main() {
     else throw new Error("Expected seed or upgrade");
     console.log("Migration fixture phase passed: " + process.argv[2]);
   } finally {
+    if (identityDb) await identityDb.destroy();
     await db.destroy();
   }
 }

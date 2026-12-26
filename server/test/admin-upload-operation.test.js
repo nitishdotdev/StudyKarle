@@ -6,7 +6,8 @@ function fixture() {
   const file = { buffer: Buffer.from("synthetic"), mimetype: "application/pdf" };
   const data = { uploadedBy: 9, subjectId: 2, unitId: 3, title: "Example", status: "published" };
   const rows = new Map();
-  let storageCalls = 0, notes = 0;
+  let storageCalls = 0, notes = 0, lookups = 0;
+  let createdMarker, markedResult = null;
   let uploadFail = false, storeFail = false, commitFail = "", pauseStorage;
   const operations = {
     async claim(id, key) {
@@ -31,11 +32,18 @@ function fixture() {
     },
   };
   function find(id) { return [...rows.values()].find(row => row.id === id); }
-  const storage = { async uploadFile() {
+  const storage = { async uploadFile(buffer, filename, mimeType, folder, marker) {
     storageCalls++;
+    createdMarker = marker;
     if (pauseStorage) await pauseStorage;
     if (uploadFail) throw new Error("synthetic storage response unavailable");
     return { driveFileId: "fixture-object-" + storageCalls, sizeBytes: file.buffer.length };
+  }, async findAdminUploadByMarker(marker, size, digest) {
+    lookups++;
+    assert.equal(marker, createdMarker);
+    assert.equal(size, file.buffer.length);
+    assert.match(digest, /^[0-9a-f]{64}$/);
+    return markedResult;
   }};
   const upload = createUploadOperationService({ operations, storage });
   return {
@@ -46,6 +54,11 @@ function fixture() {
     failCommit: mode => { commitFail = mode; },
     pause: promise => { pauseStorage = promise; },
     states: () => [...rows.values()].map(row => row.state),
+    age: () => { for (const row of rows.values()) row.created_at = new Date(Date.now() - 11 * 60 * 1000); },
+    recover: () => { markedResult = { driveFileId: "fixture-recovered-object", sizeBytes: file.buffer.length }; },
+    lookups: () => lookups,
+    marker: () => createdMarker,
+
   };
 }
 
@@ -100,4 +113,21 @@ test("single and bulk default descriptions cannot accidentally share a journal o
   assert.equal((await f.run(undefined, { defaultDescription: true })).id, 2);
   assert.equal((await f.run(undefined, { defaultDescription: true })).id, 2);
   assert.deepEqual(f.counts(), [2, 2]);
+});
+
+test("older uncertain operation reconciles only a positive marked object, never reuploads", async () => {
+  const f = fixture();
+  f.failUpload();
+  await assert.rejects(f.run(), { statusCode: 503 });
+  assert.match(f.marker(), /^[0-9a-f-]{36}$/);
+  await assert.rejects(f.run(), { statusCode: 409 });
+  assert.equal(f.lookups(), 0, "active operation is not reconciled early");
+  f.age();
+  await assert.rejects(f.run(), { statusCode: 409 });
+  assert.deepEqual(f.counts(), [1, 0]);
+  f.recover();
+  assert.equal((await f.run()).id, 1);
+  assert.equal((await f.run()).id, 1);
+  assert.deepEqual(f.counts(), [1, 1]);
+  assert.equal(f.lookups(), 2);
 });

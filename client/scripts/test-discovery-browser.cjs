@@ -597,11 +597,18 @@ test("guest and student history is below folders and clear is account scoped", a
   for (const student of [false, true]) {
     const { page } = await fixture(t, { student });
     await page.addInitScript(({ file, student, otherId }) => {
-      const ownKey = student ? "studykarle:student-recent:11" : "studykarle:public-recent";
-      const otherKey = student ? "studykarle:public-recent" : "studykarle:student-recent:11";
+      const ownKey = student ? "studykarle:student-recent-uuid-v4:11" : "studykarle:public-recent-uuid-v4";
+      const otherKey = student ? "studykarle:public-recent-uuid-v4" : "studykarle:student-recent-uuid-v4:11";
       if (!sessionStorage.getItem("history-fixture")) {
         localStorage.setItem(ownKey, JSON.stringify([file]));
+        localStorage.setItem("studykarle:public-recent", JSON.stringify([{ ...file, nodeId: "legacy-storage-fixture" }]));
+        localStorage.setItem("studykarle:student-recent:11", JSON.stringify([{ ...file, nodeId: "legacy-storage-fixture" }]));
         localStorage.setItem(otherKey, JSON.stringify([{ ...file, nodeId: otherId, name: "Other history.pdf" }]));
+        localStorage.setItem("studykarle:notes:11", JSON.stringify({ files: [{ driveId: "legacy-storage-fixture" }] }));
+        localStorage.setItem("studykarle:note:11:1", JSON.stringify({ note: { driveId: "legacy-storage-fixture" } }));
+        localStorage.setItem("studykarle:pdfpos:11:drive:legacy-storage-fixture", JSON.stringify({ page: 2 }));
+        localStorage.setItem("studykarle:pdfpos:11:note:1", JSON.stringify({ page: 7 }));
+        sessionStorage.setItem("studykarle:returnTo", "/drive/file/legacy-storage-fixture");
         sessionStorage.setItem("history-fixture", "1");
       }
     }, { file, student, otherId: fixtureId("other-history") });
@@ -613,15 +620,20 @@ test("guest and student history is below folders and clear is account scoped", a
     assert.ok(headings.indexOf("Folders") >= 0);
     assert.ok(headings.indexOf("Folders") < headings.indexOf("Recently Viewed"));
     assert.equal(await main.getByText("Other history.pdf", { exact: true }).count(), 0);
-    // UUID values are used by the new routes. The storage format activation
-    // is deliberately deferred; opt-in strict purging is covered by unit tests.
-    const ownHistory = await page.evaluate((student) => JSON.parse(localStorage.getItem(student ? "studykarle:student-recent:11" : "studykarle:public-recent")), student);
-    assert.equal(ownHistory[0].nodeId, file.nodeId);
-    assert.equal(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:student-recent-uuid-v4:11" : "studykarle:public-recent-uuid-v4"), student), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("studykarle:public-recent")), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("studykarle:student-recent:11")), null);
+    await page.waitForFunction(() =>
+      !Object.keys(localStorage).some(key => key.includes("legacy-storage-fixture")) &&
+      !Object.values(localStorage).some(value => value.includes("legacy-storage-fixture")) &&
+      !sessionStorage.getItem("studykarle:returnTo"));
+    assert.equal(await page.evaluate(() => localStorage.getItem("studykarle:notes:11")), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("studykarle:note:11:1")), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("studykarle:pdfpos:11:note:1")), JSON.stringify({ page: 7 }));
+
     await main.getByRole("button", { name: "Clear history" }).click();
     await main.getByRole("heading", { name: "Recently Viewed", exact: true }).waitFor({ state: "detached" });
-    assert.equal(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:student-recent:11" : "studykarle:public-recent"), student), null);
-    assert.ok(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:public-recent" : "studykarle:student-recent:11"), student));
+    assert.equal(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:student-recent-uuid-v4:11" : "studykarle:public-recent-uuid-v4"), student), null);
+    assert.ok(await page.evaluate((student) => localStorage.getItem(student ? "studykarle:public-recent-uuid-v4" : "studykarle:student-recent-uuid-v4:11"), student));
     await page.reload();
     await main.getByRole("heading", { name: "Folders", exact: true }).waitFor();
     assert.equal(await main.getByRole("heading", { name: "Recently Viewed", exact: true }).count(), 0);

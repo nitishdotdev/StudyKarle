@@ -2,7 +2,7 @@
 export const RECENT_KEY = "studykarle:public-recent";
 const MAX_RECENT = 8;
 // Enable together with the coordinated UUID API/navigation cutover.
-export const UUID_CACHE_DEFAULT = false;
+export const UUID_CACHE_DEFAULT = true;
 export const UUID_CACHE_VERSION = "uuid-v4";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function isApplicationUuid(value) {

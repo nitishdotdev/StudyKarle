@@ -13,8 +13,8 @@ async function claim(id, key, actorId) {
   return { operation, created: false };
 }
 
-async function rememberStorage(id, result) {
-  const rows = await db(TABLE).where({ id, state: "uploading" })
+async function rememberStorage(id, result, { recovered = false } = {}) {
+  const rows = await db(TABLE).where({ id }).whereIn("state", recovered ? ["uploading", "storage_uncertain"] : ["uploading"])
     .update({ storage_id: result.driveFileId, size_bytes: result.sizeBytes,
       state: "stored", updated_at: db.fn.now() }).returning("*");
   if (!rows.length) throw ApiError.conflict("Upload operation unavailable");

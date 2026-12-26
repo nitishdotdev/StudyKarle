@@ -24,8 +24,8 @@ function memoryStorage() {
 }
 
 test("isSafeReturnPath accepts in-app paths with search", () => {
-  assert.equal(isSafeReturnPath("/notes/abc"), true);
-  assert.equal(isSafeReturnPath("/drive/folder/1?x=2"), true);
+  assert.equal(isSafeReturnPath("/notes/1"), true);
+  assert.equal(isSafeReturnPath("/drive/folder/202ac320-4af0-4ed8-b963-087c9027aa21?x=2"), true);
   assert.equal(isSafeReturnPath("/search?q=os"), true);
 });
 
@@ -42,8 +42,8 @@ test("isSafeReturnPath rejects open redirects and script urls", () => {
 
 test("saveReturnTo keeps a path across an auth redirect", () => {
   const storage = memoryStorage();
-  saveReturnTo("/notes/note-1", { storage: storage });
-  assert.equal(readReturnTo({ storage: storage }), "/notes/note-1");
+  saveReturnTo("/notes/1", { storage: storage });
+  assert.equal(readReturnTo({ storage: storage }), "/notes/1");
   clearReturnTo({ storage: storage });
   assert.equal(readReturnTo({ storage: storage }), "");
 });

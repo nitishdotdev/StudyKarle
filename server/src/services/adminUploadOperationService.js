@@ -1,5 +1,6 @@
 const { createHash, randomUUID } = require("node:crypto");
 const ApiError = require("../utils/ApiError");
+const RECONCILE_AFTER_MS = 10 * 60 * 1000;
 
 function operationKey(file, filename, data, defaultDescription) {
   const fixed = [data.uploadedBy, data.subjectId, data.unitId, data.title,
@@ -15,7 +16,7 @@ function createUploadOperationService({ operations, storage }) {
     if (created) {
       let result;
       try {
-        result = await storage.uploadFile(file.buffer, filename, file.mimetype);
+        result = await storage.uploadFile(file.buffer, filename, file.mimetype, undefined, operation.id);
         if (!result || typeof result.driveFileId !== "string" || !result.driveFileId ||
             result.driveFileId.length > 200 || !Number.isSafeInteger(result.sizeBytes) ||
             result.sizeBytes !== file.buffer.length) throw new Error("Upload result invalid");
@@ -29,7 +30,26 @@ function createUploadOperationService({ operations, storage }) {
       // provider write or delete the file, since the result may be ambiguous.
       await operations.rememberStorage(operation.id, result);
     } else if (!["stored", "committed"].includes(operation.state)) {
-      throw ApiError.conflict("Upload outcome needs administrator reconciliation.");
+      const age = Date.now() - new Date(operation.updated_at || operation.created_at).getTime();
+      if (!["uploading", "storage_uncertain"].includes(operation.state) ||
+          !Number.isFinite(age) || age < RECONCILE_AFTER_MS ||
+          typeof storage.findAdminUploadByMarker !== "function") {
+        throw ApiError.conflict("Upload outcome needs administrator reconciliation.");
+      }
+      let result;
+      try {
+        result = await storage.findAdminUploadByMarker(operation.id, file.buffer.length,
+          createHash("sha256").update(file.buffer).digest("hex"));
+      } catch {
+        throw ApiError.conflict("Upload outcome needs administrator reconciliation.");
+      }
+      // No result is not proof an upload failed. An exact located object
+      // may be linked through the existing atomic journal transition only.
+      if (!result || typeof result.driveFileId !== "string" || !result.driveFileId ||
+          result.driveFileId.length > 200 || result.sizeBytes !== file.buffer.length) {
+        throw ApiError.conflict("Upload outcome needs administrator reconciliation.");
+      }
+      await operations.rememberStorage(operation.id, result, { recovered: true });
     }
     // Commit note + mapping + journal atomically. On uncertain SQL commit a
     // retry reads the persistent state, not a fresh provider upload.

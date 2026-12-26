@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-if (process.env.DATABASE_URL || !/^studykarle_course_test_[a-z0-9_]+$/i.test(process.env.DB_NAME || "")) {
+if (process.env.DATABASE_URL || process.env.DB_HOST !== "127.0.0.1" || !/^studykarle_course_test_[a-z0-9_]+$/i.test(process.env.DB_NAME || "")) {
   throw new Error("Run only against a dedicated studykarle_course_test_ database");
 }
 process.env.NODE_ENV = "test";
@@ -24,7 +24,7 @@ test("actual synthetic database commits mapping, note and operation together; re
     await db("years").where({ id: year.id }).del();
     await db("users").where({ id: actor.id }).del();
   });
-  let calls = 0;
+  let calls = 0, lookups = 0, operationMarker;
   let failOnce = true;
   const file = { buffer: Buffer.from("synthetic"), mimetype: "application/pdf" };
   // Force an actual SQL FK failure inside the journal transaction on the
@@ -37,11 +37,28 @@ test("actual synthetic database commits mapping, note and operation together; re
     }
     return operations.commit(id, data);
   }};
-  const upload = createUploadOperationService({ operations: failCommitOnce, storage: { async uploadFile() {
-    calls++; return { driveFileId: storageId, sizeBytes: file.buffer.length };
-  }} });
+  const upload = createUploadOperationService({ operations: failCommitOnce, storage: {
+    async uploadFile(buffer, filename, mimeType, folder, marker) {
+      calls++;
+      operationMarker = marker;
+      throw new Error("Synthetic provider response uncertain");
+    },
+    async findAdminUploadByMarker(marker, size, digest) {
+      lookups++;
+      assert.equal(marker, operationMarker);
+      assert.equal(size, file.buffer.length);
+      assert.match(digest, /^[a-f0-9]{64}$/);
+      return { driveFileId: storageId, sizeBytes: size };
+    },
+  } });
   const data = { uploadedBy: actor.id, subjectId: subject.id, unitId: unit.id, title: "Fixture", status: "published" };
+  await assert.rejects(upload(file, "Fixture.pdf", data), { statusCode: 503 });
+  assert.equal(calls, 1);
+  assert.equal((await db("admin_upload_operations").where({ actor_id: actor.id }).first()).state, "storage_uncertain");
+  await db("admin_upload_operations").where({ actor_id: actor.id })
+    .update({ updated_at: new Date(Date.now() - 11 * 60 * 1000) });
   await assert.rejects(upload(file, "Fixture.pdf", data));
+  assert.equal(lookups, 1);
   assert.equal(calls, 1);
   const pending = await db("admin_upload_operations").where({ actor_id: actor.id }).first();
   assert.equal(pending.state, "stored");

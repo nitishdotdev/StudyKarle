@@ -1,8 +1,13 @@
 import useAuth from "./hooks/useAuth";
-import React, { lazy, Suspense } from "react";
+import React, { lazy, Suspense, useEffect } from "react";
 import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import { CatalogStartup } from "./components/seo/InitialCatalog";
 import OrganicAnalytics from "./components/seo/OrganicAnalytics";
+import { UUID_CACHE_DEFAULT, invalidateLegacyRecentResources } from "./utils/recentResources";
+import { invalidateLegacyOfflineNotes } from "./utils/offlineNoteCache";
+import { invalidateLegacyPdfPositions } from "./utils/pdfPositionStore";
+import { readReturnTo } from "./utils/sessionReturn";
+
 
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import AdminRoute from "./components/auth/AdminRoute";
@@ -137,6 +142,14 @@ function ApplicationResourceRoute({ children, fallback = "/explore", allowOffice
 
 export default function App() {
   const { isAdmin, isAuthenticated } = useAuth();
+  useEffect(() => {
+    if (!UUID_CACHE_DEFAULT) return;
+    invalidateLegacyRecentResources();
+    invalidateLegacyOfflineNotes();
+    invalidateLegacyPdfPositions();
+    readReturnTo(); // Remove only obsolete session-navigation metadata.
+  }, []);
+
   return (
     <>
       <Routes>

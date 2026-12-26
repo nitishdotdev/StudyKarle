@@ -14,12 +14,12 @@ class Storage {
 }
 const uuidOptions = storage => ({ storage, identityVersion: "uuid-v4" });
 
-test("legacy behavior remains unchanged until coordinated UUID cutover", () => {
+test("coordinated UUID default rejects obsolete raw metadata without a fallback", () => {
   const storage = new Storage();
-  rememberResource({ nodeId: raw, name: "Legacy" }, 11, { storage });
-  assert.equal(readRecentResources(11, { storage })[0].nodeId, raw);
+  assert.deepEqual(rememberResource({ nodeId: raw, name: "Legacy" }, 11, { storage }), []);
   putCachedNotes(11, { files: [{ driveId: raw }] }, { storage });
-  assert.equal(readCachedNotes(11, { storage }).files[0].driveId, raw);
+  assert.deepEqual(readCachedNotes(11, { storage }).files, []);
+  assert.ok(!JSON.stringify([...storage.data]).includes(raw));
 });
 test("strict recent history deletes obsolete cache keys, ignores invalid ids and scopes current history", () => {
   const storage = new Storage([
@@ -120,4 +120,40 @@ test("denied localStorage getters degrade safely without throwing", () => {
     if (local) Object.defineProperty(globalThis,"localStorage",local); else delete globalThis.localStorage;
     if (win) Object.defineProperty(globalThis,"window",win); else delete globalThis.window;
   }
+});
+
+test("strict PDF positions purge old Drive-key metadata and preserve numeric note positions", async () => {
+  const { savePdfPosition, readPdfPosition, clearPdfPosition } = await import("../src/utils/pdfPositionStore.js");
+  const storage = new Storage([
+    ["studykarle:pdfpos:11:drive:" + raw, JSON.stringify({ page: 2 })],
+    ["studykarle:pdfpos:11:note:42", JSON.stringify({ page: 7 })],
+    ["unrelated", "keep"]
+  ]);
+  const drive = { ...uuidOptions(storage), resourceType: "drive" };
+  const note = { ...uuidOptions(storage), resourceType: "note" };
+  assert.equal(readPdfPosition(11, raw, drive), null);
+  assert.equal(readPdfPosition(11, 42, note), 7);
+  assert.equal(savePdfPosition(11, resource, 3, drive), true);
+  assert.equal(readPdfPosition(11, resource, drive), 3);
+  assert.equal(readPdfPosition(12, resource, drive), null);
+  assert.ok(!JSON.stringify([...storage.data]).includes(raw));
+  assert.equal(storage.getItem("unrelated"), "keep");
+  assert.equal(savePdfPosition(11, resource, 2, { ...drive, identityVersion: "invalid" }), false);
+  clearPdfPosition(11, resource, { ...drive, identityVersion: "invalid" });
+  assert.equal(readPdfPosition(11, resource, drive), 3);
+});
+test("strict auth return metadata rejects obsolete resource paths and retains ordinary application navigation", async () => {
+  const { saveReturnTo, readReturnTo, clearReturnTo, authReturnQuery } = await import("../src/utils/sessionReturn.js");
+  const storage = new Storage([["studykarle:returnTo", "/drive/file/" + raw]]);
+  const options = uuidOptions(storage);
+  assert.equal(readReturnTo(options), "");
+  assert.equal(storage.getItem("studykarle:returnTo"), null);
+  assert.equal(saveReturnTo("/resource/" + raw + "/notes", options), false);
+  assert.equal(saveReturnTo("/access/guest?resource=" + raw, options), false);
+  assert.equal(saveReturnTo("/drive/file/" + resource, options), true);
+  assert.equal(readReturnTo(options), "/drive/file/" + resource);
+  assert.equal(authReturnQuery("/explore/f/" + raw + "/year", options), "");
+  assert.equal(saveReturnTo("/drive/file/" + raw, { ...options, identityVersion: "unknown" }), false);
+  clearReturnTo({ ...options, identityVersion: "unknown" });
+  assert.equal(readReturnTo(options), "/drive/file/" + resource);
 });

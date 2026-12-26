@@ -35,6 +35,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -75,6 +77,13 @@ jobs:
           node --test test/password-reset-concurrency-postgres.test.js
           node --test test/admin-upload-operation-postgres.test.js
 
+      - name: Check out pinned previous application for isolated rollback rehearsal
+        uses: actions/checkout@v4
+        with:
+          ref: 838d45cd52d433b4b5bd8a1a2166cf5f884a9ca4
+          path: previous-app-fixture
+          persist-credentials: false
+
       - name: Rehearse database upgrade and recovery
         working-directory: server
         env:
@@ -82,7 +91,9 @@ jobs:
           DB_PORT: ${{ job.services.postgres.ports[5432] }}
           DB_USER: studykarle
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          BASELINE_APP_DIR: ${{ github.workspace }}/previous-app-fixture/server
         run: |
+          test "$(git -C "$BASELINE_APP_DIR" rev-parse HEAD)" = 838d45cd52d433b4b5bd8a1a2166cf5f884a9ca4
           docker exec "$POSTGRES_CONTAINER" createdb -U studykarle studykarle_course_test_upgrade
           DB_NAME=studykarle_course_test_upgrade node test/upgrade-migration-postgres.cjs seed
           docker exec "$POSTGRES_CONTAINER" pg_dump -U studykarle --format=custom studykarle_course_test_upgrade > "$RUNNER_TEMP/studykarle-upgrade.dump"
@@ -98,6 +109,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

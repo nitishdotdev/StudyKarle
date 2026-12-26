@@ -994,7 +994,7 @@ test("unpaid student cannot preview a Year 3 note", async function () {
 test("share URLs cannot bypass the protected-material paywall", async function () {
   const admin = await createAdmin();
   const created = await mutating(admin, "POST", "/api/drive/files/y1-pdf/share", {
-    permission: "download",
+    permission: "preview",
   });
   // Admin may be forbidden from creating a public bypass, or the token
   // itself must not stream the file. Either outcome is acceptable as long
@@ -1024,7 +1024,7 @@ test("students cannot create share links for protected files", async function ()
     ends_at: new Date("2099-12-31T18:30:00.000Z"),
   });
   const res = await mutating(student, "POST", "/api/drive/files/y1-pdf/share", {
-    permission: "download",
+    permission: "preview",
   });
   assert.ok(res.status === 403 || res.status === 402);
 });
@@ -1414,13 +1414,14 @@ test("students cannot promote a preview share to download", async function () {
   assert.equal(row.permission, "preview");
 });
 
-test("existing download-enabled share tokens cannot download files", async function () {
+test("existing download-labelled share tokens remain view-only", async function () {
   const admin = await createAdmin();
-  const created = await mutating(admin, "POST", "/api/drive/files/misc-pdf/share", {
-    permission: "download",
-  });
-  assert.equal(created.status, 201);
-  const token = created.json.data.token;
+  const legacy = await driveShareModel.create({ driveId: "misc-pdf", token: "legacy-fixture-view-token",
+    permission: "download", createdBy: admin.id });
+  const token = legacy.token;
+  const metadata = await sendRequest("GET", "/api/drive/shares/" + token, {});
+  assert.equal(metadata.status, 200);
+  assert.equal(metadata.json.data.permission, "preview");
   const download = await sendRequest("GET", "/api/drive/shares/" + token + "/download", {});
   assert.notEqual(download.status, 200);
   assert.equal(streamedFiles.length, 0);
@@ -1428,15 +1429,32 @@ test("existing download-enabled share tokens cannot download files", async funct
   const asStudent = await authedGet(student, "/api/drive/shares/" + token + "/download");
   assert.notEqual(asStudent.status, 200);
   assert.equal(streamedFiles.length, 0);
+  const preview = await sendRequest("GET", "/api/drive/shares/" + token + "/preview", {});
+  assert.equal(preview.status, 200);
+  assert.deepEqual(streamedFiles, ["misc-pdf"]);
+  assert.equal((await driveShareModel.findByToken(token)).permission, "download");
 });
 
-test("admin direct downloads continue to work after public share download is blocked", async function () {
-  const admin = await createAdmin();
-  const created = await mutating(admin, "POST", "/api/drive/files/misc-pdf/share", {
-    permission: "download",
-  });
+test("student reference share defaults to view-only without a permission field", async function () {
+  const student = await createStudent("ShareDefault");
+  const created = await mutating(student, "POST", "/api/drive/files/misc-pdf/share", {});
   assert.equal(created.status, 201);
+  assert.equal(created.json.data.permission, "preview");
+  const row = await driveShareModel.findByToken(created.json.data.token);
+  assert.equal(row.permission, "preview");
+});
+
+test("admin direct downloads continue while new shares default to view-only", async function () {
+  const admin = await createAdmin();
+  const denied = await mutating(admin, "POST", "/api/drive/files/misc-pdf/share", { permission: "download" });
+  assert.equal(denied.status, 403);
+  const created = await mutating(admin, "POST", "/api/drive/files/misc-pdf/share", {});
+  assert.equal(created.status, 201);
+  assert.equal(created.json.data.permission, "preview");
   const token = created.json.data.token;
+  assert.equal((await mutating(admin, "PATCH", "/api/drive/files/misc-pdf/share/" + created.json.data.shareId, {
+    permission: "download"
+  })).status, 403);
   const publicDl = await sendRequest("GET", "/api/drive/shares/" + token + "/download", {});
   assert.notEqual(publicDl.status, 200);
   const direct = await authedGet(admin, "/api/drive/files/misc-pdf/download");
@@ -1444,10 +1462,25 @@ test("admin direct downloads continue to work after public share download is blo
   assert.equal(streamedFiles[0], "misc-pdf");
 });
 
+test("authorized private previews return stable opaque validators for conditional requests", async function () {
+  const admin = await createAdmin();
+  for (const path of ["/api/drive/files/misc-pdf/preview", "/api/notes/44/preview"]) {
+    const first = await authedGet(admin, path);
+    assert.equal(first.status, 200);
+    assert.match(first.headers.etag, /^"r1-[a-f0-9]{64}"$/);
+    const priorStreams = streamedFiles.length;
+    const repeat = await sendRequest("GET", path, { cookie: await authCookieFor(admin), headers: {
+      "if-none-match": first.headers.etag,
+    } });
+    assert.equal(repeat.status, 304);
+    assert.equal(streamedFiles.length, priorStreams);
+  }
+});
+
 test("Year 3 files cannot be shared publicly, even by admins", async function () {
   const admin = await createAdmin();
   const created = await mutating(admin, "POST", "/api/drive/files/y3-pdf/share", {
-    permission: "download",
+    permission: "preview",
   });
   assert.equal(created.status, 403);
   assert.equal(streamedFiles.length, 0);

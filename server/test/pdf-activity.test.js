@@ -529,7 +529,7 @@ test("creating a share link records pdf_shared; mere listing does not", async fu
   const created = await api(
     "POST",
     "/api/drive/files/" + driveFileId + "/share",
-    { user: student, body: { permission: "download" }, headers: { "X-Requested-With": "XMLHttpRequest" } }
+    { user: student, body: { permission: "preview" }, headers: { "X-Requested-With": "XMLHttpRequest" } }
   );
   assert.equal(created.status, 201);
 

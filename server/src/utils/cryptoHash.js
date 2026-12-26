@@ -8,6 +8,12 @@ function hmacSha256(value, secret) {
     .digest("hex");
 }
 
+// Domain separation keeps resource validators distinct from other HMAC uses.
+// The original storage identifier never appears in the HTTP validator.
+function resourceETag(namespace, storageId, version) {
+  return '"r1-' + hmacSha256(JSON.stringify(["studykarle-resource-etag-v1", namespace, storageId, version])) + '"';
+}
+
 function sha256(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
@@ -31,6 +37,7 @@ function timingSafeEqualHex(a, b) {
 
 module.exports = {
   hmacSha256: hmacSha256,
+  resourceETag: resourceETag,
   sha256: sha256,
   randomToken: randomToken,
   generateNumericOtp: generateNumericOtp,

@@ -1,4 +1,5 @@
 const noteModel = require("../models/noteModel");
+const { resourceETag } = require("../utils/cryptoHash");
 const viewHistoryModel = require("../models/viewHistoryModel");
 const driveService = require("../services/driveService");
 const pdfActivityService = require("../services/pdfActivityService");
@@ -29,10 +30,8 @@ module.exports = {
     // Don't block the PDF stream on the view-history write.
     viewHistoryModel.record(req.user.id, note.id).catch(function () {});
 
-    // Version tag = Drive file id + Drive modified time, so a file updated in
-    // Drive produces a fresh ETag and the browser re-fetches the new bytes
-    // instead of serving a stale, long-cached copy.
-    const etag = '"' + note.drive_file_id + ":" + driveVersion(note) + '"';
+    // Use a keyed, opaque representation and update it on content changes.
+    const etag = resourceETag("note", note.drive_file_id, driveVersion(note));
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",
@@ -58,7 +57,7 @@ module.exports = {
   download: asyncHandler(async function (req, res) {
     const note = await loadPublishedNote(req.params.noteId);
     await materialGate.assertNoteDownload(req.user, note);
-    const etag = '"' + note.drive_file_id + ":" + driveVersion(note) + '"';
+    const etag = resourceETag("note", note.drive_file_id, driveVersion(note));
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",

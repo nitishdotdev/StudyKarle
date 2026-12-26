@@ -113,3 +113,18 @@ test("admins can still download unprotected materials", function () {
   assert.equal(decision.canDownload, true);
   assert.equal(decision.bypassReason, "admin");
 });
+
+test("guest policy never grants protected viewing or download", function () {
+  const decision = access.authorizeMaterial(null, protectedNode, null);
+  assert.equal(decision.canPreview, false);
+  assert.equal(decision.canDownload, false);
+});
+
+test("revoked students cannot preview or download protected material", function () {
+  const decision = access.authorizeMaterial({ id: 2, role: "student" }, protectedNode, {
+    hasAccess: false, status: "revoked",
+  });
+  assert.equal(decision.canPreview, false);
+  assert.equal(decision.canDownload, false);
+  assert.equal(decision.code, "PAYMENT_REVOKED");
+});

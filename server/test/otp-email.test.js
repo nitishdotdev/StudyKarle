@@ -194,3 +194,14 @@ test("numeric OTPs use the bounded unbiased random integer API", (t) => {
   assert.deepEqual(bounds, [[100000, 1000000], [100000, 1000000]]);
   stub.mock.restore();
 });
+
+test("resource validators are opaque, stable and version-aware", () => {
+  const { resourceETag } = require("../src/utils/cryptoHash");
+  const id = "synthetic-storage-id";
+  const first = resourceETag("drive", id, 100);
+  assert.match(first, /^"r1-[a-f0-9]{64}"$/);
+  assert.equal(first.includes(id), false);
+  assert.equal(resourceETag("drive", id, 100), first);
+  assert.notEqual(resourceETag("drive", id, 101), first);
+  assert.notEqual(resourceETag("note", id, 100), first);
+});

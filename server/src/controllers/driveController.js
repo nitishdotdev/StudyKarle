@@ -15,6 +15,7 @@
  */
 
 const { createHash } = require("node:crypto");
+const { resourceETag } = require("../utils/cryptoHash");
 const driveNodeService = require("../services/driveNodeService");
 const driveNodeModel = require("../models/driveNodeModel");
 const driveShareModel = require("../models/driveShareModel");
@@ -160,9 +161,9 @@ module.exports = {
     if (permission !== undefined && ["preview", "download"].indexOf(permission) === -1) {
       throw ApiError.badRequest("permission must be 'preview' or 'download'");
     }
-    const resolvedPermission = permission || "download";
-    if (req.user.role !== "admin" && resolvedPermission === "download") {
-      throw ApiError.forbidden("Students cannot create downloadable share links.");
+    const resolvedPermission = permission || "preview";
+    if (resolvedPermission !== "preview") {
+      throw ApiError.forbidden("Public share links are view-only.");
     }
 
     let expiresInDays = null;
@@ -198,8 +199,8 @@ module.exports = {
     if (permission !== undefined && ["preview", "download"].indexOf(permission) === -1) {
       throw ApiError.badRequest("permission must be 'preview' or 'download'");
     }
-    if (permission === "download" && req.user.role !== "admin") {
-      throw ApiError.forbidden("Students cannot create downloadable share links.");
+    if (permission === "download") {
+      throw ApiError.forbidden("Public share links are view-only.");
     }
 
     const patch = {};
@@ -245,7 +246,7 @@ module.exports = {
         sizeBytes: node.size_bytes ? Number(node.size_bytes) : null,
         modifiedTime: node.modified_time ? new Date(node.modified_time) : null,
       },
-      permission: share.permission,
+      permission: "preview",
       expiresAt: share.expires_at,
     });
   }),
@@ -376,7 +377,7 @@ async function findFileOrThrow(nodeId) {
 function toShareView(share) {
   return {
     shareId: share.id,
-    permission: share.permission,
+    permission: "preview",
     expiresAt: share.expires_at,
     revokedAt: share.revoked_at,
     createdAt: share.created_at,
@@ -386,9 +387,8 @@ function toShareView(share) {
   };
 }
 
-// Version tag = Drive file id + Drive modified time, so a file updated in
-// Drive produces a fresh ETag and the browser re-fetches the new bytes
-// instead of serving a stale, long-cached copy.
+// The content version feeds an opaque, keyed validator. Resource authorization
+// is performed before streamFileNode can return a conditional response.
 function driveVersion(node) {
   if (node.modified_time) {
     return Date.parse(node.modified_time) || "v";
@@ -424,7 +424,7 @@ async function streamFileNode(node, res, req, disposition) {
   }
   res.setHeader("Cache-Control", "private, max-age=300, must-revalidate");
   res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("ETag", '"' + node.drive_id + ":" + driveVersion(node) + '"');
+  res.setHeader("ETag", resourceETag("drive", node.drive_id, driveVersion(node)));
 
   if (req.headers["if-none-match"] === res.getHeader("ETag")) {
     return res.status(304).end();

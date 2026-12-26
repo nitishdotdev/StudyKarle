@@ -75,10 +75,10 @@ module.exports = {
     }
 
     const results = await adminNoteService.bulkUploadNotes(req.files, {
-      subjectId: Number(subjectId),
-      unitId: unitId ? Number(unitId) : null,
+      subjectId,
+      unitId,
       uploadedBy: req.user.id,
-      description: description || null,
+      description,
     });
 
     await adminActivityModel.log(

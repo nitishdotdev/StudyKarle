@@ -18,13 +18,14 @@ const {
   updateSubjectValidator,
 } = require("../validators/subjectValidators");
 const constants = require("../config/constants");
+const { MAX_BULK_FILES, uploadMetadata } = require("../utils/adminUploadInput");
 const { authenticatedActionLimiter, sensitiveActionLimiter, credentialDeliveryLimiter } = require("../middleware/rateLimiter");
 
 const router = express.Router();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: constants.MAX_UPLOAD_BYTES },
+  limits: { fileSize: constants.MAX_UPLOAD_BYTES, files: MAX_BULK_FILES, fields: 5, fieldSize: 8192, parts: MAX_BULK_FILES + 6 },
 });
 
 router.use(authenticate, authorize("admin"), authenticatedActionLimiter);
@@ -42,13 +43,15 @@ router.get("/notes", adminController.listNotes);
 router.post(
   "/notes",
   upload.single("file"),
+  uploadMetadata(true),
   createNoteValidator,
   validate,
   adminController.createNote
 );
 router.post(
   "/notes/bulk-upload",
-  upload.array("files", 50),
+  upload.array("files", MAX_BULK_FILES),
+  uploadMetadata(false),
   bulkUploadValidator,
   validate,
   adminController.bulkUploadNotes

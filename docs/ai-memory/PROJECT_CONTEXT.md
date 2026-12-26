@@ -61,7 +61,7 @@ Production host: **Vercel**, `client/vercel.json`:
 - Google Drive API (`googleapis`) for library sync
 - Google Sign-In (separate from Drive) plus email-OTP signup (Resend)
 - CSRF (`csrf-csrf`), Helmet, rate limits
-- Dev: `cd server && npm run dev` (nodemon, port 5000)
+- Dev: `cd server && npm run dev` (native Node watch, port 5000; Node 20.13+ recommended)
 - Start: `cd server && npm start`
 - Migrate / seed: `cd server && npm run migrate` / `npm run seed`
 - Tests: `cd server && npm test` (`node --test`; listed in `server/package.json`)

@@ -197,7 +197,7 @@ Admins can use **Course Publications** to choose which synced course folders and
 ### Backend (`server/`)
 
 - `npm start` — production mode
-- `npm run dev` — development mode (nodemon)
+- `npm run dev` — development mode (Node.js watch; use Node 20.13+ for stable watch support)
 - `npm run migrate` — apply pending migrations
 - `npm run migrate:rollback` — roll back the last batch
 - `npm run seed` — seed baseline data

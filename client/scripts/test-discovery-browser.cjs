@@ -1167,7 +1167,10 @@ test("non-search ligature uses unchanged original even inside the search shell",
 });
 
 test("sign-in uses four scoped icons and downloads artwork only when visible", async (t) => {
-  const illustrationPath = /^\/assets\/login\.[a-f0-9]+\.png$/;
+  const assets = await fs.readdir(path.join(__dirname, "../dist/assets"));
+  const artwork = assets.filter((name) => /^login[-.][A-Za-z0-9_-]+\.png$/.test(name));
+  assert.equal(artwork.length, 1, "exactly one built sign-in illustration");
+  const illustrationPath = { test: (value) => value === "/assets/" + artwork[0] };
   for (const width of [390, 767, 768, 1280]) {
     const { page, writes } = await fixture(t, { mobile: width < 768 });
     const fonts = observeIconFonts(page);

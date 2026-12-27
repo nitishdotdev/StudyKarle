@@ -8,7 +8,10 @@ async function findByUser(userId) {
     .modify(exclude, "notes.drive_file_id")
     .join("notes", "saved_notes.note_id", "notes.id")
     .join("subjects", "subjects.id", "notes.subject_id")
+    .join("semesters", "semesters.id", "subjects.semester_id")
+    .join("years", "years.id", "semesters.year_id")
     .select(
+      "years.label as year_label",
       "notes.id",
       "notes.title",
       "notes.description",

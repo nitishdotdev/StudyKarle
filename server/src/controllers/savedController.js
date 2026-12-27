@@ -30,6 +30,7 @@ async function decorateSaved(user, notes, files) {
   const entitlement = await materialGate.resolveEntitlement(user);
   for (const note of notes) {
     applyDecision(note, await materialGate.authorizeNote(user, note, entitlement));
+    delete note.year_label; // Only the decision belongs in the Saved response.
   }
   for (const row of rows) {
     const chain = ancestors.get(row.driveId);

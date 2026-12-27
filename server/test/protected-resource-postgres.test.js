@@ -927,3 +927,38 @@ test("batched breadcrumbs match isolated walks on all 64 three-node parent graph
     assert.deepEqual(actual.get(row.drive_id), expected);
   }
 });
+
+test("a saved note and Drive file in the same academic year share one entitlement decision", async t => {
+  const [account] = await db("users").insert({
+    name: "Mixed", email: address("mixed"), role: "student",
+  }).returning("*");
+  const [year] = await db("years").insert({ label: "Year 3", order_index: 9831 }).returning("id");
+  t.after(() => db("years").where({ id: year.id }).del());
+  const [semester] = await db("semesters").insert({ year_id: year.id, label: "Semester 5", order_index: 9831 }).returning("id");
+  const [subject] = await db("subjects").insert({ semester_id: semester.id, name: "Physics" }).returning("id");
+  const [note] = await db("notes").insert({
+    subject_id: subject.id, drive_file_id: prefix + "-legacy", title: "Lecture", status: "published",
+  }).returning("id");
+  await db("saved_notes").insert({ user_id: account.id, note_id: note.id });
+  await db("saved_files").insert({ user_id: account.id, drive_id: year3File });
+  await appId(year3File);
+  const queries = [];
+  const record = query => queries.push(query.sql);
+  db.on("query", record);
+  try {
+    const response = await fetch(origin + "/api/saved", { headers: { cookie: cookie(account) } });
+    assert.equal(response.status, 200);
+    const { data } = await response.json();
+    for (const item of [data.notes[0], data.files[0]]) {
+      assert.equal(item.protected, true);
+      assert.equal(item.canPreview, false);
+      assert.equal(item.canDownload, false);
+      assert.equal(item.accessCode, "PAYMENT_REQUIRED");
+      assert(!Object.hasOwn(item, "year_label"));
+    }
+    assert.equal(queries.filter(sql => sql.includes('"semester_access"')).length, 1);
+    assert.equal(queries.filter(sql => sql.includes('"payment_requests"')).length, 1);
+  } finally {
+    db.removeListener("query", record);
+  }
+});

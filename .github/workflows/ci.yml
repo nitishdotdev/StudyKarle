@@ -79,6 +79,8 @@ jobs:
           DB_USER: studykarle
         run: |
           npm run migrate
+          npm run check:release
+          node --test test/release-contract.test.js test/release-postgres.test.js
           node --test test/search-postgres.test.js
           node --test test/search-candidate-order-postgres.test.js
           node --test test/semester-access-postgres.test.js

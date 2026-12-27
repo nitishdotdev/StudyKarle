@@ -1,46 +1,23 @@
-# Server startup and migrations
+# StudyKarle release checks
 
-## Problem
+The candidate separates migration execution from application startup. The old npm prestart ran a baseliner and migrate:latest on every production boot, even after an independent migration step. The server now opens its listener only after checking the ledger and the resource and upload tables in an explicitly read-only transaction. The client npm build checks the production API contract on Vercel production builds. Local and preview builds do not depend on live data.
 
-Render runs `npm run migrate && npm start` (per the owner). `server/package.json`
-also defines `"prestart": "node scripts/migrate-on-start.js"`. npm runs `prestart`
-automatically before `start`, and that script runs `npm run migrate` whenever
-`NODE_ENV=production`. In production the migration therefore runs twice per start.
+## Deployment evidence on 27 December 2026
 
-## Findings
+- Vercel listed c76a6747d9044e73c9154a5d25e503ccd386bd01. Render listed 838d45cd52d433b4b5bd8a1a2166cf5f884a9ca4 live on main, auto-deploy off, server root, npm install and npm start. The two services can advance independently. The domain proxy and direct API both returned the old status-only health response. Their health alone cannot identify which database the process uses.
+- Neon studykarle-db production, PostgreSQL 18, reported all 36 names in this checkout exactly once. All four 20261226 records were in batch 17. Latest migration time was 2026-12-26 17:33:17.969 UTC. A single lock row was clear. Column types, nullability and five unique keys checked by the candidate matched. No missing mappings were observed for valid references across the mirror, parents, notes, payment requests, Drive activity and four academic folder sources. These were read-only, point-in-time observations. They do not verify the configured external root, historical script contents or the connection target of a live process.
+- Old code returns provider IDs. New recent history, offline and reading-position code expects UUIDs. Old identifiers can fail to persist in the new caches. New backend checkout issues v3 while handling eligible signed v2 continuations. A rollback to the legacy application cannot be assumed to handle outstanding v3 checkouts.
+- Old npm prestart at 838d45c failed on a disposable 36-record database because Knex could not find the four newer files. The historical application fixture bypasses that npm lifecycle. Do not restart or roll back to the old artifact on this ledger without a verified boot procedure. This is a reproduced compatibility risk, not a claim that production has gone down.
 
-- `npm run migrate` is `node scripts/baseline-existing-migrations.js && knex migrate:latest`.
-- Measured on a throwaway local PostgreSQL 16 cluster (127.0.0.1:55432, under /tmp):
+## Promotion procedure
 
-| Step | Result | Time |
-|---|---|---|
-| First `npm run migrate` on an empty database | Batch 1 ran 31 migrations, exit 0 | 2.28 s |
-| Second `npm run migrate` | "migration history is in sync; nothing to baseline", "Already up to date", exit 0 | 0.52 s |
-| `NODE_ENV=production npm run prestart` after migrations are applied | "Already up to date", exit 0 | 0.51 s |
+1. Confirm that Render targets the inspected branch and database using the provider console, without copying credentials. Confirm no competing deployment or migration. Establish a current recoverable provider point and rehearse restoration in an authorized isolated environment. The November 30 snapshot is too old to represent current customer data. Never restore over live data as an application rollback.
+2. Use a pinned revision and lockfile. From server run NODE_ENV=production npm run check:release with the existing deployment connection. It must report no drift. The inspected database needs no additional migration. For a genuinely new environment provision an empty schema separately. For an unexpected missing file, lock or duplicate, stop and reconcile the exact release history. Do not clear locks, change ledger rows or rerun the baseliner by default.
+3. Verify a fallback build containing the four migration files and compatible UUID and checkout handling. Check the actual start command. Run the CI integration and restored-copy rehearsals, and test a synthetic in-progress checkout. Keep auto-deploy off until the order is enforced.
+4. Deploy the compatible API first, then inspect /api/health directly and through www.studykarle.me. Require status ok, resourceIdentity uuid-v4, checkoutVersion 3 and uploadOperations true. From client run VERCEL_ENV=production node scripts/check-api-contract.mjs. The gate rejects redirects, missing capabilities and unexpected API targets. Ensure the Vercel production build uses npm run build, exposes VERCEL_ENV and has no override bypassing the check. Preview promotion without a rebuild requires this check separately.
+5. Verify a synthetic student can search, save, reopen and preview permitted material, and that a denied preview stays denied. Confirm private download restrictions, manual reconciliation UI and safe continuation of pending checkout without a second charge. Promote the matching client only then. Stop on unexplained 401/403/404/5xx changes or a disagreement between the proxy and origin.
+6. If a release fails, pause promotion. Revert the client to the last verified compatible build, retain a UUID-capable API for outstanding sessions and use the tested application fallback. Never roll back issued IDs, uploads, payments or entitlements. If no compatible fallback exists, keep the release blocked.
 
-- The second run is a no-op, so the duplicate run is safe. It only costs about 0.5 s
-  of startup time plus one extra migration lock acquisition.
-- If `npm run migrate` fails, `prestart` exits non-zero and npm does not start the server.
-  The `&&` in the Render command gives the same guarantee, so either path stops a bad deploy.
+## Limits
 
-## Recommendation (for the owner to apply in Render)
-
-Use one migration path. Keep `prestart` in the repo, because it already runs migrations
-on `npm start` in production and blocks startup on failure. Then change the Render
-**Start Command** to:
-
-```
-npm start
-```
-
-Before applying this, confirm in the Render service settings that `NODE_ENV=production`
-is set. If it is not, `prestart` skips migrations and no migration runs at all.
-Also check the Build Command. `docs/availability.md` describes a Build Command that
-runs `npm run migrate`. If that is still set, remove it so migrations run only once.
-
-No repository code change is needed. Migration files were not edited.
-
-## Not done in this change
-
-- No Render, Vercel, or production configuration was changed. No service was restarted.
-- No migration against any remote database was run. All measurements used localhost only.
+The schema check is intentionally strict. A newer ledger requires a compatible release even for rollback. The check validates the release-critical shape and unique keys, not every table constraint or every data row. It adds no SQL on routine health requests. Any change to resource identity, payment response or upload semantics requires updating both contract tests and advertised capabilities. Full CI and a real provider restore are separate release conditions.

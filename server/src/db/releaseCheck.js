@@ -3,10 +3,10 @@ const { join } = require("node:path");
 
 const expected = readdirSync(join(__dirname, "migrations")).filter(name => name.endsWith(".js")).sort();
 const shape = {
-  drive_resource_ids: { storage_id: "varchar", resource_id: "uuid" },
+  drive_resource_ids: { storage_id: "varchar(200)", resource_id: "uuid" },
   admin_upload_operations: {
-    id: "uuid", request_key: "varchar", actor_id: "int4", state: "text",
-    storage_id: "varchar?", size_bytes: "int8?", note_id: "int4?",
+    id: "uuid", request_key: "varchar(64)", actor_id: "int4", state: "text",
+    storage_id: "varchar(200)?", size_bytes: "int8?", note_id: "int4?",
     created_at: "timestamptz", updated_at: "timestamptz"
   }
 };
@@ -34,11 +34,12 @@ async function inspectSchema(trx) {
   const locks = await trx("public.knex_migrations_lock").pluck("is_locked");
   if (locks.length !== 1 || locks[0] !== 0) issues.push("migration lock");
   const columns = await trx("information_schema.columns").where("table_schema", "public")
-    .whereIn("table_name", Object.keys(shape)).select("table_name", "column_name", "udt_name", "is_nullable");
+    .whereIn("table_name", Object.keys(shape)).select("table_name", "column_name", "udt_name", "character_maximum_length", "is_nullable");
   for (const [table, fields] of Object.entries(shape)) {
     for (const [field, type] of Object.entries(fields)) {
       const col = columns.find(c => c.table_name === table && c.column_name === field);
-      if (!col || col.udt_name + (col.is_nullable === "YES" ? "?" : "") !== type) issues.push(table + "." + field);
+      const width = col?.udt_name === "varchar" ? "(" + col.character_maximum_length + ")" : "";
+      if (!col || col.udt_name + width + (col.is_nullable === "YES" ? "?" : "") !== type) issues.push(table + "." + field);
     }
   }
   const keys = await trx.raw(`

@@ -26,3 +26,9 @@ The combined PostgreSQL 18 run passed 91 tests in 16 files, including two origin
 ## Browser coverage
 
 Against the prior built UI, unchanged by the backend and build checks, the 67 synthetic discovery cases passed on system Chromium and Firefox 157. Firefox initially crashed inside the sandbox before page creation and completed outside it. WebKit 27.2 passed 65 tests in the full run. Menu interaction and offline notice visibility timed out. Both passed on an unchanged focused rerun. Treat these as timing-sensitive until repeated in CI. The WebKit libraries were supplied locally. No test timeouts or assertions were changed. These fixtures exercise mocked API responses, separate from the real local Saved benchmark. The combined client build passed its 12 script and 8 additional cache tests.
+
+A fresh complete WebKit run passed all 67 cases. The previous preview fixture could create a blank canvas. A new pixel assertion failed on that fixture. The replacement paints a blue interior with a white margin. The three affected scenarios passed on each engine, including mobile and desktop. These reruns overlap the suites above. They exercise synthetic documents only.
+
+## Final server checks
+
+Two existing checks rejected extra JSON fields on the health endpoint. Keeping the exact status-only body and moving compatibility information to the X-StudyKarle-Contract header fixed both. All 18 focused checks and all 531 server tests passed. A local production-mode build check accepted the matching header and rejected the legacy response. The header value is `uuid-v4;checkout=3;uploads=1`.

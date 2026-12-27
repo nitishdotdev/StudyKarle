@@ -66,11 +66,10 @@ Where a commit body is empty, the symptom is taken from the commit subject only 
 
 - **Symptom**: CodeQL flagged a user-controlled loop bound in the fuzzy ranking Levenshtein (`97cbeca`, `66cf4be`).
 - **Root cause of the defect**: the fix limited comparison to the first 48 characters of each string. A pair that agrees on that prefix can be labelled `fuzzy` with a true edit distance above the budget.
-- **Component**: `server/src/services/searchRanking.js` (`MAX_LEVENSHTEIN_CHARS`, `levenshtein`).
-- **Fixing commit / PR**: `97cbeca`, `66cf4be` (committed directly to `main`).
-- **Regression test**: `server/test/search-ranking.test.js`, "fuzzy ranking stays bounded for long titles and queries" (by its name, a bounding check; its body was not reviewed for soundness). The soundness counterexample is in `server/test/search-ranking-property.test.js` as a todo.
+- **Component**: `server/src/services/searchRanking.js` (`levenshtein`, `sortSearchHits`).
+- **Regression test**: `server/test/search-ranking-property.test.js` now enforces soundness and the minimized 50-character case (four edits with budget three). It also covers a one-edit typo at character 100.
 - **Invariant**: a hit is labelled `fuzzy` only when its true edit distance is within budget.
-- **Verification status**: open counterexample. Minimized input: query `"a"` x 50; title `"b " + "a"x46 + " c"`; true distance 4, budget 3, label `fuzzy` on `main`. A window-based change was tried and reverted: it also downgrades one-edit typos in long names from `fuzzy` (rank 25) to `tokens` (rank 20). Fixing it needs a length-cap decision, since the cap sets the cost of each comparison in the sort. Not fixed in this branch.
+- **Verification status**: [local fix and measurements](search-ranking-dec27.md). The query validator allows 100 characters. A band of three retains the full comparison for all eligible titles while bounding the work. The sort scores each candidate once.
 
 ## BR-07: Feedback endpoint lacked rate limiting
 

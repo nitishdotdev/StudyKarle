@@ -6,6 +6,10 @@
 
 ---
 
+## Search ranking (2026-12-27)
+
+The [local ranking fix](../quality/search-ranking-dec27.md) covers I-017. Keep the query validator and ranker limit aligned. Confirm the Render release and migration state before any deployment of main.
+
 ## Manual payment review
 
 - The admin attestation is required, but never copy the bank transaction reference into StudyKarle. Verify the receiving bank's posted ₹9 credit before checking the box. Preserve existing student references and duplicate detection. See the [manual reconciliation runbook](../payment-manual-reconciliation.md).

@@ -49,7 +49,9 @@ test("Year 4 PDF results survive two batches of nonmatching candidates", async (
       assert.ok(items.every((item) => item.ancestors.length === 1 && item.ancestors[0].name === "Fourth Year"));
       assert.equal(queries.filter((sql) => /"semester_access"/.test(sql)).length, 1);
       assert.equal(queries.filter((sql) => /"payment_requests"/.test(sql)).length, 1);
-      assert.equal(queries.filter((sql) => /"drive_id" in/.test(sql)).length, 2);
+      // One recursive ancestry read, including the missing external root.
+      assert.equal(queries.filter((sql) => /"drive_id" in/.test(sql)).length, 1);
+      assert.equal(queries.filter((sql) => /with recursive "parents"/i.test(sql)).length, 1);
     } finally {
       db.off("query", record);
     }

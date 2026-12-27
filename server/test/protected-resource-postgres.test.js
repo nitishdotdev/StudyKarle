@@ -834,3 +834,96 @@ test("admin Office alias reuses authenticated metadata, PDF and original downloa
     assert.equal((await request(route+suffix,{session})).status,404);
   }
 });
+
+test("saved root files do not repeat ancestry reads and deep permissions follow the live parent chain", async () => {
+  const account = (await db("users").insert({ name: "Saved", role: "student", email: address("saved") }).returning("*"))[0];
+  const folders = Array.from({ length: 8 }, (_, i) => ({
+    drive_id: prefix + "-chain-" + i,
+    parent_drive_id: i ? prefix + "-chain-" + (i - 1) : year3Folder,
+    kind: "folder", name: "Branch", path: "Branch", depth: i + 2, mime_type: "application/vnd.google-apps.folder",
+  }));
+  const files = Array.from({ length: 12 }, (_, i) => ({
+    drive_id: prefix + "-direct-" + i, parent_drive_id: i ? ROOT : folders.at(-1).drive_id,
+    name: "Book " + i, path: "Book " + i, depth: i ? 1 : 10, kind: "file", mime_type: "application/pdf",
+  }));
+  await db("drive_nodes").insert(folders.concat(files));
+  await db("saved_files").insert(files.map(row => ({ drive_id: row.drive_id, user_id: account.id })));
+  await resourceIds.ensure(files.map(row => row.drive_id));
+  const resource = await appId(files[0].drive_id);
+  async function check(underYear, paid = false) {
+    let reads = 0;
+    const observe = query => { if (query.sql.includes('"drive_nodes"')) reads++; };
+    db.on("query", observe);
+    try {
+      const response = await fetch(origin + "/api/saved", { headers: { cookie: cookie(account) } });
+      assert.equal(response.status, 200);
+      const body = await response.text();
+      assert.ok(!body.includes(prefix));
+      const saved = JSON.parse(body).data.files;
+      assert.equal(saved.length, files.length);
+      for (const row of saved) {
+        const protectedFile = underYear && row.driveId === resource;
+        assert.equal(row.protected, protectedFile);
+        assert.equal(row.canPreview, !protectedFile || paid);
+        assert.equal(row.canDownload, false);
+      }
+      assert.equal(reads, 2, "one joined listing and one ancestry query regardless of row count or depth");
+    } finally {
+      db.removeListener("query", observe);
+    }
+  }
+  await check(true);
+  await db("drive_nodes").where({ drive_id: folders[0].drive_id }).update({ parent_drive_id: ROOT });
+  await check(false);
+  await db("drive_nodes").where({ drive_id: folders[0].drive_id }).update({ parent_drive_id: year3Folder });
+  await check(true);
+
+  const access = require("../src/models/semesterAccessModel");
+  const [payment] = await db("payment_requests").insert({
+    user_id: account.id, amount_rupees: 9, payment_reference: "SK-" + prefix.slice(15, 27),
+    status: "approved", source_course_slug: "fixture-course",
+  }).returning("id");
+  try {
+    const pass = await access.upsertForUser(account.id, {
+      payment_request_id: payment.id, ends_at: new Date(Date.now() + 3600000),
+    });
+    await check(true, true);
+    await access.setRevoked(pass.id, true, admin.id);
+    await check(true);
+  } finally {
+    await db("semester_access").where({ user_id: account.id }).del();
+    await db("payment_requests").where({ id: payment.id }).del();
+  }
+});
+
+test("batched breadcrumbs match isolated walks on all 64 three-node parent graphs", async () => {
+  const model = require("../src/models/driveNodeModel");
+  const rows = [];
+  // Each parent is one of three nodes or an absent external root. Include
+  // cycles, self-links, branches sharing a parent and duplicate display names.
+  for (let graph = 0; graph < 64; graph++) {
+    const id = index => prefix + "-graph-" + graph + "-" + index;
+    for (let i = 0; i < 3; i++) {
+      rows.push({
+        drive_id: id(i), parent_drive_id: id((graph >> (2 * i)) & 3), kind: "folder",
+        name: i === 0 ? "Year 3" : "Unit", path: "Unit", depth: 1, mime_type: "application/vnd.google-apps.folder",
+      });
+    }
+  }
+  await db("drive_nodes").insert(rows);
+  const actual = await model.findAncestorsForNodes(rows.map(row => ({
+    nodeId: row.drive_id, parentDriveId: row.parent_drive_id,
+  })));
+  const index = new Map(rows.map(row => [row.drive_id, row]));
+  for (const row of rows) {
+    const expected = [];
+    let cursor = row;
+    const visited = new Set([row.drive_id]);
+    while (index.has(cursor.parent_drive_id) && !visited.has(cursor.parent_drive_id)) {
+      cursor = index.get(cursor.parent_drive_id);
+      expected.unshift({ nodeId: cursor.drive_id, name: cursor.name });
+      visited.add(cursor.drive_id);
+    }
+    assert.deepEqual(actual.get(row.drive_id), expected);
+  }
+});

@@ -36,6 +36,10 @@ async function main() {
     await identities.ensure(ids);
     await db("saved_files").insert(files.map(file => ({ user_id: user.id, drive_id: file.drive_id })));
     const resource = (await identities.publicIds(ids)).get(files.at(-1).drive_id);
+    if (process.env.BENCH_CLIENT_DIST) {
+      return await require("./saved-browser.cjs")(app, token.signToken(user.id, user.token_version || 0),
+        process.env.BENCH_CLIENT_DIST, files.length);
+    }
     server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
     const origin = "http://127.0.0.1:" + server.address().port;

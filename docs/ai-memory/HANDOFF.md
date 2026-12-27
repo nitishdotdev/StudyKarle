@@ -8,7 +8,7 @@
 
 ## Search ranking (2026-12-27)
 
-The [local ranking fix](../quality/search-ranking-dec27.md) covers I-017. Keep the query validator and ranker limit aligned. Confirm the Render release and migration state before any deployment of main.
+The [local ranking fix](../quality/search-ranking-dec27.md) covers I-017. All 85 local PostgreSQL tests and the synthetic upgrade and restored-copy rehearsals passed on PostgreSQL 16.16. Keep the query validator and ranker limit aligned. Confirm the Render release and migration state before any deployment of main.
 
 ## Manual payment review
 

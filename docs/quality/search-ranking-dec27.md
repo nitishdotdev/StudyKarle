@@ -33,5 +33,12 @@ node --test server/test/search-{ranking,ranking-property,suggest,http}.test.*
 ## Release ledger
 
 - **P0 • Check release alignment before promotion.** Vercel was observed at c76a674 and Render at 838d45cd5. The difference includes the four 20261226 migrations. Verify the applied migration ledger, backup and isolated restore before any release. This patch needs no schema work. [Open PR #123](https://github.com/nitishdotdev/StudyKarle/pull/123) touches Office authorization, with no overlap in changed files. Leave that review separate. Revert 0db523b to restore the prior ranker if needed.
-- **P1 • Still unverified.** Direct PostgreSQL integration, paid-user workflows, production API percentiles, field Web Vitals, memory, recovery and browser/device checks need separate qualification. Do not attribute Neon egress changes to this CPU patch. No security remediation or full history coverage claimed. The 315-commit history was sampled around the ranking fixes and the existing bug registry.
+- **P1 • Still unverified.** Production paid-user workflows, API percentiles, field Web Vitals, memory, provider backup recovery and browser/device checks need separate qualification. Do not attribute Neon egress changes to this CPU patch. No security remediation or full history coverage claimed. The 315-commit history was sampled around the ranking fixes and the existing bug registry.
 - **P2 • Follow-up.** Capture representative sanitized candidate distributions and end-to-end timing before further tuning. Preserve stable sorting and keep the fixed-seed suite in the existing server CI matrix.
+
+
+## Disposable PostgreSQL verification
+
+On a separate local PostgreSQL 16.16 instance, Node 22.24.0 applied 36 migrations to a blank test database. All 85 tests across the 14 PostgreSQL files listed in the [CI workflow](../../.github/workflows/ci.yml) passed in workflow order. These include search ordering and visibility, checkout refresh, payment provisioning, password reset concurrency, protected resources and semester access. Email delivery was disabled. CI specifies PostgreSQL 17, so rerun there before release.
+
+The same workflow's upgrade rehearsal passed twice, first on synthetic historical data and then on its independent custom-format pg_dump restored with pg_restore --exit-on-error. Both runs passed legacy-before-upgrade, uuid-after-upgrade, legacy-application-rollback and uuid-reapplied using 838d45cd5 on Node 20.20.2 with its own dependency lock and the local candidate on Node 22.24.0. This verifies the fixture's historical account assertions through application rollback and forward migration. No production database, customer records or Neon backups were accessed. The actual migration ledger remains unknown.

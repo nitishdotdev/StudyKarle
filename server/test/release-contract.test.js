@@ -18,15 +18,16 @@ test("only the complete, unique four-migration suffix permits release", () => {
 test("production frontend accepts the matching server only", async () => {
   const { checkApi } = await import("../../client/scripts/check-api-contract.mjs");
   let payload;
-  health({}, { status() { return this; }, json(value) { payload = value; }, set() { return this; } });
-  const mock = data => async () => Response.json({ success: true, data });
-  await checkApi("/api", mock(payload.data));
-  for (const fields of [{ status: "ok" }, { ...payload.data, resourceIdentity: "legacy" },
-      { ...payload.data, checkoutVersion: 2 }, { ...payload.data, uploadOperations: false }]) {
-    await assert.rejects(checkApi("/api", mock(fields)), /mismatch/);
+  const headers = new Headers();
+  health({}, { status() { return this; }, json(value) { payload = value; }, set(key, value) { headers.set(key, value); } });
+  assert.deepEqual(payload, { success: true, data: { status: "ok" } });
+  await checkApi("/api", async () => Response.json(payload, { headers }));
+  for (const value of ["", "legacy;checkout=3;uploads=1", "uuid-v4;checkout=2;uploads=1", "uuid-v4;checkout=3;uploads=0"]) {
+    const mock = async () => Response.json(payload, { headers: { "X-StudyKarle-Contract": value } });
+    await assert.rejects(checkApi("/api", mock), /mismatch/);
   }
   await assert.rejects(checkApi("/api", async () => new Response(null, { status: 503 })), /unavailable/);
-  await assert.rejects(checkApi("https://other.invalid", mock(payload.data)), /target/);
+  await assert.rejects(checkApi("https://other.invalid", async () => Response.json(payload, { headers })), /target/);
 });
 
 test("a newer READY build is not the serving revision without both aliases", () => {

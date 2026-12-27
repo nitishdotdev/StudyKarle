@@ -13,8 +13,8 @@ export async function checkApi(api, request = fetch) {
   });
   if (!response.ok) throw new Error("Production API unavailable");
   const { data, success } = await response.json();
-  if (success !== true || data?.status !== "ok" || data.resourceIdentity !== UUID_CACHE_VERSION ||
-      data.checkoutVersion !== 3 || data.uploadOperations !== true) {
+  if (success !== true || data?.status !== "ok" ||
+      response.headers.get("X-StudyKarle-Contract") !== UUID_CACHE_VERSION + ";checkout=3;uploads=1") {
     throw new Error("Production API contract mismatch. Verify the backend release before promoting the client.");
   }
 }

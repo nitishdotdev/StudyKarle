@@ -6,6 +6,10 @@
 
 ---
 
+## Saved and discovery API (2026-12-27)
+
+See [Saved query measurements and regression checks](../performance/saved-discovery.md). Keep the generic material gate's empty-ancestor check intact. Only the request-local database batch may supply a verified empty chain on Saved. Include academic year when classifying legacy notes and keep it out of the serialized list. No remote memory tools were available.
+
 ## Search ranking (2026-12-27)
 
 The [local ranking fix](../quality/search-ranking-dec27.md) covers I-017. All 85 local PostgreSQL tests and the synthetic upgrade and restored-copy rehearsals passed on PostgreSQL 16.16. Keep the query validator and ranker limit aligned. Confirm the Render release and migration state before any deployment of main.

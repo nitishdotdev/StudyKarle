@@ -26,6 +26,9 @@ async function main() {
   }));
   const nodes = folders.concat(files);
   const ids = [root, ...nodes.map(node => node.drive_id)];
+  const measures = [["saved", "/api/saved"], ["search", "/api/search?q=Discovery%2063"], ["metadata", "/api/drive/files/"]];
+  const selected = process.argv.slice(2);
+  assert(selected.every(key => measures.some(([name]) => key === name)), "Unknown benchmark");
   let server, user;
   try {
     [user] = await db("users").insert({ name: "Fixture", email: prefix + "@example.invalid", role: "student" }).returning("*");
@@ -44,7 +47,9 @@ async function main() {
     const received = () => [...sockets].reduce((sum, socket) => sum + socket.bytesRead, 0);
     let queries = 0;
     db.on("query", () => queries++);
-    for (const [name, path] of [["saved", "/api/saved"], ["search", "/api/search?q=Discovery%2063"], ["metadata", "/api/drive/files/" + resource]]) {
+    for (const [name, route] of measures) {
+      if (selected.length && !selected.includes(name)) continue;
+      const path = name === "metadata" ? route + resource : route;
       const times = [], counts = new Set(), pgBytes = [];
       let bytes = 0;
       for (let i = -5; i < 100; i++) {
@@ -56,6 +61,7 @@ async function main() {
         const elapsed = performance.now() - start;
         assert.equal(res.status, 200, name);
         const { data } = JSON.parse(body);
+        if (name === "search") assert.equal(data.length, 1, "Use a fresh, isolated benchmark database");
         if (name === "saved") {
           assert.equal(data.files.length, files.length);
           assert.equal(data.files.filter(f => f.canPreview).length, 60);

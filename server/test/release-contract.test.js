@@ -28,3 +28,17 @@ test("production frontend accepts the matching server only", async () => {
   await assert.rejects(checkApi("/api", async () => new Response(null, { status: 503 })), /unavailable/);
   await assert.rejects(checkApi("https://other.invalid", mock(payload.data)), /target/);
 });
+
+test("a newer READY build is not the serving revision without both aliases", () => {
+  const { verifyServingRelease } = require("../scripts/verify-serving-release");
+  const prior = "a".repeat(40), newer = "b".repeat(40);
+  const serving = { readyState: "READY", alias: ["studykarle.me", "www.studykarle.me"], meta: { githubCommitSha: prior } };
+  const ready = { ...serving, alias: [], meta: { githubCommitSha: newer } };
+  const live = { status: "live", commit: { id: prior } };
+  const deploys = [{ deploy: { status: "build_failed", commit: { id: newer } } }, { deploy: live }];
+  assert.equal(verifyServingRelease([serving, serving], deploys, prior), prior);
+  assert.throws(() => verifyServingRelease([ready, ready], deploys), /assigned/);
+  assert.throws(() => verifyServingRelease([serving, { ...ready, alias: serving.alias }], deploys), /disagree/);
+  assert.throws(() => verifyServingRelease([serving, serving], deploys, newer), /Expected/);
+  assert.throws(() => verifyServingRelease([serving, serving], [live, live]), /single/);
+});

@@ -4,11 +4,11 @@ Status vocabulary (one per invariant):
 - **formally proven under stated assumptions**: none claimed in this repository.
 - **model-checked within stated bounds**: none claimed.
 - **enforced by database constraints**: a unique, foreign-key, or not-null constraint in `server/src/db/migrations/`.
-- **verified through automated tests**: a named test in `server/test/` passes in `cd server && npm test` (445 run, 441 pass, 4 todo, 0 fail at this head). Property tests (fast-check, fixed seeds) are evidence over sampled inputs, not proofs.
+- **verified through automated tests**: a named test in `server/test/` passes in its documented suite. Property tests (fast-check, fixed seeds) are evidence over sampled inputs, not proofs.
 - **disproved by a counterexample**: a test reproduces a violation at this head.
 - **not yet verified**: no test, or only a test that was not run here.
 
-Property tests are sampled checks. They do not prove the invariant holds for all inputs. Postgres-backed tests (`*-postgres.test.js`) are not in the default `npm test` script and were not run because no database was attached.
+Property tests are sampled checks. They do not prove the invariant holds for all inputs. Postgres-backed tests (`*-postgres.test.js`) are not in the default `npm test` script and require a disposable database. See [December verification](search-ranking-dec27.md) and [Saved regression checks](../performance/saved-discovery.md) for executed suites.
 
 ---
 
@@ -49,8 +49,10 @@ Property tests are sampled checks. They do not prove the invariant holds for all
 | R-5 | Zero-padded Year folder names (`Year 01`) are protected. | verified through automated tests | `server/test/year-scope-property.test.js` ("zero-padded Year folder names are classified (regression)") and `server/test/year-folder-classification.test.js`. `server/src/services/yearScopeService.js` lines 12 to 15; gate at `server/src/services/materialAccessService.js` line 4 and `server/src/services/materialGateService.js` line 48. Resolved 2026-12-02; see OC-01. |
 | R-6 | A missing user is rejected with 401 before any entitlement lookup. | verified through automated tests | `server/test/material-gate-auth.test.js` ("authorizeNote rejects a missing user with 401 instead of crashing") |
 | R-7 | Continue Studying is no longer a supported resource listing. | retired — feature and API removed | Dashboard browser regression covers absence for guests and students. |
-| R-8 | Search labels a hit `fuzzy` only when its true edit distance is within budget. | disproved by a counterexample | `server/test/search-ranking-property.test.js` todo (soundness). Minimized input in `docs/quality/bug-registry.md` BR-06. Not fixed: the fix needs a length-cap decision. |
+| R-8 | Search labels a hit `fuzzy` only when its true edit distance is within budget. | verified through automated tests | `server/test/search-ranking-property.test.js` exercises BR-06 at the API limit of 100 characters. See [search evidence](search-ranking-dec27.md). |
 | R-9 | Search returns a hit within budget for short inputs (completeness, up to 24 characters). | verified through automated tests (property, sampled) | `server/test/search-ranking-property.test.js` ("short inputs within budget are never left unranked (completeness)") |
+| R-10 | Saved computes consistent academic access flags for legacy notes and Drive files. | verified through automated tests | `protected-resource-postgres.test.js` checks one entitlement read per mixed list, reparenting and fresh approval and revocation. |
+| R-11 | A batch returns the same ordered ancestors as individual cycle-safe walks. | verified through automated tests | `protected-resource-postgres.test.js` exhausts 64 three-node graphs, each with one absent external root option. This is bounded empirical evidence. |
 
 ## Community upload
 

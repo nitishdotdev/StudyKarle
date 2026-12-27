@@ -10,6 +10,10 @@ async function findByUser(userId) {
     .select(
       "drive_nodes.drive_id as driveId",
       "drive_nodes.name as name",
+      "drive_nodes.parent_drive_id",
+      "drive_nodes.kind",
+      "drive_nodes.path",
+      "drive_nodes.mime_type",
       "drive_nodes.size_bytes as size_bytes",
       "drive_nodes.modified_time as modified_time",
       "saved_files.created_at as saved_at"

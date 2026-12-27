@@ -222,9 +222,6 @@ const driveNodeModel = {
   async findByIds(ids) {
     return (ids || []).map((id) => driveNodes.get(id)).filter(Boolean);
   },
-  async findFilesByIds(ids) {
-    return (ids || []).map((id) => driveNodes.get(id)).filter((n) => n && n.kind === "file");
-  },
   async findChildren(parentId) {
     return Array.from(driveNodes.values()).filter(function (n) {
       return n.parent_drive_id === parentId;
@@ -468,6 +465,10 @@ stubRel("models/savedFileModel.js", {
       const node = driveNodes.get(nodeId);
       if (!node) continue;
       out.push({
+        kind: node.kind,
+        path: node.path,
+        parent_drive_id: node.parent_drive_id,
+        mime_type: node.mime_type,
         driveId: node.drive_id,
         name: node.name,
         size_bytes: node.size_bytes,

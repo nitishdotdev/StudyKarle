@@ -108,8 +108,9 @@ async function listFolder(nodeId) {
   };
 }
 
-async function getFile(nodeId) {
-  const node = await driveNodeModel.findFileById(nodeId);
+async function getFile(nodeId, known) {
+  const node = known?.drive_id === nodeId && known.kind === "file"
+    ? known : await driveNodeModel.findFileById(nodeId);
   if (!node) {
     throw ApiError.notFound("File not found");
   }

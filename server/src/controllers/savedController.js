@@ -3,6 +3,7 @@ const appResource = require('../services/applicationResourceView');
 const savedFileModel = require('../models/savedFileModel');
 const noteModel = require('../models/noteModel');
 const driveNodeModel = require('../models/driveNodeModel');
+const { authorizeMaterial } = require('../services/materialAccessService');
 const materialGate = require('../services/materialGateService');
 const asyncHandler = require('../middleware/asyncHandler');
 const ApiResponse = require('../utils/ApiResponse');
@@ -17,44 +18,28 @@ function applyDecision(row, decision) {
   row.accessCode = decision.code || null;
 }
 
-// Every row in one saved list shares the caller's entitlement, so it is
-// resolved once per request instead of once per row.
-async function decorateNotes(user, notes) {
-  const rows = notes || [];
-  if (!rows.length) return rows;
-  const entitlement = await materialGate.resolveEntitlement(user);
-  for (let i = 0; i < rows.length; i++) {
-    applyDecision(rows[i], await materialGate.authorizeNote(user, rows[i], entitlement));
-  }
-  return rows;
-}
-
-// Loads all saved files in one query and their ancestor chains in one batched
-// walk (one query per tree level), then decorates each row. Rows whose Drive
-// node no longer exists are left undecorated, as before.
-async function decorateFiles(user, files) {
-  const rows = files || [];
-  if (!rows.length) return rows;
-  const raws = await driveNodeModel.findFilesByIds(rows.map((row) => row.driveId));
-  const rawById = new Map(raws.map((raw) => [raw.drive_id, raw]));
-  const found = rows.filter((row) => rawById.has(row.driveId));
-  if (!found.length) return rows;
-  const ancestorsById = await driveNodeModel.findAncestorsForNodes(
-    found.map((row) => ({
-      nodeId: row.driveId,
-      parentDriveId: rawById.get(row.driveId).parent_drive_id,
-    }))
+// Use the exact ancestry snapshot from the batch. A file directly under
+// the external Drive root legitimately has no mirrored ancestors. Never
+// change the generic gate's fallback for unverified empty chains.
+async function decorateSaved(user, notes, files) {
+  const rows = files.filter(row => row.kind === 'file');
+  if (!rows.length && !notes.length) return;
+  const ancestors = await driveNodeModel.findAncestorsForNodes(
+    rows.map(row => ({ nodeId: row.driveId, parentDriveId: row.parent_drive_id }))
   );
   const entitlement = await materialGate.resolveEntitlement(user);
-  for (const row of found) {
-    const raw = Object.assign({}, rawById.get(row.driveId), {
-      ancestors: ancestorsById.get(row.driveId) || [],
-    });
-    const decision = await materialGate.authorizeDriveNode(user, raw, entitlement);
-    applyDecision(row, decision);
-    row.hasPrivateThumbnail = hasPrivateListThumbnail(raw, decision);
+  for (const note of notes) {
+    applyDecision(note, await materialGate.authorizeNote(user, note, entitlement));
+    delete note.year_label; // Only the decision belongs in the Saved response.
   }
-  return rows;
+  for (const row of rows) {
+    const chain = ancestors.get(row.driveId);
+    if (!chain) throw new Error('Missing saved file ancestry');
+    const node = { ...row, drive_id: row.driveId, ancestors: chain };
+    const decision = authorizeMaterial(user, node, entitlement);
+    applyDecision(row, decision);
+    row.hasPrivateThumbnail = hasPrivateListThumbnail(node, decision);
+  }
 }
 
 module.exports = {
@@ -63,8 +48,7 @@ module.exports = {
       savedNoteModel.findByUser(req.user.id),
       savedFileModel.findByUser(req.user.id),
     ]);
-    await decorateNotes(req.user, notes);
-    await decorateFiles(req.user, files);
+    await decorateSaved(req.user, notes, files);
     return ApiResponse.ok(res, { notes: notes, files: await appResource.savedFiles(files) });
   }),
 

@@ -62,7 +62,7 @@ module.exports = {
       }, ancestors: [], access: accessibility });
     }
     const node = await requireLibraryFile(req);
-    const data = await driveNodeService.getFile(req.params.nodeId);
+    const data = await driveNodeService.getFile(req.params.nodeId, node);
     // The service already walked this file's ancestor chain for the response;
     // reuse it instead of walking the tree a second time for authorization.
     const decision = await materialGate.authorizeDriveNode(

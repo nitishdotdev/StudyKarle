@@ -336,3 +336,7 @@ credential and authorization. No catalogs/assets were migrated. See
 [the pilot runbook](../protected-thumbnail-pilot.md) for receipt/ACL checks,
 release prerequisites, and rollback. Do not activate or delete legacy bytes
 without authorization and verified target state.
+
+## Release evidence, 27 December 2026
+
+Both StudyKarle domains and Render served 838d45c at inspection time. The unassigned c76a674 build must not be treated as live. The observed Neon ledger already has the four newer migrations. Verify actual service binding and a current provider recovery point before changing deployment. See [restart risk](../performance/server-startup.md) and [combined verification](../quality/phase2-verification.md). No production changes were made.

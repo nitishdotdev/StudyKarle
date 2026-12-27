@@ -32,7 +32,7 @@ node --test server/test/search-{ranking,ranking-property,suggest,http}.test.*
 
 ## Release ledger
 
-- **P0 • Check release alignment before promotion.** Vercel was observed at c76a674 and Render at 838d45cd5. The difference includes the four 20261226 migrations. Verify the applied migration ledger, backup and isolated restore before any release. This patch needs no schema work. [Open PR #123](https://github.com/nitishdotdev/StudyKarle/pull/123) touches Office authorization, with no overlap in changed files. Leave that review separate. Revert 0db523b to restore the prior ranker if needed.
+- **P0 • Check release alignment before promotion.** Both public domains and Render served 838d45cd5. The newer Vercel build c76a674 had no public domain assigned. The difference includes the four 20261226 migrations. Verify the applied migration ledger, backup and isolated restore before any release. This patch needs no schema work. [Open PR #123](https://github.com/nitishdotdev/StudyKarle/pull/123) touches Office authorization, with no overlap in changed files. Leave that review separate. Revert 0db523b to restore the prior ranker if needed.
 - **P1 • Still unverified.** Production paid-user workflows, API percentiles, field Web Vitals, memory, provider backup recovery and browser/device checks need separate qualification. Do not attribute Neon egress changes to this CPU patch. No security remediation or full history coverage claimed. The 315-commit history was sampled around the ranking fixes and the existing bug registry.
 - **P2 • Follow-up.** Capture representative sanitized candidate distributions and end-to-end timing before further tuning. Preserve stable sorting and keep the fixed-seed suite in the existing server CI matrix.
 

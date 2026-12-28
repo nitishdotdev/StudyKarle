@@ -550,6 +550,10 @@ test("offline notice shows only 'You're offline' and clears when connectivity re
   const { page } = await fixture(t);
   await page.goto(origin + "/explore");
   await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  // The heading can appear before React effects and the catalog finish loading.
+  // Exercise a connectivity transition on the hydrated page, not during startup.
+  await page.getByRole("heading", { name: folders[0].name, exact: true }).waitFor();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await page.context().setOffline(true);
   const notice = page.getByRole("status").filter({ hasText: "offline" });
   await notice.waitFor();

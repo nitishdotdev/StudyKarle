@@ -1228,12 +1228,22 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
         assert.equal(attempt.finished, false, message);
       }
     };
-    // Allow the first browser navigation on a cold CI runner to finish loading assets.
-    await page.goto(origin + "/login", { waitUntil: "networkidle", timeout: 30000 });
+    // Wait for the assets we assert on. Unrelated requests can keep Firefox busy.
+    const artworkFinished = width >= 768
+      ? page.waitForEvent("requestfinished", { predicate: isArtwork, timeout: 30000 })
+      : Promise.resolve();
+    await Promise.all([
+      page.goto(origin + "/login", { waitUntil: "domcontentloaded", timeout: 30000 }),
+      artworkFinished,
+    ]);
     const illustration = page.getByAltText("Book catalogue illustration", { exact: true });
     const email = page.locator('input[type="email"]');
     await email.waitFor();
-    await page.evaluate(() => document.fonts.ready);
+    if (width >= 768) await illustration.evaluate(image => image.decode());
+    await page.locator('[data-input-symbol="mail"]').evaluate(async icon => {
+      icon.getBoundingClientRect();
+      await document.fonts.ready;
+    });
     const field = page.locator("#password");
     const checkSymbol = async (name) => {
       const icon = page.locator('[data-form-icons="login"] [data-input-symbol="' + name + '"]');

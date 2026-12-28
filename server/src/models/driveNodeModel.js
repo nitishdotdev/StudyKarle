@@ -28,6 +28,37 @@ function libraryRows(root) {
   }).from("public_library");
 }
 
+// UNION deduplicates shared parents and terminates cycles. Keep depth and
+// traversal order out of the recursive rows so revisits compare equal.
+// Single-node reads retain review exclusions. Batch classification still
+// sees the complete ancestry, including year folders above a held node.
+async function parentRows(ids, excludeHeld) {
+  const starts = [...new Set(ids.filter(Boolean))];
+  if (!starts.length) return new Map();
+  const selectNode = query => {
+    query.from({ node: TABLE }).select("node.drive_id", "node.parent_drive_id", "node.name");
+    if (excludeHeld) query.modify(exclude, "node.drive_id");
+  };
+  const rows = await db.withRecursive("parents", query => {
+    query.modify(selectNode).whereIn("node.drive_id", starts).union(next => {
+      next.modify(selectNode).join("parents", "parents.parent_drive_id", "node.drive_id");
+    });
+  }).from("parents");
+  return new Map(rows.map(row => [row.drive_id, row]));
+}
+
+function chain(parents, parentId, skipId) {
+  const seen = new Set([skipId]);
+  const result = [];
+  let row = parents.get(parentId);
+  while (row && !seen.has(row.drive_id)) {
+    seen.add(row.drive_id);
+    result.push({ nodeId: row.drive_id, name: row.name });
+    row = parents.get(row.parent_drive_id);
+  }
+  return result.reverse();
+}
+
 module.exports = {
   libraryRows,
   async findById(nodeId) {
@@ -40,12 +71,6 @@ module.exports = {
 
   async findFileById(nodeId) {
     return db(TABLE).modify(exclude, "drive_id").where({ drive_id: nodeId, kind: "file" }).first();
-  },
-
-  async findFilesByIds(ids) {
-    const list = (ids || []).filter(Boolean);
-    if (!list.length) return [];
-    return db(TABLE).modify(exclude, "drive_id").whereIn("drive_id", list).andWhere({ kind: "file" });
   },
 
   // Batch lookup of nodes of any kind (folders and files) by Drive id, so list
@@ -66,58 +91,23 @@ module.exports = {
       .orderBy("name", "asc");
   },
 
-  // Folders from the root down to (but excluding) the given node. Used to
-  // rebuild breadcrumbs on deep links / refreshes without parsing the URL.
   async findAncestors(nodeId, known = {}) {
-    const ancestors = [];
-    const seen = new Set();
-    // Request-local exact rows, not a persisted cache. Unseeded reads still
-    // consult the database, including all higher ancestors and the SEO root check.
-    let current = known.node?.drive_id === nodeId ? known.node : await this.findById(nodeId);
-    const knownParentId = current?.parent_drive_id;
-    const knownParent = Object.hasOwn(known, "parent") && known.node === current &&
-      (known.parent === null || known.parent?.drive_id === knownParentId);
-
-    while (
-      current &&
-      current.parent_drive_id &&
-      !seen.has(current.parent_drive_id)
-    ) {
-      seen.add(current.parent_drive_id);
-      const parent = knownParent && current.parent_drive_id === knownParentId
-        ? known.parent : await this.findById(current.parent_drive_id);
-      if (!parent) break;
-      ancestors.unshift({ nodeId: parent.drive_id, name: parent.name });
-      current = parent;
-    }
-
-    return ancestors;
+    const node = known.node?.drive_id === nodeId ? known.node : await this.findById(nodeId);
+    if (!node?.parent_drive_id) return [];
+    const parent = known.node === node ? known.parent : undefined;
+    if (parent === null) return [];
+    const reuse = parent?.drive_id === node.parent_drive_id;
+    const start = reuse ? parent.parent_drive_id : node.parent_drive_id;
+    const parents = await parentRows([start], true);
+    if (reuse) parents.set(parent.drive_id, parent);
+    return chain(parents, node.parent_drive_id);
   },
 
   async findAncestorsForNodes(nodes) {
-    const parents = new Map();
-    let frontier = new Set(nodes.map((node) => node.parentDriveId).filter(Boolean));
-    while (frontier.size) {
-      const ids = [...frontier];
-      for (const id of ids) parents.set(id, null);
-      const rows = await db(TABLE).whereIn("drive_id", ids)
-        .select("drive_id", "parent_drive_id", "name");
-      for (const row of rows) parents.set(row.drive_id, row);
-      frontier = new Set(rows.map((row) => row.parent_drive_id)
-        .filter((id) => id && !parents.has(id)));
-    }
-
-    return new Map(nodes.map(function (node) {
-      const ancestors = [];
-      const seen = new Set([node.nodeId]);
-      let parent = parents.get(node.parentDriveId);
-      while (parent && !seen.has(parent.drive_id)) {
-        seen.add(parent.drive_id);
-        ancestors.unshift({ nodeId: parent.drive_id, name: parent.name });
-        parent = parents.get(parent.parent_drive_id);
-      }
-      return [node.nodeId, ancestors];
-    }));
+    const parents = await parentRows(nodes.map(node => node.parentDriveId), false);
+    return new Map(nodes.map(node => [
+      node.nodeId, chain(parents, node.parentDriveId, node.nodeId),
+    ]));
   },
 
   async countAll() {

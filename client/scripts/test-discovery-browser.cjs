@@ -1508,13 +1508,30 @@ test("unsupported synthetic PDF shows useful error and no download control", asy
   assert.equal(formatFixture.requests, 1, "unsupported format does not trigger the full-preview fallback");
 });
 
+async function assertPaintedPage(page) {
+  await page.locator("[data-page-number='1'] canvas").waitFor();
+  // A mounted canvas can still be blank. Wait for the actual fixture pixels.
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector("[data-page-number='1'] canvas");
+    if (!canvas?.width || !canvas.height) return false;
+    const ctx = canvas.getContext("2d");
+    const pixel = (x, y) => ctx.getImageData(Math.floor(canvas.width*x), Math.floor(canvas.height*y), 1, 1).data;
+    const [r, g, b, a] = pixel(0.5, 0.5);
+    const [wr, wg, wb, wa] = pixel(0.05, 0.05);
+    return r < 70 && g < 155 && b > 180 && a === 255 && Math.min(wr, wg, wb, wa) > 240;
+  });
+}
+
 function samplePdf() {
+  // ASCII drawing instructions keep byte offsets exact. Paint an unmistakable
+  // blue center stripe with white margins and two neutral reference lines.
+  const drawing = "0.1 0.3 0.9 rg 30 88 140 24 re f\n0.3 g 30 135 90 4 re f 30 60 120 4 re f\n";
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 5 0 R >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 5 0 R >>",
-    "<< /Length 13 >>\nstream\n0 0 10 10 re\nendstream",
+    "<< /Length " + drawing.length + " >>\nstream\n" + drawing + "endstream",
   ];
   let output = "%PDF-1.4\n";
   const offsets = objects.map((value, index) => {
@@ -1545,7 +1562,7 @@ test("Drive preview uses the existing PDF canvas for server-approved document de
     await page.goto(origin + "/drive/file/" + formatFixture.node.nodeId);
     await page.getByText(badge,{exact:true}).waitFor();
     await page.getByText(/^Page [12] of 2$/).waitFor();
-    await page.locator("[data-page-number='1'] canvas").waitFor();
+    await assertPaintedPage(page);
     assert.equal(await page.getByRole("button",{name:"Download",exact:true}).count(),0);
   }
   assert.equal(formatFixture.requests,office.length);
@@ -1560,7 +1577,7 @@ for (const mobile of [false, true]) {
     const { page } = await fixture(t, { student: true, mobile, formatFixture });
     await page.goto(origin + "/drive/file/" + file.nodeId);
     await page.getByText(/^Page [12] of 2$/).waitFor();
-    await page.locator("[data-page-number='1'] canvas").waitFor();
+    await assertPaintedPage(page);
     assert.equal(await page.getByRole("button", { name: "Download", exact: true }).count(), 0);
     assert.equal(await page.getByRole("link", { name: "Download", exact: true }).count(), 0);
     assert.equal(formatFixture.requests, 1);

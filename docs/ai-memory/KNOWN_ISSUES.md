@@ -273,9 +273,9 @@ without that approval.
 
 **Fix**: `passwordResetAuthorizationModel.consume` is now a conditional update (`whereNull("consumed_at")` and unexpired), and `passwordResetService.resetPassword` throws `unauthorized` when it changes 0 rows, before any password write. Regression: 15 concurrent rounds, exactly one winner, `token_version` bumped once. The sequential reuse test also passes. The release follow-up places token consumption, the password and session update, and remaining authorization and OTP invalidation in one transaction. The PostgreSQL rollback test verifies retry and post-commit notification.
 
-### I-017 — Search fuzzy-match window and long names [OPEN — deferred]
+### I-017 — Search fuzzy-match window and long names [FIXED LOCALLY]
 
-**Evidence**: `server/src/services/searchRanking.js` clips at 48 characters, so a long name pair can be labelled fuzzy above budget. Recorded as BR-06 and a known-gap test in PR #52. A window fix was tried and reverted, because it downgraded some one-edit typos in long names. Needs a length-cap decision. Deferred.
+**Evidence**: BR-06 and the two PR #52 counterexamples now run as mandatory checks. See [ranking measurements](../quality/search-ranking-dec27.md). Retain the 100-character query contract or update the bound and boundary tests together.
 
 ### I-018 — Client `react-router` advisory (open redirect via backslash) [OPEN — breaking upgrade deferred]
 

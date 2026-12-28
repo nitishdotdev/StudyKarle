@@ -87,6 +87,7 @@ test("GET /health returns 200 with minimal payload on the real app", async () =>
   assert.equal(res.body.success, true);
   assert.equal(res.body.data.status, "ok");
   assert.deepEqual(res.keys, ["status"]);
+  assert.equal(res.headers["x-studykarle-contract"], "uuid-v4;checkout=3;uploads=1");
 });
 
 test("GET /api/health matches GET /health", async () => {
@@ -95,6 +96,7 @@ test("GET /api/health matches GET /health", async () => {
   assert.equal(res.body.success, true);
   assert.equal(res.body.data.status, "ok");
   assert.deepEqual(res.keys, ["status"]);
+  assert.equal(res.headers["x-studykarle-contract"], "uuid-v4;checkout=3;uploads=1");
 });
 
 test("GET /health does not require authentication", async () => {

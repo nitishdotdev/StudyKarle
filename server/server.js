@@ -5,7 +5,20 @@ const driveSyncService = require('./src/services/driveSyncService');
 const { startCommunityRetention } = require('./src/services/communityRetentionService');
 
 
-const server = app.listen(env.port, function () {
+let server;
+async function start() {
+  if (env.isProduction) {
+    const { checkRelease } = require("./src/db/releaseCheck");
+    const issues = await checkRelease(require("./src/config/db"));
+    if (issues.length) {
+      logger.error("Release blocked: " + issues.join(", "));
+      process.exit(1);
+    }
+  }
+  server = app.listen(env.port, onListening);
+}
+
+function onListening() {
   logger.info('StudyKarle API running on port ' + env.port + ' [' + env.nodeEnv + ']');
 
   if (process.env.NODE_ENV === "production" && process.env.PRIVATE_THUMBNAIL_PREFLIGHT) {
@@ -65,10 +78,16 @@ const server = app.listen(env.port, function () {
 
   process.once('SIGINT', onShutdown);
   process.once('SIGTERM', onShutdown);
+}
+
+start().catch(() => {
+  logger.error("Startup failed before readiness. Run npm run check:release against the intended database.");
+  process.exit(1);
 });
 
 process.on('unhandledRejection', function (err) {
   logger.error('Unhandled promise rejection', err);
+  if (!server) process.exit(1);
   server.close(function () {
     process.exit(1);
   });

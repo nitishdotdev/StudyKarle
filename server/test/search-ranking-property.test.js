@@ -67,10 +67,7 @@ const pairArb = fc
     return [applyEdits(t[0], t[1]), applyEdits(t[0], t[2])];
   });
 
-// Known gap, not fixed: levenshtein() measures only the first 48 characters of each
-// string, so a long pair that agrees on that prefix can be labelled "fuzzy" with a
-// true distance above the budget. Minimized counterexample: see the regression test below.
-test("fuzzy label implies the true edit distance is within the allowed budget (known gap: todo)", { todo: "prefix-only Levenshtein window; counterexample recorded, not fixed" }, function () {
+test("fuzzy label implies the true edit distance is within the allowed budget", function () {
   fc.assert(
     fc.property(pairArb, function (pair) {
       const query = pair[0];
@@ -112,10 +109,9 @@ test("short inputs within budget are never left unranked (completeness)", functi
   );
 });
 
-test("regression: long strings beyond the window are not reported as fuzzy (known gap: todo)", { todo: "prefix-only Levenshtein window; not fixed. A window-based fix changes rank for long-name typos (fuzzy 25 to tokens 20), so it needs a decision on the length cap" }, function () {
-  // Minimized counterexample from the soundness property (fixed seed). Only the first
-  // 48 characters are measured, so the pair is reported as fuzzy. Both normalized
-  // strings are 50 characters and the full edit distance is 4, against a budget of 3.
+test("regression: reject false fuzzy matches beyond the former 48-character window", function () {
+  // Previously only the first 48 characters were measured.
+  // Both strings are 50 characters and the full edit distance is 4, against a budget of 3.
   const query = "a".repeat(50);
   const title = "b " + "a".repeat(46) + " c";
   assert.equal(referenceDistance(ranking.normalizeSearchText(query), ranking.normalizeSearchText(title)), 4);
@@ -127,4 +123,33 @@ test("regression: long strings beyond the window are not reported as fuzzy (know
   const title2 = "a".repeat(48) + "w".repeat(12);
   const hit2 = ranking.scoreSearchHit(query2, { title: title2, kind: "file", path: "", description: "" });
   assert.notEqual(hit2.reason, "fuzzy");
+});
+
+test("full-length suggestions agree with the reference distance across the band edges", function () {
+  const word = fc.array(fc.constantFrom("a", "b", "c"), { minLength: 4, maxLength: 100 })
+    .map(chars => chars.join(""));
+  fc.assert(fc.property(word, fc.integer({ min: -4, max: 4 }), fc.nat(), (q, delta, index) => {
+    const start = index % (q.length + 1);
+    const title = q.slice(0, start) + "x".repeat(Math.max(0, delta)) +
+      q.slice(start + Math.max(0, -delta));
+    const distance = referenceDistance(q, title);
+    const expected = distance > 0 && distance <= allowedBudget(q, title) ? title : null;
+    assert.equal(ranking.suggestCorrection(q, [title]), expected);
+  }), { seed: SEED, numRuns: 2000 });
+  const query = "a".repeat(100);
+  const title = "a".repeat(99) + "b";
+  assert.equal(ranking.scoreSearchHit(query, { title }).reason, "fuzzy");
+  assert.equal(ranking.suggestCorrection(query, [query + "xyz"]), query + "xyz");
+  assert.equal(ranking.suggestCorrection(query, [query + "xyzw"]), null);
+});
+
+test("ranking preserves ties and identity without rescoring in the comparator", function () {
+  let reads = 0;
+  const hits = Object.freeze(["OS Lab", "OS", "OS Lab", "OS Map", "Unrelated"].map(title =>
+    Object.freeze({ title, get description() { reads++; return ""; } })
+  ));
+  const ranked = ranking.sortSearchHits(hits, "os");
+  assert.equal(reads, hits.length);
+  assert.equal(ranked.length, 4);
+  [1, 0, 2, 3].forEach((source, index) => assert.equal(ranked[index], hits[source]));
 });

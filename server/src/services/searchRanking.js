@@ -13,47 +13,38 @@ function tokens(value) {
   return normalizeSearchText(value).split(" ").filter(Boolean);
 }
 
-const MAX_LEVENSHTEIN_CHARS = 48;
-
-function clippedLength(value) {
-  let n = 0;
-  for (let i = 0; i < MAX_LEVENSHTEIN_CHARS; i++) {
-    if (value.charAt(i) === "") break;
-    n = i + 1;
-  }
-  return n;
-}
-
+// searchValidator accepts 100 characters. No edit path costing at most
+// three can reach a title longer than 103 or stray farther than three
+// cells from the diagonal. Return 4 for all out-of-budget comparisons.
+const MAX_QUERY = 100;
+const BUDGET = 3;
 function levenshtein(a, b) {
-  const left = String(a || "");
-  const right = String(b || "");
-  if (left === right) return 0;
-  const prev = [];
-  const curr = [];
-  for (let j = 0; j <= MAX_LEVENSHTEIN_CHARS; j++) {
-    prev[j] = j;
-    curr[j] = 0;
-  }
-  for (let i = 1; i <= MAX_LEVENSHTEIN_CHARS; i++) {
-    const rb = right.charAt(i - 1);
-    if (rb === "") {
-      return prev[clippedLength(left)];
-    }
+  if (a === b) return 0;
+  if (a.length > MAX_QUERY || Math.abs(a.length - b.length) > BUDGET) return BUDGET + 1;
+  let prev = new Uint8Array(MAX_QUERY + BUDGET + 1);
+  let curr = new Uint8Array(MAX_QUERY + BUDGET + 1);
+  for (let j = 0; j <= BUDGET; j++) prev[j] = j;
+  for (let i = 1; i <= MAX_QUERY; i++) {
+    if (i > a.length) break;
     curr[0] = i;
-    for (let j = 1; j <= MAX_LEVENSHTEIN_CHARS; j++) {
-      const la = left.charAt(j - 1);
-      const cost = la === rb ? 0 : 1;
+    let minimum = i;
+    for (let offset = -BUDGET; offset <= BUDGET; offset++) {
+      const j = i + offset;
+      if (j < 1 || j > b.length) continue;
+      // The outermost cell has only two predecessors inside the band.
       curr[j] = Math.min(
-        prev[j] + 1,
-        curr[j - 1] + 1,
-        prev[j - 1] + cost
+        offset === BUDGET ? BUDGET + 1 : prev[j] + 1,
+        offset === -BUDGET ? BUDGET + 1 : curr[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
       );
+      minimum = Math.min(minimum, curr[j]);
     }
-    for (let j = 0; j <= MAX_LEVENSHTEIN_CHARS; j++) {
-      prev[j] = curr[j];
-    }
+    if (minimum > BUDGET) return BUDGET + 1;
+    const temp = prev;
+    prev = curr;
+    curr = temp;
   }
-  return prev[clippedLength(left)];
+  return Math.min(prev[b.length], BUDGET + 1);
 }
 
 function acronym(value) {
@@ -114,19 +105,17 @@ function scoreSearchHit(query, hit) {
 }
 
 function sortSearchHits(hits, query) {
-  const rows = Array.isArray(hits) ? hits.slice() : [];
-  rows.sort(function (a, b) {
-    const sa = scoreSearchHit(query, a).rank;
-    const sb = scoreSearchHit(query, b).rank;
-    if (sb !== sa) return sb - sa;
-    const la = String(a.title || "").length;
-    const lb = String(b.title || "").length;
-    if (la !== lb) return la - lb;
-    return String(a.title || "").localeCompare(String(b.title || ""));
-  });
-  return rows.filter(function (hit) {
-    return scoreSearchHit(query, hit).rank > 0;
-  });
+  if (!Array.isArray(hits)) return [];
+  return hits
+    .map(hit => ({ hit, rank: scoreSearchHit(query, hit).rank }))
+    .filter(row => row.rank > 0)
+    .sort((a, b) => {
+      if (a.rank !== b.rank) return b.rank - a.rank;
+      const left = String(a.hit.title || "");
+      const right = String(b.hit.title || "");
+      return left.length - right.length || left.localeCompare(right);
+    })
+    .map(row => row.hit);
 }
 
 function dedupeSearchHits(driveHits, noteHits) {

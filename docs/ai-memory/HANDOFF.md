@@ -6,6 +6,14 @@
 
 ---
 
+## Saved and discovery API (2026-12-27)
+
+See [Saved query measurements and regression checks](../performance/saved-discovery.md). Keep the generic material gate's empty-ancestor check intact. Only the request-local database batch may supply a verified empty chain on Saved. Include academic year when classifying legacy notes and keep it out of the serialized list. No remote memory tools were available.
+
+## Search ranking (2026-12-27)
+
+The [local ranking fix](../quality/search-ranking-dec27.md) covers I-017. All 85 local PostgreSQL tests and the synthetic upgrade and restored-copy rehearsals passed on PostgreSQL 16.16. Keep the query validator and ranker limit aligned. Confirm the Render release and migration state before any deployment of main.
+
 ## Manual payment review
 
 - The admin attestation is required, but never copy the bank transaction reference into StudyKarle. Verify the receiving bank's posted ₹9 credit before checking the box. Preserve existing student references and duplicate detection. See the [manual reconciliation runbook](../payment-manual-reconciliation.md).
@@ -328,3 +336,7 @@ credential and authorization. No catalogs/assets were migrated. See
 [the pilot runbook](../protected-thumbnail-pilot.md) for receipt/ACL checks,
 release prerequisites, and rollback. Do not activate or delete legacy bytes
 without authorization and verified target state.
+
+## Release evidence, 27 December 2026
+
+Both StudyKarle domains and Render served 838d45c at inspection time. The unassigned c76a674 build must not be treated as live. The observed Neon ledger already has the four newer migrations. Verify actual service binding and a current provider recovery point before changing deployment. See [restart risk](../performance/server-startup.md) and [combined verification](../quality/phase2-verification.md). No production changes were made.

@@ -13,7 +13,7 @@ const paths = new Map([
 ]);
 
 export function routes(config, target = origin, generate = false) {
-  if (!["https://studykarle-backend.onrender.com", "https://api.studykarle.me"].includes(target)) {
+  if (!["https://studykarle-backend.onrender.com", "https://studykarle-backend-4ppc.onrender.com", "https://api.studykarle.me"].includes(target)) {
     throw new Error("Unapproved production origin");
   }
   const pending = new Map(paths);

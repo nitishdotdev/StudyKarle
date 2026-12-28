@@ -176,7 +176,7 @@
           "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/api/$1"
+      "destination": "https://studykarle-backend-4ppc.onrender.com/api/$1"
     },
     {
       "source": "/sitemap.xml",
@@ -186,7 +186,7 @@
           "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
+      "destination": "https://studykarle-backend-4ppc.onrender.com/seo/sitemap.xml"
     },
     {
       "source": "/seo/sitemap.xml",
@@ -196,7 +196,7 @@
           "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/seo/sitemap.xml"
+      "destination": "https://studykarle-backend-4ppc.onrender.com/seo/sitemap.xml"
     },
     {
       "source": "/academic/:collection",
@@ -206,7 +206,7 @@
           "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/seo/academic/:collection"
+      "destination": "https://studykarle-backend-4ppc.onrender.com/seo/academic/:collection"
     },
     {
       "source": "/explore",
@@ -220,7 +220,7 @@
           "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/seo/folder/:id/:slug"
+      "destination": "https://studykarle-backend-4ppc.onrender.com/seo/folder/:id/:slug"
     },
     {
       "source": "/explore/search",
@@ -244,7 +244,7 @@
           "value": "^(www\\.)?studykarle\\.me$"
         }
       ],
-      "destination": "https://studykarle-backend.onrender.com/seo/resource/:id/:slug"
+      "destination": "https://studykarle-backend-4ppc.onrender.com/seo/resource/:id/:slug"
     },
     {
       "source": "/resource/:id/:slug",

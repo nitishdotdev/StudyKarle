@@ -1,0 +1,62 @@
+name: Cloudflare Workers deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deploy the reviewed build to a workers.dev environment
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studykarle-cloudflare-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Build and verify the frontend and Worker
+        working-directory: client
+        env:
+          VITE_API_URL: /api
+        run: |
+          npm ci
+          npm run build
+          npm run cf:check
+          node --test worker/index.test.mjs
+      - name: Deploy staging Worker
+        if: inputs.target == 'staging'
+        working-directory: client
+        run: npx --yes wrangler@4.177.0 deploy --env staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify staging assets and production isolation
+        if: inputs.target == 'staging'
+        working-directory: client
+        run: node scripts/preflight-worker-preview.mjs
+        env:
+          STUDYKARLE_FRONTEND_ORIGIN: https://studykarle-frontend-staging.nikusi099.workers.dev
+      - name: Deploy production Worker to workers.dev
+        if: inputs.target == 'production'
+        working-directory: client
+        run: npx --yes wrangler@4.177.0 deploy --env=''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -167,6 +167,8 @@ jobs:
         working-directory: client
         run: |
           npm run build
+          npm run cf:check
+          node --test worker/index.test.mjs
           node --test scripts/test-resource-cache-version.mjs
 
       - name: Install browser for isolated frontend verification

@@ -2,9 +2,9 @@ import { routes, origin } from "./production-routes.mjs";
 import { readFileSync } from "node:fs";
 import { UUID_CACHE_VERSION } from "../src/utils/recentResources.js";
 
-export async function checkApi(api, request = fetch) {
-  routes(JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url))));
-  const endpoint = origin + "/api";
+export async function checkApi(api, request = fetch, frontend = origin) {
+  routes(JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")));
+  const endpoint = frontend.replace(/\/$/, "") + "/api";
   if (!["", "/api", endpoint, "https://studykarle.me/api"].includes(api || "")) {
     throw new Error("Review the production API target before promotion");
   }

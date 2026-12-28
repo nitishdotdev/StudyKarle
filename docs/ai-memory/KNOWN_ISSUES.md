@@ -307,7 +307,15 @@ without that approval.
 
 ---
 
-*Add new issues above this line with the next sequential ID (I-023, ...).*
+### I-023 — Cloudflare production cutover prerequisites [OPEN — migration candidate]
+
+**Evidence (2026-12-28)**: Cloudflare account is on the Free Workers plan and has no existing Worker projects. The zone setup page contains eight staged records, but the registrar's authoritative zone and DNSSEC DS state have not been compared. The Render StudyKarle workspace lists only the production backend. No Cloudflare deployment credential or GitHub build integration is available in this workspace.
+
+**Impact**: Local code and Wrangler dry run do not prove a deployed Worker. Staging cannot safely proxy to production, so its API and backend-rendered SEO routes deliberately return 503. Authenticated staging browser flows, payment/entitlement checks, DNS activation and live usage measurement remain unverified.
+
+**Next step**: Complete the migration PR and CI first. Deploy staging with a narrowly scoped Cloudflare Workers credential and verify the static preview. Provide an isolated staging backend for end-to-end tests. Before domain cutover, reconcile the registrar DNS export and DNSSEC with all eight staged records, attach the production Worker, configure canonical redirect/security rules, and run production smoke tests. Preserve the Vercel project until these checks pass.
+
+*Add new issues above this line with the next sequential ID (I-024, ...).*
 *Move resolved issues to the RESOLVED section with evidence.*
 
 ## PR #47 hosted verification

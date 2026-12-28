@@ -989,8 +989,10 @@ test("unlisted ligature under the catalog wrapper uses original local font", asy
     span.dataset.catalogSymbol = "visibility_off";
     span.textContent = "visibility_off";
     el.appendChild(span);
+    // Flush layout so the inserted icon has requested its font before awaiting readiness.
+    span.getBoundingClientRect();
+    return document.fonts.ready.then(() => undefined);
   });
-  await page.evaluate(() => document.fonts.ready);
   await assertRenderedSymbol(wrapper.locator('[data-catalog-symbol="visibility_off"]'), "Material Symbols Outlined");
   assert.ok(fonts.has(FULL_ICON_FONT));
 });
@@ -1226,7 +1228,8 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
         assert.equal(attempt.finished, false, message);
       }
     };
-    await page.goto(origin + "/login", { waitUntil: "networkidle" });
+    // Allow the first browser navigation on a cold CI runner to finish loading assets.
+    await page.goto(origin + "/login", { waitUntil: "networkidle", timeout: 30000 });
     const illustration = page.getByAltText("Book catalogue illustration", { exact: true });
     const email = page.locator('input[type="email"]');
     await email.waitFor();

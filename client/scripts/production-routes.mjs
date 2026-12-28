@@ -6,10 +6,6 @@ export const frontendOrigin = process.env.STUDYKARLE_FRONTEND_ORIGIN || origin;
 export const workerFirstPaths = [
   "/api", "/api/*", "/sitemap.xml", "/seo/sitemap.xml",
   "/academic/*", "/explore/f/*", "/resource/*", "/robots.txt",
-  "/explore/search", "/community-upload", "/feedback", "/change-password",
-  "/login", "/signup", "/forgot-password", "/auth/*", "/dashboard", "/drive",
-  "/drive/*", "/notes/*", "/search", "/saved", "/profile", "/access",
-  "/access/guest", "/admin", "/admin/*",
 ];
 
 export function routes(config, target = origin) {

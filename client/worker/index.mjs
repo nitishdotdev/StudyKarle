@@ -8,17 +8,6 @@ const UNTRUSTED_FORWARDING = new Set([
   "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
   "x-real-ip", "true-client-ip", "cf-connecting-ip", "cf-pseudo-ipv4",
 ]);
-const STATIC_WORKER_ROUTES = new Set([
-  "/robots.txt", "/explore/search", "/community-upload", "/feedback", "/change-password",
-  "/login", "/signup", "/forgot-password", "/dashboard", "/drive", "/search", "/saved",
-  "/profile", "/access", "/access/guest", "/admin",
-]);
-
-function isPrivatePage(pathname) {
-  return STATIC_WORKER_ROUTES.has(pathname) || pathname.startsWith("/auth/") ||
-    pathname.startsWith("/drive/") || pathname.startsWith("/notes/") || pathname.startsWith("/admin/");
-}
-
 async function serveAsset(request, env) {
   const url = new URL(request.url);
   if (url.hostname.endsWith(".workers.dev") && url.pathname === "/robots.txt") {
@@ -32,21 +21,7 @@ async function serveAsset(request, env) {
       },
     });
   }
-  const response = await env.ASSETS.fetch(request);
-  const headers = new Headers(response.headers);
-  headers.set("x-content-type-options", "nosniff");
-  headers.set("referrer-policy", "strict-origin-when-cross-origin");
-  if (url.hostname.endsWith(".workers.dev")) headers.set("x-robots-tag", "noindex, nofollow");
-  if (isPrivatePage(url.pathname)) headers.set("x-robots-tag", "noindex, nofollow");
-  if (url.pathname === "/auth/setup-password") {
-    headers.set("cache-control", "private, no-store");
-    headers.set("referrer-policy", "no-referrer");
-  }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+  return env.ASSETS.fetch(request);
 }
 
 function backendPath(pathname) {
@@ -142,4 +117,4 @@ export default {
   },
 };
 
-export { backendPath, isPrivatePage };
+export { backendPath };

@@ -6,8 +6,8 @@
 
 ## Cloudflare frontend migration (2026-12-28)
 
-- Current main was verified at `617b03170cc3b995b529a536dbe8afe392cf5140` before this migration work. The local candidate adds a fixed-origin Worker proxy, Workers Static Assets config, route tests, preflight/deployment workflows and a runbook. It has not been deployed or merged.
-- Local checks: Vite production build and SEO checks passed; Worker routing/proxy tests passed; Wrangler `4.177.0` dry run passed. Full CI and browser checks are pending the migration PR.
+- Current main was verified at `617b03170cc3b995b529a536dbe8afe392cf5140` before this migration work. PR #135 adds a fixed-origin Worker proxy, Workers Static Assets config, route tests, preflight/deployment workflows and a runbook. Its first revision passed GitHub CI; a local follow-up adds static asset security/cache headers and narrows Worker-first routes, and still needs to be pushed and validated by CI.
+- Local checks: Vite production build and SEO checks passed; 8 Worker routing/proxy tests passed; Wrangler `4.177.0` dry run passed. Browser and PostgreSQL CI passed on the first PR revision; they must rerun on the updated head.
 - Cloudflare account `nikusi099.workers.dev` is on Free, shows 0/100,000 Worker requests today, and has no Worker projects. The zone setup page shows 8 staged DNS records; the registrar zone and DNSSEC delegation have not been reconciled.
 - The StudyKarle Render workspace currently lists only the production backend. The candidate staging Worker returns 503 for API and backend-rendered SEO paths so it cannot touch production data. A separate staging backend/database/Drive folder is still required for authenticated end-to-end staging tests.
 - Deployment is blocked until Cloudflare deployment credentials/authorized GitHub integration are available. Do not put a token in the repository. Keep Vercel and the current DNS records until production Cloudflare routing, DNS, email and smoke tests are verified.

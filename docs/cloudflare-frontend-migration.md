@@ -4,7 +4,8 @@
 
 - Vite builds the existing React application and SEO-prerendered output into `client/dist`.
 - `client/worker/index.js` proxies only the reviewed API and SEO paths to the fixed Render origin `https://studykarle-backend-4ppc.onrender.com`.
-- Cloudflare Workers Static Assets serves matching files before Worker code. Worker-first paths are limited to `/api`, the two sitemap aliases, `/academic/*`, `/explore/f/*`, and `/resource/*`.
+- Cloudflare Workers Static Assets serves matching files before Worker code. Worker-first paths are limited to `/api`, sitemap aliases, `/academic/*`, `/explore/f/*`, `/resource/*`, and `/robots.txt`. Static pages receive their private `noindex` and security headers from the Workers `_headers` file without invoking Worker code.
+- Content-hashed Vite files under `/assets/*` get a one-year immutable browser cache. Workers.dev responses carry `X-Robots-Tag: noindex, nofollow` and their robots route disallows crawling.
 - API query strings, methods, bodies, authorization, cookies, range headers, status, content type and streaming response bodies are carried through. API responses receive `private, no-store`.
 - No runtime secrets or API credentials are embedded in the frontend bundle.
 
@@ -49,4 +50,4 @@ Cloudflare Free Workers shows 100,000 Worker requests per day and 10 ms CPU per 
 
 The Cloudflare Free zone has a 100 MB incoming request body limit. StudyKarle's current backend caps admin file uploads at 25 MiB and community uploads at 20 MiB, with payment proofs capped at 5 MiB. These caps leave room for multipart fields; the Worker forwards request bodies as streams and does not read or buffer them.
 
-Official references: [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), [SPA routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), and [request limits](https://developers.cloudflare.com/workers/platform/limits/).
+Official references: [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), [SPA routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [static asset headers](https://developers.cloudflare.com/workers/static-assets/headers/), [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), and [request limits](https://developers.cloudflare.com/workers/platform/limits/).

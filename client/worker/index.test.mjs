@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import worker, { backendPath, isPrivatePage } from "./index.mjs";
+import worker, { backendPath } from "./index.mjs";
 
 test("only the six intended rewrite families map to the fixed Render origin", () => {
   assert.equal(backendPath("/api"), "/api");
@@ -66,19 +67,16 @@ test("unmapped requests go straight to static assets without an upstream fetch",
   assert.equal(response.headers.get("x-robots-tag"), null);
 });
 
-test("private page and workers.dev assets keep noindex and password-setup cache controls", async () => {
-  assert.equal(isPrivatePage("/admin/payments"), true);
-  assert.equal(isPrivatePage("/resource/id/note"), false);
-  const response = await worker.fetch(new Request("https://studykarle-frontend-staging.nikusi099.workers.dev/admin/"), {
-    ASSETS: { fetch: async () => new Response("app shell", { headers: { "content-type": "text/html" } }) },
-  });
-  assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
-  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
-  const setup = await worker.fetch(new Request("https://www.studykarle.me/auth/setup-password"), {
-    ASSETS: { fetch: async () => new Response("setup") },
-  });
-  assert.equal(setup.headers.get("cache-control"), "private, no-store");
-  assert.equal(setup.headers.get("referrer-policy"), "no-referrer");
+test("private pages and workers.dev caching/robots policies are declared for static assets", async () => {
+  const headers = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+  assert.ok(headers.startsWith("/*\n"));
+  assert.match(headers, /X-Content-Type-Options: nosniff\s+Referrer-Policy: strict-origin-when-cross-origin/);
+  assert.equal(readFileSync(new URL("../dist/_headers", import.meta.url), "utf8"), headers);
+  for (const path of ["/explore/search", "/login", "/auth/*", "/dashboard", "/drive/*", "/notes/*", "/access", "/admin/*"]) {
+    assert.ok(headers.includes(path + "\n"), path);
+  }
+  assert.match(headers, /\/auth\/setup-password\s+Cache-Control: private, no-store\s+Referrer-Policy: no-referrer/);
+  assert.match(headers, /https:\/\/:version\.:subdomain\.workers\.dev\/\*\s+X-Robots-Tag: noindex, nofollow/);
   const robots = await worker.fetch(new Request("https://studykarle-frontend-staging.nikusi099.workers.dev/robots.txt"), {
     ASSETS: { fetch: () => assert.fail("staging robots should not fall through") },
   });
@@ -134,4 +132,10 @@ test("upstream redirects and range responses retain status and location headers"
   } finally {
     globalThis.fetch = previous;
   }
+});
+
+test("fingerprinted assets are immutable and all workers.dev pages stay noindex", () => {
+  const headers = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+  assert.match(headers, /\/assets\/\*\s+Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(headers, /https:\/\/:version\.:subdomain\.workers\.dev\/\*\s+X-Robots-Tag: noindex, nofollow/);
 });

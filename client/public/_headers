@@ -1,0 +1,79 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/explore/search
+  X-Robots-Tag: noindex, nofollow
+/explore/search/
+  X-Robots-Tag: noindex, nofollow
+/community-upload
+  X-Robots-Tag: noindex, nofollow
+/community-upload/
+  X-Robots-Tag: noindex, nofollow
+/feedback
+  X-Robots-Tag: noindex, nofollow
+/feedback/
+  X-Robots-Tag: noindex, nofollow
+/change-password
+  X-Robots-Tag: noindex, nofollow
+/change-password/
+  X-Robots-Tag: noindex, nofollow
+/login
+  X-Robots-Tag: noindex, nofollow
+/login/
+  X-Robots-Tag: noindex, nofollow
+/signup
+  X-Robots-Tag: noindex, nofollow
+/signup/
+  X-Robots-Tag: noindex, nofollow
+/forgot-password
+  X-Robots-Tag: noindex, nofollow
+/forgot-password/
+  X-Robots-Tag: noindex, nofollow
+/auth/*
+  X-Robots-Tag: noindex, nofollow
+/auth/setup-password
+  Cache-Control: private, no-store
+  Referrer-Policy: no-referrer
+/dashboard
+  X-Robots-Tag: noindex, nofollow
+/dashboard/
+  X-Robots-Tag: noindex, nofollow
+/drive
+  X-Robots-Tag: noindex, nofollow
+/drive/
+  X-Robots-Tag: noindex, nofollow
+/drive/*
+  X-Robots-Tag: noindex, nofollow
+/notes/*
+  X-Robots-Tag: noindex, nofollow
+/search
+  X-Robots-Tag: noindex, nofollow
+/search/
+  X-Robots-Tag: noindex, nofollow
+/saved
+  X-Robots-Tag: noindex, nofollow
+/saved/
+  X-Robots-Tag: noindex, nofollow
+/profile
+  X-Robots-Tag: noindex, nofollow
+/profile/
+  X-Robots-Tag: noindex, nofollow
+/access
+  X-Robots-Tag: noindex, nofollow
+/access/
+  X-Robots-Tag: noindex, nofollow
+/access/guest
+  X-Robots-Tag: noindex, nofollow
+/admin
+  X-Robots-Tag: noindex, nofollow
+/admin/
+  X-Robots-Tag: noindex, nofollow
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+
+https://:version.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex, nofollow

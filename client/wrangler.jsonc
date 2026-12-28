@@ -20,26 +20,7 @@
       "/academic/*",
       "/explore/f/*",
       "/resource/*",
-      "/robots.txt",
-      "/explore/search",
-      "/community-upload",
-      "/feedback",
-      "/change-password",
-      "/login",
-      "/signup",
-      "/forgot-password",
-      "/auth/*",
-      "/dashboard",
-      "/drive",
-      "/drive/*",
-      "/notes/*",
-      "/search",
-      "/saved",
-      "/profile",
-      "/access",
-      "/access/guest",
-      "/admin",
-      "/admin/*"
+      "/robots.txt"
     ]
   },
   "env": {

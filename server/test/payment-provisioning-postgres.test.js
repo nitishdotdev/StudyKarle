@@ -483,3 +483,28 @@ test("guest submissions cap pending reviews per email, reject malformed or dupli
   await payments.reject(admin, rejected.id, "Screenshot did not match");
   assert.equal((await quoteAndSubmit(address("reuse-after-reject"), { utr: "ABC12345" })).status, 200, "rejected references are released");
 });
+
+test("real login cookies isolate the student dashboard, payments and admin statistics", async () => {
+  const learner = await student(address("session"));
+  for (const user of [learner, admin]) {
+    const password = "T9!" + randomUUID();
+    await db("users").where({ id: user.id }).update({ password_hash: await bcrypt.hash(password, 10) });
+    const login = await request("/api/auth/login", {
+      method: "POST", body: { email: user.email, password },
+    });
+    assert.equal(login.status, 200, "login " + user.role);
+    const session = login.headers.getSetCookie().find(value => value.startsWith("studykarle_token="))?.split(";")[0];
+    assert.ok(session, "server must issue a session cookie");
+    for (const path of ["/api/auth/me", "/api/admin/stats", ...(user === learner
+      ? ["/api/saved", "/api/payments/access", "/api/payments/me"] : [])]) {
+      const response = await request(path, { session });
+      assert.equal(response.status, path === "/api/admin/stats" && user === learner ? 403 : 200, user.role + " " + path);
+      assert.equal(response.headers.get("cdn-cache-control"), "no-store", path);
+      assert.equal(response.headers.get("cloudflare-cdn-cache-control"), "no-store", path);
+      if (path === "/api/auth/me") {
+        const data = (await response.json()).data;
+        assert.equal(String((data.user || data).id), String(user.id));
+      }
+    }
+  }
+});

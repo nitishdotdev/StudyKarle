@@ -9,7 +9,7 @@ const config = JSON.parse(
   fs.readFileSync(path.join(__dirname, "../../client/vercel.json"), "utf8")
 );
 
-const PROD_BACKEND_HOST = "studykarle-backend.onrender.com";
+const PROD_BACKEND_HOST = new URL(fs.readFileSync(path.join(__dirname, "../../client/scripts/production-origin.txt"), "utf8").trim()).hostname;
 const STAGING_BACKEND_HOST = "studykarle-staging-backend.onrender.com";
 const PRODUCTION_HOST = /^(www\.)?studykarle\.me$/;
 
@@ -131,4 +131,39 @@ test("public catalog rewrites match the catalog routes and search is excluded fr
   }
   const header = config.headers.find(({ source }) => source.startsWith("/:path(explore/search|"));
   assert.deepEqual(header.headers, [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]);
+});
+
+test("production routing switches all six destinations and fails closed on drift", async () => {
+  const { routes } = await import("../../client/scripts/production-routes.mjs");
+  const target = "https://api.studykarle.me";
+  assert.deepEqual(routes(config), config);
+  const next = routes(config, target, true);
+  assert.deepEqual(routes(next, target), next);
+  assert.equal(next.rewrites.filter(r => r.destination.startsWith(target + "/")).length, 6);
+  assert.throws(() => routes(config, target + ".example", true));
+  for (const mutate of [
+    rules => rules.shift(),
+    rules => rules.push(rules[0]),
+    rules => delete rules[1].has,
+    rules => rules[2].destination = "https://example.com/seo/sitemap.xml",
+    rules => rules[0].destination = target + "/api/health",
+  ]) {
+    const copy = structuredClone(next);
+    mutate(copy.rewrites);
+    assert.throws(() => routes(copy, target));
+  }
+});
+
+test("release gate probes the configured backend and requires the complete contract", async () => {
+  const { checkApi } = await import("../../client/scripts/check-api-contract.mjs");
+  const { UUID_CACHE_VERSION } = await import("../../client/src/utils/recentResources.js");
+  const probe = contract => async (url, options) => {
+    assert.equal(url, "https://" + PROD_BACKEND_HOST + "/api/health");
+    assert.equal(options.redirect, "error");
+    return Response.json({ success: true, data: { status: "ok" } },
+      { headers: { "X-StudyKarle-Contract": contract } });
+  };
+  await checkApi("/api", probe(UUID_CACHE_VERSION + ";checkout=3;uploads=1"));
+  await assert.rejects(checkApi("/api", probe("old")), /contract mismatch/);
+  await assert.rejects(checkApi("https://example.com/api", probe("old")), /Review/);
 });

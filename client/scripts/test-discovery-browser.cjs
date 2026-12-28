@@ -550,6 +550,10 @@ test("offline notice shows only 'You're offline' and clears when connectivity re
   const { page } = await fixture(t);
   await page.goto(origin + "/explore");
   await page.getByRole("heading", { name: "Browse Resources", exact: true }).waitFor();
+  // The heading can appear before React effects and the catalog finish loading.
+  // Exercise a connectivity transition on the hydrated page, not during startup.
+  await page.getByRole("heading", { name: folders[0].name, exact: true }).waitFor();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await page.context().setOffline(true);
   const notice = page.getByRole("status").filter({ hasText: "offline" });
   await notice.waitFor();
@@ -989,8 +993,10 @@ test("unlisted ligature under the catalog wrapper uses original local font", asy
     span.dataset.catalogSymbol = "visibility_off";
     span.textContent = "visibility_off";
     el.appendChild(span);
+    // Flush layout so the inserted icon has requested its font before awaiting readiness.
+    span.getBoundingClientRect();
+    return document.fonts.ready.then(() => undefined);
   });
-  await page.evaluate(() => document.fonts.ready);
   await assertRenderedSymbol(wrapper.locator('[data-catalog-symbol="visibility_off"]'), "Material Symbols Outlined");
   assert.ok(fonts.has(FULL_ICON_FONT));
 });
@@ -1226,11 +1232,22 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
         assert.equal(attempt.finished, false, message);
       }
     };
-    await page.goto(origin + "/login", { waitUntil: "networkidle" });
+    // Wait for the assets we assert on. Unrelated requests can keep Firefox busy.
+    const artworkFinished = width >= 768
+      ? page.waitForEvent("requestfinished", { predicate: isArtwork, timeout: 30000 })
+      : Promise.resolve();
+    await Promise.all([
+      page.goto(origin + "/login", { waitUntil: "domcontentloaded", timeout: 30000 }),
+      artworkFinished,
+    ]);
     const illustration = page.getByAltText("Book catalogue illustration", { exact: true });
     const email = page.locator('input[type="email"]');
     await email.waitFor();
-    await page.evaluate(() => document.fonts.ready);
+    if (width >= 768) await illustration.evaluate(image => image.decode());
+    await page.locator('[data-input-symbol="mail"]').evaluate(async icon => {
+      icon.getBoundingClientRect();
+      await document.fonts.ready;
+    });
     const field = page.locator("#password");
     const checkSymbol = async (name) => {
       const icon = page.locator('[data-form-icons="login"] [data-input-symbol="' + name + '"]');

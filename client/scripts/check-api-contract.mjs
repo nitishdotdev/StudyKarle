@@ -1,11 +1,11 @@
+import { routes, origin } from "./production-routes.mjs";
 import { readFileSync } from "node:fs";
 import { UUID_CACHE_VERSION } from "../src/utils/recentResources.js";
 
 export async function checkApi(api, request = fetch) {
-  const rewrites = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url))).rewrites;
-  const target = rewrites.find(rule => rule.source === "/api/(.*)")?.destination;
-  const endpoint = "https://studykarle-backend.onrender.com/api";
-  if (target !== endpoint + "/$1" || !["", "/api", endpoint, "https://studykarle.me/api"].includes(api || "")) {
+  routes(JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url))));
+  const endpoint = origin + "/api";
+  if (!["", "/api", endpoint, "https://studykarle.me/api"].includes(api || "")) {
     throw new Error("Review the production API target before promotion");
   }
   const response = await request(endpoint + "/health", {

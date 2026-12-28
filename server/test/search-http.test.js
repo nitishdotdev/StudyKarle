@@ -366,6 +366,7 @@ const tokenService = require("../src/services/tokenService");
 
 const app = express();
 app.set("trust proxy", 1);
+app.use("/api", require("../src/middleware/apiCachePolicy"));
 app.use(express.json());
 app.use(cookieParser());
 app.get("/api/csrf-token", csrf.issueToken);
@@ -451,6 +452,12 @@ async function authedGet(user, urlPath) {
   return sendRequest("GET", urlPath, { cookie: cookie });
 }
 
+function assertUnshared(res) {
+  assert.match(res.headers["cache-control"], /no-store/);
+  assert.equal(res.headers["cdn-cache-control"], "no-store");
+  assert.equal(res.headers["cloudflare-cdn-cache-control"], "no-store");
+}
+
 function resultItems(res) {
   return (res.json && res.json.data) || [];
 }
@@ -458,6 +465,7 @@ function resultItems(res) {
 test("unauthenticated search is 401, not 403 or 402", async function () {
   const res = await sendRequest("GET", "/api/search?q=os");
   assert.equal(res.status, 401);
+  assertUnshared(res);
   assert.equal(res.json.success, false);
 });
 
@@ -471,6 +479,7 @@ test("search finds Drive files by name", async function () {
   const student = await createStudent("FileName");
   const res = await authedGet(student, "/api/search?q=" + encodeURIComponent("Binary Tree"));
   assert.equal(res.status, 200);
+  assertUnshared(res);
   const items = resultItems(res);
   const hit = items.find(function (row) {
     return row.nodeId === fixtureId("binary-tree");

@@ -19,7 +19,10 @@ jobs:
           KEEP_ALIVE_URL: ${{ vars.KEEP_ALIVE_URL }}
         run: |
           set -u
-          URL="${KEEP_ALIVE_URL:-https://studykarle-backend.onrender.com/health}"
+          if [ "${KEEP_ALIVE_URL:-}" = "https://studykarle-backend.onrender.com/health" ]; then
+            unset KEEP_ALIVE_URL
+          fi
+          URL="${KEEP_ALIVE_URL:-https://studykarle-backend-4ppc.onrender.com/health}"
           ATTEMPTS=4
           DELAY=8
           i=1

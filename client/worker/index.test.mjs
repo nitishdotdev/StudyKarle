@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import worker, { backendPath, isPrivatePage } from "./index.mjs";
+
+test("only the six intended rewrite families map to the fixed Render origin", () => {
+  assert.equal(backendPath("/api"), "/api");
+  assert.equal(backendPath("/api/auth/login"), "/api/auth/login");
+  assert.equal(backendPath("/sitemap.xml"), "/seo/sitemap.xml");
+  assert.equal(backendPath("/seo/sitemap.xml"), "/seo/sitemap.xml");
+  assert.equal(backendPath("/academic/year-1"), "/seo/academic/year-1");
+  assert.equal(backendPath("/explore/f/id-1/my-folder"), "/seo/folder/id-1/my-folder");
+  assert.equal(backendPath("/resource/id-2/my-note"), "/seo/resource/id-2/my-note");
+  for (const path of ["/apiary", "/academic/a/b", "/explore/f/id", "/resource/id/slug/extra", "//evil.test/api"]) {
+    assert.equal(backendPath(path), null, path);
+  }
+});
+
+test("proxy preserves query, method, body, cookies and range while stripping spoofed forwarding headers", async () => {
+  const previous = globalThis.fetch;
+  let seen;
+  globalThis.fetch = async (request) => {
+    seen = request;
+    const headers = new Headers({ "content-type": "application/pdf", "content-range": "bytes 0-2/3" });
+    headers.append("set-cookie", "studykarle_token=a; HttpOnly; Secure; SameSite=None; Partitioned");
+    headers.append("set-cookie", "csrf=b; Secure; SameSite=None");
+    return new Response("PDF", { status: 206, headers });
+  };
+  try {
+    const request = new Request("https://www.studykarle.me/api/drive/files/file-1/preview?download=0", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json", range: "bytes=0-2", authorization: "Bearer test",
+        "x-forwarded-host": "attacker.invalid", "x-forwarded-for": "127.0.0.1",
+        "cf-connecting-ip": "203.0.113.4",
+      },
+      body: JSON.stringify({ sample: true }),
+    });
+    const response = await worker.fetch(request, { ASSETS: { fetch: () => assert.fail("asset fallback") } });
+    assert.equal(seen.url, "https://studykarle-backend-4ppc.onrender.com/api/drive/files/file-1/preview?download=0");
+    assert.equal(seen.method, "POST");
+    assert.equal(seen.headers.get("range"), "bytes=0-2");
+    assert.equal(seen.headers.get("authorization"), "Bearer test");
+    assert.equal(seen.headers.get("x-forwarded-host"), "www.studykarle.me");
+    assert.equal(seen.headers.get("x-forwarded-for"), "203.0.113.4");
+    assert.equal((await seen.text()), JSON.stringify({ sample: true }));
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("content-range"), "bytes 0-2/3");
+    assert.equal(response.headers.get("content-type"), "application/pdf");
+    assert.equal(response.headers.getSetCookie().length, 2);
+    assert.match(response.headers.get("cache-control"), /private, no-store/);
+    assert.equal(await response.text(), "PDF");
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("unmapped requests go straight to static assets without an upstream fetch", async () => {
+  const marker = new Response("static route");
+  const response = await worker.fetch(new Request("https://www.studykarle.me/about/"), {
+    ASSETS: { fetch: async (request) => {
+      assert.equal(new URL(request.url).pathname, "/about/");
+      return marker;
+    } },
+  });
+  assert.equal(await response.text(), "static route");
+  assert.equal(response.headers.get("x-robots-tag"), null);
+});
+
+test("private page and workers.dev assets keep noindex and password-setup cache controls", async () => {
+  assert.equal(isPrivatePage("/admin/payments"), true);
+  assert.equal(isPrivatePage("/resource/id/note"), false);
+  const response = await worker.fetch(new Request("https://studykarle-frontend-staging.nikusi099.workers.dev/admin/"), {
+    ASSETS: { fetch: async () => new Response("app shell", { headers: { "content-type": "text/html" } }) },
+  });
+  assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  const setup = await worker.fetch(new Request("https://www.studykarle.me/auth/setup-password"), {
+    ASSETS: { fetch: async () => new Response("setup") },
+  });
+  assert.equal(setup.headers.get("cache-control"), "private, no-store");
+  assert.equal(setup.headers.get("referrer-policy"), "no-referrer");
+  const robots = await worker.fetch(new Request("https://studykarle-frontend-staging.nikusi099.workers.dev/robots.txt"), {
+    ASSETS: { fetch: () => assert.fail("staging robots should not fall through") },
+  });
+  assert.match(await robots.text(), /Disallow: \/\n/);
+});
+
+test("an upstream network failure is non-cacheable and returns a bounded 502", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("unavailable"); };
+  try {
+    const response = await worker.fetch(new Request("https://www.studykarle.me/api/health"), {
+      ASSETS: { fetch: () => assert.fail("asset fallback") },
+    });
+    assert.equal(response.status, 502);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal((await response.json()).error, "UPSTREAM_UNAVAILABLE");
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("staging never forwards application, SEO or payment requests to production", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => assert.fail("staging must not call the production backend");
+  try {
+    for (const pathname of ["/api/auth/login", "/api/payments/checkout", "/sitemap.xml", "/resource/id/note"]) {
+      const response = await worker.fetch(new Request("https://studykarle-frontend-staging.nikusi099.workers.dev" + pathname), {
+        SERVICE_ENV: "staging",
+        ASSETS: { fetch: () => assert.fail("backend routes must not reach static assets") },
+      });
+      assert.equal(response.status, 503, pathname);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal((await response.json()).error, "STAGING_BACKEND_NOT_CONFIGURED");
+    }
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("upstream redirects and range responses retain status and location headers", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (request) => {
+    assert.equal(request.redirect, "manual");
+    return new Response(null, { status: 302, headers: { location: "/auth/google/callback?code=opaque" } });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://www.studykarle.me/api/auth/google"), {
+      SERVICE_ENV: "production",
+      ASSETS: { fetch: () => assert.fail("backend redirect must not reach assets") },
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/auth/google/callback?code=opaque");
+  } finally {
+    globalThis.fetch = previous;
+  }
+});

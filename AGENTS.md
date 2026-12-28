@@ -3,15 +3,15 @@
 ## Project
 Full-stack study notes platform at https://www.studykarle.me
 
-**Stack**: React 18 + Vite 2 (JavaScript/JSX, `client/`), Node.js / Express
-(`server/`), PostgreSQL via Knex, Google Drive API, Vercel frontend + Render backend.
+**Stack**: React 18 + Vite (JavaScript/JSX, `client/`), Node.js / Express
+(`server/`), PostgreSQL via Knex, Google Drive API, Cloudflare Workers Static Assets frontend target + Render backend. Production domain cutover is not complete until verified in the current handoff.
 
 There is no root `package.json`. Neon is **not** referenced in application source.
 
 ## Key facts
 - Drive sync: `drive_nodes` with unique `drive_id` (arbitrary depth). Names are not unique.
 - PDF preview: `react-pdf` / `pdfjs-dist` canvas (`PdfPreview.jsx`), not iframe blob URLs.
-- Auth: JWT in HttpOnly cookie `studykarle_token`. Production `SameSite=None; Secure; Partitioned`; local `SameSite=Lax`. Vercel rewrites `/api/*` to Render.
+- Auth: JWT in HttpOnly cookie `studykarle_token`. Production `SameSite=None; Secure; Partitioned`; local `SameSite=Lax`. Cloudflare Worker proxies `/api/*` to Render on the production environment; staging backend proxying is disabled until an isolated backend exists.
 - Semester access: students pay a fixed ₹9 (not env-overridable) for protected semester resources after admin approval. Env: `PAYMENT_UPI_ID`, `PAYMENT_PAYEE_NAME`, `PAYMENT_ACCESS_ENDS_AT`. Protected student downloads/shares are blocked; 402 codes are `PAYMENT_REQUIRED` | `PAYMENT_PENDING` | `PAYMENT_REJECTED` | `PAYMENT_EXPIRED`.
 
 ## Commands (run in the package directory)

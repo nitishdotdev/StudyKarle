@@ -153,15 +153,15 @@ npm run dev
 - Frontend: `http://localhost:5173`
 - Backend API: `http://localhost:5000/api`
 - Health check: `http://localhost:5000/health` (also `http://localhost:5000/api/health`)
-- Production health: `https://studykarle-backend.onrender.com/health`
+- Production health: `https://studykarle-backend-4ppc.onrender.com/health`
 
 See `docs/availability.md` for keep-alive, session retries, and the paid always-on option.
 
 ## Deployment
 
-### Frontend (Vercel)
+### Frontend (Cloudflare Workers migration)
 
-The `client/` folder includes `vercel.json` with an SPA rewrite and a proxy of `/api/*` to the backend host. Set `VITE_API_URL` to the deployed backend URL and deploy the `client/` directory.
+The existing React/Vite frontend builds to `client/dist` for Cloudflare Workers Static Assets. Keep `VITE_API_URL=/api`; the Worker proxies the reviewed API and SEO routes to the Render backend. Production domain cutover is pending. See [the Cloudflare frontend migration runbook](docs/cloudflare-frontend-migration.md) for checks, deployment, DNS cutover, and rollback. The previous Vercel project and configuration stay available until the Cloudflare production cutover is verified.
 
 ### Backend (Render or any Node host)
 

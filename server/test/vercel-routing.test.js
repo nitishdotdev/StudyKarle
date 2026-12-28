@@ -133,25 +133,24 @@ test("public catalog rewrites match the catalog routes and search is excluded fr
   assert.deepEqual(header.headers, [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]);
 });
 
-test("production routing switches all six destinations and fails closed on drift", async () => {
-  const { routes } = await import("../../client/scripts/production-routes.mjs");
-  const target = "https://api.studykarle.me";
-  assert.deepEqual(routes(config), config);
-  const next = routes(config, target, true);
-  assert.deepEqual(routes(next, target), next);
-  assert.equal(next.rewrites.filter(r => r.destination.startsWith(target + "/")).length, 6);
-  assert.throws(() => routes(config, target + ".example", true));
-  for (const mutate of [
-    rules => rules.shift(),
-    rules => rules.push(rules[0]),
-    rules => delete rules[1].has,
-    rules => rules[2].destination = "https://example.com/seo/sitemap.xml",
-    rules => rules[0].destination = target + "/api/health",
-  ]) {
-    const copy = structuredClone(next);
-    mutate(copy.rewrites);
-    assert.throws(() => routes(copy, target));
-  }
+test("Cloudflare Worker has the six fixed-origin production route families and fails closed on drift", async () => {
+  const { routes, workerFirstPaths } = await import("../../client/scripts/production-routes.mjs");
+  const workerConfig = JSON.parse(fs.readFileSync(path.join(__dirname, "../../client/wrangler.jsonc"), "utf8"));
+  assert.deepEqual(routes(workerConfig), workerConfig);
+  assert.deepEqual(workerConfig.assets.run_worker_first, workerFirstPaths);
+  const { backendPath } = await import("../../client/worker/index.mjs");
+  for (const [source, destination] of [
+    ["/api/auth/me", "/api/auth/me"],
+    ["/sitemap.xml", "/seo/sitemap.xml"],
+    ["/seo/sitemap.xml", "/seo/sitemap.xml"],
+    ["/academic/year-1", "/seo/academic/year-1"],
+    ["/explore/f/abc/folder", "/seo/folder/abc/folder"],
+    ["/resource/abc/note", "/seo/resource/abc/note"],
+  ]) assert.equal(backendPath(source), destination, source);
+  assert.throws(() => routes(workerConfig, "https://api.studykarle.me.example"));
+  const drifted = structuredClone(workerConfig);
+  drifted.assets.run_worker_first.pop();
+  assert.throws(() => routes(drifted));
 });
 
 test("release gate probes the configured backend and requires the complete contract", async () => {

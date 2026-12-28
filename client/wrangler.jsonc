@@ -1,0 +1,55 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "studykarle-frontend",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "SERVICE_ENV": "production"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api",
+      "/api/*",
+      "/sitemap.xml",
+      "/seo/sitemap.xml",
+      "/academic/*",
+      "/explore/f/*",
+      "/resource/*",
+      "/robots.txt",
+      "/explore/search",
+      "/community-upload",
+      "/feedback",
+      "/change-password",
+      "/login",
+      "/signup",
+      "/forgot-password",
+      "/auth/*",
+      "/dashboard",
+      "/drive",
+      "/drive/*",
+      "/notes/*",
+      "/search",
+      "/saved",
+      "/profile",
+      "/access",
+      "/access/guest",
+      "/admin",
+      "/admin/*"
+    ]
+  },
+  "env": {
+    "staging": {
+      "name": "studykarle-frontend-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "SERVICE_ENV": "staging"
+      }
+    }
+  }
+}

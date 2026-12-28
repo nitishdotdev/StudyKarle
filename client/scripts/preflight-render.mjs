@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { checkApi } from "./check-api-contract.mjs";
-import { origin } from "./production-routes.mjs";
+import { frontendOrigin } from "./production-routes.mjs";
 
 // Public GETs only. Never print bodies, cookies, file identifiers or tokens.
-await checkApi("/api");
+assert.notEqual(frontendOrigin, "https://studykarle-backend-4ppc.onrender.com",
+  "Set STUDYKARLE_FRONTEND_ORIGIN to the deployed production Cloudflare origin");
+const frontendHost = new URL(frontendOrigin).hostname;
+assert.ok(frontendHost === "studykarle.me" || frontendHost === "www.studykarle.me" ||
+  /^[a-z0-9-]+\.nikusi099\.workers\.dev$/i.test(frontendHost),
+"Only StudyKarle production domains or the account's Cloudflare Worker URL are allowed");
+await checkApi("/api", fetch, frontendOrigin);
 console.log("Production routes and live API contract passed");
 async function get(path, status, label) {
-  const response = await fetch(origin + "/api" + path, {
+  const response = await fetch(frontendOrigin + "/api" + path, {
     headers: { Origin: "https://www.studykarle.me" },
     redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
   });

@@ -4,6 +4,15 @@
 > before trusting notes. Source code and CI outrank this file.
 > Do not commit, push, or merge solely to keep this file current.
 
+## Cloudflare frontend migration (2026-12-28)
+
+- Current main was verified at `617b03170cc3b995b529a536dbe8afe392cf5140` before this migration work. The local candidate adds a fixed-origin Worker proxy, Workers Static Assets config, route tests, preflight/deployment workflows and a runbook. It has not been deployed or merged.
+- Local checks: Vite production build and SEO checks passed; Worker routing/proxy tests passed; Wrangler `4.177.0` dry run passed. Full CI and browser checks are pending the migration PR.
+- Cloudflare account `nikusi099.workers.dev` is on Free, shows 0/100,000 Worker requests today, and has no Worker projects. The zone setup page shows 8 staged DNS records; the registrar zone and DNSSEC delegation have not been reconciled.
+- The StudyKarle Render workspace currently lists only the production backend. The candidate staging Worker returns 503 for API and backend-rendered SEO paths so it cannot touch production data. A separate staging backend/database/Drive folder is still required for authenticated end-to-end staging tests.
+- Deployment is blocked until Cloudflare deployment credentials/authorized GitHub integration are available. Do not put a token in the repository. Keep Vercel and the current DNS records until production Cloudflare routing, DNS, email and smoke tests are verified.
+- Do not claim the Cloudflare production migration complete. Continue from the PR and CI result, then resolve the scoped deployment credential and registrar/DNSSEC steps.
+
 ---
 
 ## Saved and discovery API (2026-12-27)

@@ -130,8 +130,8 @@ test("the canonical page works without JS, preserves local-only behavior and sta
     assert.equal(url.pathname, "/explore/search");
     assert.equal(url.searchParams.get("q"), subject.name);
   }
-  const rewrite = JSON.parse(await read("vercel.json")).rewrites.find(({ source }) => source === subjectCodeFinderPath);
-  assert.deepEqual(rewrite, { source: subjectCodeFinderPath, destination: subjectCodeFinderPath + "/index.html" });
+  const standalone = await read("dist" + subjectCodeFinderPath + "/index.html");
+  assert.match(standalone, /AKTU subject code/i);
 
   const compressed = [html, style, toolScript].reduce((n, asset) => n + gzipSync(asset).length, 0);
   assert.ok(compressed <= 8192, `HTML, CSS and filter JS total ${compressed} gzip bytes, over the 8 KiB budget`);

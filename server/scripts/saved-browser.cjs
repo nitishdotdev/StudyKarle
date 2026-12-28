@@ -3,12 +3,14 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const express = require("express");
+const rateLimit = require("express-rate-limit");
 const { once } = require("node:events");
 
 module.exports = async function savedBrowser(api, cookie, dist, count) {
   const files = express();
   files.use("/api", (req, res) => { req.url = req.originalUrl; api(req, res); });
-  files.get("/saved", (_, res) => res.sendFile(path.resolve(dist, "index.html")));
+  // Two warmups and twenty measured navigations per isolated server.
+  files.get("/saved", rateLimit({ windowMs: 60000, max: 30 }), (_, res) => res.sendFile(path.resolve(dist, "index.html")));
   files.use(express.static(path.resolve(dist)));
   const server = files.listen(0, "127.0.0.1");
   let browser;

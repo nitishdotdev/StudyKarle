@@ -248,5 +248,13 @@ module.exports = {
     maxResendAttempts: Number(process.env.OTP_MAX_RESEND) || 3,
   },
 
+  turnstile: {
+    secretKey: process.env.TURNSTILE_SECRET_KEY || "",
+    allowedHostnames: (process.env.TURNSTILE_ALLOWED_HOSTNAMES || "studykarle.me,www.studykarle.me")
+      .split(",")
+      .map((hostname) => hostname.trim().toLowerCase())
+      .filter(Boolean),
+  },
+
   isProduction: isProduction,
 };

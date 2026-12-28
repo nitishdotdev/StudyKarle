@@ -7,6 +7,7 @@ import { useToast } from "../context/ToastContext";
 import { firstInvalidField, focusField } from "../utils/formValidation";
 import * as authApi from "../api/authApi";
 import LoginImage from "../assets/illustrations/login.png";
+import TurnstileChallenge from "../components/auth/TurnstileChallenge";
 
 function Icon({ name, className = "" }) {
   return (
@@ -36,6 +37,8 @@ export default function ForgotPasswordPage() {
   const [resendTimer, setResendTimer] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   if (!loading && isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
@@ -67,10 +70,14 @@ export default function ForgotPasswordPage() {
       focusField(firstInvalidField(next));
       return;
     }
+    if (import.meta.env.VITE_TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error("Complete the security check before requesting a reset code.");
+      return;
+    }
 
     setSubmitting(true);
     authApi
-      .requestPasswordReset({ email: email })
+      .requestPasswordReset({ email: email }, turnstileToken)
       .then(function (data) {
         toast.success(data.message || "If an eligible account exists, a reset code has been sent.");
         setStep(2);
@@ -81,6 +88,8 @@ export default function ForgotPasswordPage() {
       })
       .finally(function () {
         setSubmitting(false);
+        setTurnstileToken("");
+        setTurnstileReset((value) => value + 1);
       });
   }
 
@@ -115,9 +124,13 @@ export default function ForgotPasswordPage() {
 
   function handleResend() {
     if (resendTimer > 0 || submitting) return;
+    if (import.meta.env.VITE_TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error("Complete the security check before requesting another code.");
+      return;
+    }
     setSubmitting(true);
     authApi
-      .resendPasswordReset({ email: email })
+      .resendPasswordReset({ email: email }, turnstileToken)
       .then(function (data) {
         toast.success(data.message || "If an eligible account exists, a new code has been sent.");
         startResendTimer();
@@ -127,6 +140,8 @@ export default function ForgotPasswordPage() {
       })
       .finally(function () {
         setSubmitting(false);
+        setTurnstileToken("");
+        setTurnstileReset((value) => value + 1);
       });
   }
 
@@ -186,6 +201,7 @@ export default function ForgotPasswordPage() {
             autoComplete="email"
             required
           />
+          <TurnstileChallenge action="auth_forgot_password" token={turnstileToken} onToken={setTurnstileToken} resetKey={turnstileReset} />
           <Button type="submit" loading={submitting} className="w-full">
             {submitting ? "Sending code..." : "Send reset code"}
           </Button>
@@ -233,6 +249,9 @@ export default function ForgotPasswordPage() {
             {submitting ? "Verifying..." : "Verify code"}
           </Button>
           <div className="text-center">
+            {resendTimer === 0 && (
+              <TurnstileChallenge action="auth_resend_password" token={turnstileToken} onToken={setTurnstileToken} resetKey={turnstileReset} />
+            )}
             <button
               type="button"
               onClick={handleResend}

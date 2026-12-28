@@ -8,6 +8,7 @@ import useDraft from "../../hooks/useDraft";
 import { useToast } from "../../context/ToastContext";
 import { firstInvalidField, focusField, mergeServerFieldErrors, validateLogin } from "../../utils/formValidation";
 import { clearReturnTo, isSafeReturnPath, readReturnTo } from "../../utils/sessionReturn";
+import TurnstileChallenge from "./TurnstileChallenge";
 
 export default function LoginForm({ redirectTo: requestedReturn }) {
   const { login } = useAuth();
@@ -18,6 +19,8 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const draft = useDraft("login", { email: form.email }, setForm);
 
   const from = location.state && location.state.from;
@@ -57,8 +60,12 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
       focusField(firstInvalidField(next));
       return;
     }
+    if (import.meta.env.VITE_TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error("Complete the security check before signing in.");
+      return;
+    }
     setSubmitting(true);
-    login(form)
+    login(form, turnstileToken)
       .then(function () {
         draft.discard();
         clearReturnTo();
@@ -76,6 +83,8 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
       })
       .finally(function () {
         setSubmitting(false);
+        setTurnstileToken("");
+        setTurnstileReset((value) => value + 1);
       });
   }
 
@@ -139,6 +148,7 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
             </button>
           </div>
         </div>
+        <TurnstileChallenge action="auth_login" token={turnstileToken} onToken={setTurnstileToken} resetKey={turnstileReset} />
         <Button type="submit" fullWidth loading={submitting}>
           {submitting ? "Signing in..." : "Login"}
         </Button>

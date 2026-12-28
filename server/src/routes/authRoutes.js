@@ -1,5 +1,7 @@
 const express = require("express");
 const authController = require("../controllers/authController");
+const env = require("../config/env");
+const { createTurnstileMiddleware } = require("../middleware/turnstile");
 const authenticate = require("../middleware/authenticate");
 const validate = require("../middleware/validate");
 const {
@@ -27,6 +29,12 @@ const {
 } = require("../validators/otpValidators");
 
 const router = express.Router();
+const turnstile = (action) => createTurnstileMiddleware({
+  required: env.isProduction,
+  secretKey: env.turnstile.secretKey,
+  expectedHostnames: env.turnstile.allowedHostnames,
+  action: action,
+});
 
 router.post(
   "/request-otp",
@@ -34,6 +42,7 @@ router.post(
   otpRequestLimiter,
   requestOtpValidator,
   validate,
+  turnstile("auth_request_otp"),
   authController.requestOtp
 );
 
@@ -52,10 +61,11 @@ router.post(
   sensitiveActionLimiter,
   resendOtpValidator,
   validate,
+  turnstile("auth_resend_otp"),
   authController.resendOtp
 );
 
-router.post("/signup", authIpLimiter, authController.signup);
+router.post("/signup", authIpLimiter, turnstile("auth_signup"), authController.signup);
 
 router.post(
   "/login",
@@ -63,6 +73,7 @@ router.post(
   authLimiter,
   loginValidator,
   validate,
+  turnstile("auth_login"),
   authController.login
 );
 
@@ -72,6 +83,7 @@ router.post(
   otpRequestLimiter,
   requestPasswordResetValidator,
   validate,
+  turnstile("auth_forgot_password"),
   authController.requestPasswordReset
 );
 
@@ -81,6 +93,7 @@ router.post(
   sensitiveActionLimiter,
   requestPasswordResetValidator,
   validate,
+  turnstile("auth_resend_password"),
   authController.resendPasswordReset
 );
 

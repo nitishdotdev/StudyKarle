@@ -1,7 +1,11 @@
 import axiosClient from "./axiosClient";
 
-export function requestOtp(payload) {
-  return axiosClient.post("/auth/request-otp", payload).then(function (res) {
+function turnstileConfig(token) {
+  return { headers: token ? { "cf-turnstile-response": token } : {} };
+}
+
+export function requestOtp(payload, token) {
+  return axiosClient.post("/auth/request-otp", payload, turnstileConfig(token)).then(function (res) {
     return res.data.data;
   });
 }
@@ -12,14 +16,14 @@ export function verifyOtp(payload) {
   });
 }
 
-export function resendOtp(payload) {
-  return axiosClient.post("/auth/resend-otp", payload).then(function (res) {
+export function resendOtp(payload, token) {
+  return axiosClient.post("/auth/resend-otp", payload, turnstileConfig(token)).then(function (res) {
     return res.data.data;
   });
 }
 
-export function login(payload) {
-  return axiosClient.post("/auth/login", payload).then(function (res) {
+export function login(payload, token) {
+  return axiosClient.post("/auth/login", payload, turnstileConfig(token)).then(function (res) {
     return res.data.data;
   });
 }
@@ -47,15 +51,15 @@ export function fetchCurrentUser() {
   return inFlightCurrentUser;
 }
 
-export function requestPasswordReset(payload) {
-  return axiosClient.post("/auth/forgot-password", payload).then(function (res) {
+export function requestPasswordReset(payload, token) {
+  return axiosClient.post("/auth/forgot-password", payload, turnstileConfig(token)).then(function (res) {
     return res.data.data;
   });
 }
 
-export function resendPasswordReset(payload) {
+export function resendPasswordReset(payload, token) {
   return axiosClient
-    .post("/auth/forgot-password/resend", payload)
+    .post("/auth/forgot-password/resend", payload, turnstileConfig(token))
     .then(function (res) {
       return res.data.data;
     });

@@ -8,6 +8,7 @@ import useAuth from "../../hooks/useAuth";
 import useDraft from "../../hooks/useDraft";
 import { useToast } from "../../context/ToastContext";
 import { firstInvalidField, focusField, mergeServerFieldErrors, validateSignup } from "../../utils/formValidation";
+import TurnstileChallenge from "./TurnstileChallenge";
 
 export default function SignupForm({ redirectTo }) {
   const { requestOtp, verifyOtp, resendOtp } = useAuth();
@@ -20,6 +21,8 @@ export default function SignupForm({ redirectTo }) {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const draft = useDraft("signup", { name: form.name, email: form.email }, setForm);
 
   function handleChange(e) {
@@ -53,9 +56,13 @@ export default function SignupForm({ redirectTo }) {
       focusField(firstInvalidField(next));
       return;
     }
+    if (import.meta.env.VITE_TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error("Complete the security check before continuing.");
+      return;
+    }
 
     setSubmitting(true);
-    requestOtp(form)
+    requestOtp(form, turnstileToken)
       .then(function (data) {
         toast.success(data.message || "Verification code sent to your email");
         setStep(2);
@@ -72,6 +79,8 @@ export default function SignupForm({ redirectTo }) {
       })
       .finally(function () {
         setSubmitting(false);
+        setTurnstileToken("");
+        setTurnstileReset((value) => value + 1);
       });
   }
 
@@ -106,9 +115,13 @@ export default function SignupForm({ redirectTo }) {
 
   function handleResendOtp() {
     if (resendTimer > 0) return;
+    if (import.meta.env.VITE_TURNSTILE_SITE_KEY && !turnstileToken) {
+      toast.error("Complete the security check before requesting another code.");
+      return;
+    }
 
     setSubmitting(true);
-    resendOtp({ email: form.email })
+    resendOtp({ email: form.email }, turnstileToken)
       .then(function (data) {
         toast.success("New code sent. Remaining attempts: " + data.remainingAttempts);
         startResendTimer();
@@ -118,6 +131,8 @@ export default function SignupForm({ redirectTo }) {
       })
       .finally(function () {
         setSubmitting(false);
+        setTurnstileToken("");
+        setTurnstileReset((value) => value + 1);
       });
   }
 
@@ -180,6 +195,7 @@ export default function SignupForm({ redirectTo }) {
             autoComplete="new-password"
             required
           />
+          <TurnstileChallenge action="auth_request_otp" token={turnstileToken} onToken={setTurnstileToken} resetKey={turnstileReset} />
           <Button type="submit" loading={submitting} className="w-full">
             {submitting ? "Sending code..." : "Continue"}
           </Button>
@@ -228,6 +244,9 @@ export default function SignupForm({ redirectTo }) {
         {submitting ? "Verifying..." : "Verify & Create Account"}
       </Button>
       <div className="text-center">
+        {resendTimer === 0 && (
+          <TurnstileChallenge action="auth_resend_otp" token={turnstileToken} onToken={setTurnstileToken} resetKey={turnstileReset} />
+        )}
         <button
           type="button"
           onClick={handleResendOtp}

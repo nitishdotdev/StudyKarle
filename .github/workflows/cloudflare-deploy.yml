@@ -35,7 +35,12 @@ jobs:
         working-directory: client
         env:
           VITE_API_URL: /api
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
+          if [[ "${{ inputs.target }}" == "production" && -z "$VITE_TURNSTILE_SITE_KEY" ]]; then
+            echo "TURNSTILE_SITE_KEY repository variable is required for production."
+            exit 1
+          fi
           npm ci
           npm run build
           npm run cf:check

@@ -99,16 +99,16 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(function (payload) {
-    return authApi.login(payload).then(function (data) {
+  const login = useCallback(function (payload, turnstileToken) {
+    return authApi.login(payload, turnstileToken).then(function (data) {
       setUser(data);
       return data;
     });
   }, []);
 
   // OTP-based signup methods
-  const requestOtp = useCallback(function (payload) {
-    return authApi.requestOtp(payload);
+  const requestOtp = useCallback(function (payload, turnstileToken) {
+    return authApi.requestOtp(payload, turnstileToken);
   }, []);
 
   const verifyOtp = useCallback(function (payload) {
@@ -118,8 +118,8 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const resendOtp = useCallback(function (payload) {
-    return authApi.resendOtp(payload);
+  const resendOtp = useCallback(function (payload, turnstileToken) {
+    return authApi.resendOtp(payload, turnstileToken);
   }, []);
 
   const logout = useCallback(function () {

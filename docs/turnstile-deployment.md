@@ -9,8 +9,8 @@ Record the replacement Worker UUID for recovery. Verify the login form and priva
 API responses before pinning AUTH_APPLICATION_REVISION on Render to the same full
 main SHA with auto deploy off. Review changed routes, CI and rollback compatibility
 before every pin. Deploy once and verify the actual SHA, database reads, session
-handling, and protected access. On failure restore Render 617b03170cc3b995b529a536dbe8afe392cf5140
-with its existing OAuth/session settings and Worker 1254512d-67d3-48d6-baca-d1e0a3ee9ea9.
+handling, and protected access. On failure restore Render 76cfbaa812f2941189b62201d02a5be469babb0d
+with its existing OAuth/session settings and Worker da86ae87-644c-4eb3-9239-a4e811605fb0.
 
 For mandatory activation use the signed production procedure above with the new
 rollback pair. Remove the application pin when saving enforcement configuration.

@@ -54,10 +54,15 @@ async function qualify(env, tokens, provider = fetch, pause = ms=>new Promise(re
 }
 async function main(env) {
   const git = (...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
-  requirePass(!process.stdin.isTTY && !env.CI && git('rev-parse','HEAD')===env.RENDER_GIT_COMMIT);
+  requirePass(require('node:fs').fstatSync(0).isFIFO() && !env.CI && git('rev-parse','HEAD')===env.RENDER_GIT_COMMIT);
   requirePass(!git('status','--porcelain'));
   const lines = createInterface({input:process.stdin,terminal:false});
-  const result = await qualify(env,lines[Symbol.asyncIterator]());
+  const tokens = lines[Symbol.asyncIterator]();
+  const source = JSON.parse((await tokens.next()).value);
+  checkSource(source,env);
+  const started = Date.now();
+  const result = await qualify(env,tokens);
+  requirePass(git('rev-parse','HEAD')===result.revision && !git('status','--porcelain'));
   // Human checks need a separate, explicit operator attestation for this revision.
   const review = JSON.parse(require('node:fs').readFileSync(env.AUTH_REVIEW_FILE,'utf8'));
   requirePass(review.revision === result.revision && review.config === result.config &&
@@ -66,7 +71,7 @@ async function main(env) {
     requirePass(review[check] === true);
     result.passed[check]=true;
   }
-  const raw = Buffer.from(JSON.stringify({...result,at:Date.now(),schema:1,
+  const raw = Buffer.from(JSON.stringify({...result,at:Math.min(started,review.at),schema:1,
     service:'srv-dcp0bl4s728c73akfsr0',previousBackend:review.previousBackend,
     previousWorker:review.previousWorker}));
   const bundle = {AUTH_RELEASE_EVIDENCE:raw.toString('base64'),
@@ -74,7 +79,10 @@ async function main(env) {
   gate({...env,...bundle,AUTH_ACTIVATION:'enforce'},true);
   writeFileSync(env.AUTH_OUTPUT_FILE,JSON.stringify(bundle),{mode:0o600,flag:'wx'});
 }
-module.exports = {qualify};
+function checkSource(source,env) {
+  requirePass(source.site === env.TURNSTILE_SITE_KEY && source.origin === 'https://www.studykarle.me');
+}
+module.exports = {qualify,checkSource};
 if (require.main === module) main(process.env).catch(()=>{
   console.error('Canary failed. No activation authorized.'); process.exit(1);
 });

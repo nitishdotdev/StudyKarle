@@ -41,7 +41,7 @@ function gate(env, backend, now = Date.now(), restart = false) {
   // Render builds must qualify afresh. Restarting an unchanged qualified build must
   // not take login down when its original deployment window closes.
   requirePass(restart || now - record.at <= 3600000);
-  requirePass(/^[0-9a-f-]{36}$/.test(record.previousWorker || '') &&
+  requirePass(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(record.previousWorker || '') &&
     /^[0-9a-f]{40}$/.test(record.previousBackend || ''));
   return record;
 }

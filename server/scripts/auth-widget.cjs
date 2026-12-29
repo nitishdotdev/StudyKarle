@@ -17,6 +17,7 @@ async function run() {
     requirePass(new URL(page.url()).origin === origin);
     // Never change the public app. Render a single widget in this isolated tab.
     await page.addScriptTag({url:'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'});
+    process.stdout.write(JSON.stringify({site,origin})+'\n');
     for (const action of ['auth_login',...actions,'auth_login','auth_login']) {
       const value = await page.evaluate(({site,action,origin})=>new Promise((resolve,reject)=>{
         if (location.origin !== origin) return reject();

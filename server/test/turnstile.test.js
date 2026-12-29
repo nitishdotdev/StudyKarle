@@ -130,7 +130,7 @@ test("activation requires fresh signed evidence for this candidate and configura
     AUTH_RELEASE_PUBLIC_KEY:Buffer.from(publicKey.export({type:"spki",format:"pem"})).toString("base64"),
   };
   const record = {...binding(env,true),schema:1,service:"srv-dcp0bl4s728c73akfsr0",at:Date.now(),
-    previousBackend:"b".repeat(40),previousWorker:"c".repeat(36),
+    previousBackend:"b".repeat(40),previousWorker:"cccccccc-cccc-cccc-cccc-cccccccccccc",
     passed:Object.fromEntries(checks.map(k=>[k,true]))};
   function issue() {
     const raw = Buffer.from(JSON.stringify(record));
@@ -195,4 +195,13 @@ test("canary requires six genuine action matches and provider-confirmed expiry a
     if (broken) await assert.rejects(check);
     else assert.equal(Object.keys((await check).passed).length,14);
   }
+});
+
+test("canary refuses mismatched widget settings", () => {
+  const {checkSource} = require("../scripts/auth-canary.cjs");
+  const env = {TURNSTILE_SITE_KEY:"fixture"};
+  const source = {site:"fixture",origin:"https://www.studykarle.me"};
+  checkSource(source,env);
+  assert.throws(()=>checkSource({...source,site:"other"},env));
+  assert.throws(()=>checkSource({...source,origin:"https://example.com"},env));
 });

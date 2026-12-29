@@ -21,7 +21,7 @@ function catalogView(data, ids) {
     if (!node) return null;
     const { name, kind, mimeType, sizeBytes, modifiedTime, depth, slug, hasCdnThumbnail, academicYear, path } = node;
     return { nodeId: mappedId(node.nodeId, ids), name, kind, mimeType, sizeBytes, modifiedTime,
-      depth, slug, hasCdnThumbnail, academicYear, ...(path !== undefined && { path }) };
+      depth, slug, hasCdnThumbnail, academicYear, ...(node.hasGuestThumbnail === true ? { hasGuestThumbnail: true } : {}), ...(path !== undefined && { path }) };
   }
   return {
     ...(data.node && { node: nodeView(data.node) }),

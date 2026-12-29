@@ -111,6 +111,9 @@ function Card({ children, className }) {
 function PaymentDisclosure({ price }) {
   return (
     <section aria-label="Important information" className="text-body-sm">
+      <p className="mt-3 leading-relaxed text-text-secondary">
+        {"For educational and reference purposes only. View-only access; original PDF downloads and direct Google Drive access are not included. Rights in third-party materials remain with their respective rights holders."}
+      </p>
       <details>
         <summary className="min-h-[44px] cursor-pointer py-3 font-semibold text-primary">
           Viewing rights, educational use and content removal

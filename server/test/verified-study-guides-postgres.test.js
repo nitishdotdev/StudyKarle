@@ -85,7 +85,7 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     assert.ok(sitemap.includes("<loc>" + site + seo.path + "</loc>"));
     assert.match(html, /content="index, follow/);
     assert.doesNotMatch(html, /drive\.google\.com|googleusercontent\.com|\/api\/drive|\/drive\/file/);
-    if (target.kind === "folder" && ["coa", "ds", "dstl"].includes(target.slug)) {
+    if (target.kind === "folder" && ["coa", "ds", "dstl", "m4"].includes(target.slug)) {
       assert.equal(seo.studySections, undefined, "No optional guide metadata on compact subject folders");
       const original = require("../src/services/aktuCatalogContent")[target.id].answer;
       assert.equal(seo.answer, original + " You can browse the resource catalog before paying. Protected files require approved StudyKarle access.");
@@ -141,14 +141,6 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
       assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
       assert.ok(html.includes('href="/explore/f/' + opaque("1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7") + '/ds">Open Data Structures subject resources</a>'));
     }
-    if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
-    if (target.slug === "m4") {
-      assert.match(html, /Fourier transforms in Module 2/);
-      const practice = seo.studySections.find((section) => section.heading === "Mathematics IV Module 1 practice: a first-order PDE");
-      assert.match(practice?.text ?? "", /StudyKarle practice example\. This is not a past-paper solution\./);
-      assert.match(html, /Mathematics IV Module 1 practice: a first-order PDE[\s\S]+z\(x, y\) = \(y − 2x\)²/);
-      assert.equal(practice?.links?.length ?? 0, 0);
-    }
     if (target.slug === "tc") assert.match(html, /not past university papers/);
     if (target.slug.includes("quantum")) assert.match(html, /older AKTU KCS302/);
   }
@@ -181,13 +173,13 @@ test("old slugs still redirect once, and replaced or moved files cannot inherit 
 });
 
 test("a moved exam paper cannot stay linked under the old subject", async () => {
-  const id = "1nnTWbQhIJ2EL-552kBDy8FNtsRNdmaTW";
+  const id = "1wXzboRYbkBCuJEt0r-auVJzUI4SkTzFF";
   const file = () => db("drive_nodes").where("drive_id", id);
   try {
     await file().update({ parent_drive_id: "1Cm35XzybZTvWEv1MVezxxnHDtq4e4QLo" });
-    const html = await (await fetch(origin + "/seo/folder/" + opaque("13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX") + "/m4")).text();
-    assert.doesNotMatch(html, /Mathematics IV past papers|<h2>Which Mathematics IV paper/);
-    assert.match(html, /<h2>Plan your revision/);
+    const html = await (await fetch(origin + "/seo/folder/" + opaque("11nTiupTAjO10IvyO4oJL039VWDjGzK2h") + "/quesn")).text();
+    assert.doesNotMatch(html, /2023–24 · BCS301|<h2>DS PYQs by exam session/);
+    assert.match(html, /<h2>Extra practice, not exam papers/);
   } finally { await file().update(fixtures.get(id)); }
 });
 
@@ -195,7 +187,7 @@ test("a moved exam paper cannot stay linked under the old subject", async () => 
 test("a related-items lookup failure leaves the existing public catalog available", async (t) => {
   const model = require("../src/models/driveNodeModel");
   const seo = require("../src/services/resourceSeoService");
-  const data = await seo.lookup("folder", "13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX");
+  const data = await seo.lookup("folder", "11nTiupTAjO10IvyO4oJL039VWDjGzK2h");
   const lookup = t.mock.method(model, "findByIds", async () => { throw new Error("synthetic read error"); });
   assert.deepEqual(await seo.metadataForPage(data), seo.pageMetadata(data));
   assert.equal(lookup.mock.callCount(), 1);

@@ -114,7 +114,7 @@ const records = [
       {
         heading: "Extra practice, not exam papers",
         links: [
-          [ds, "Try the original BCS301 circular queue exercise"],
+          [ds, "Open Data Structures subject resources"],
           [dsNotes, "Data Structures notes"],
           [pdf("1FdN9HkooGAcn7ZPmF-oTFBgQ5md1n1Nf", "important-numericals-and-programs-pdf", dsQuestions, "2026-12-02T06:32:47.300Z"), "Numericals and programs"],
           [{ id: "1-tRGaVcOP4qbe1fplf0gjs9azaDRmxFK", slug: "question-bank", parent: dsQuestions, kind: "file", modified: "2026-12-02T06:32:48.565Z", format: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, "DS question bank"],

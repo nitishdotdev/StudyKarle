@@ -80,12 +80,23 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     const html = await response.text();
     const url = origin + "/api/public/library/" + (target.kind === "folder" ? "nodes/" : "files/") + opaque(target.id);
     const { data: { seo } } = await (await fetch(url)).json();
-    assert.equal(seo.studySections?.length, sections.length, target.slug);
     assert.equal((html.match(/<h1>/g) || []).length, 1);
     assert.ok(html.includes('<link rel="canonical" href="' + site + seo.path + '"'));
     assert.ok(sitemap.includes("<loc>" + site + seo.path + "</loc>"));
     assert.match(html, /content="index, follow/);
     assert.doesNotMatch(html, /drive\.google\.com|googleusercontent\.com|\/api\/drive|\/drive\/file/);
+    if (target.kind === "folder" && ["coa", "ds", "dstl"].includes(target.slug)) {
+      assert.equal(seo.studySections, undefined, "No optional guide metadata on compact subject folders");
+      assert.ok(seo.answer && html.includes(seo.answer), "Keep the compact introduction");
+      assert.match(html, /<h2>Resources in this folder<\/h2>/);
+      assert.doesNotMatch(html, /Jump to all resources|<div data-study-guide|id="folder-contents"/);
+      for (const section of sections) assert.ok(!html.includes("<h2>" + section.heading + "</h2>"));
+      assert.ok(!html.includes(worksheetUrl));
+      assert.ok(html.includes('<h1>' + seo.heading + '</h1>'));
+      assert.ok(html.includes('<ul class="items">'));
+      continue;
+    }
+    assert.equal(seo.studySections?.length, sections.length, target.slug);
     assert.equal(seo.studySections.filter(s => s.source).length,
       target.kind === "folder" && target.slug !== "sem-1-physics-group" ? 1 : 0);
     for (const section of seo.studySections) {
@@ -124,31 +135,11 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
       assert.equal(seo.studySections[0].links.length, 5);
       assert.ok(!sitemap.includes(opaque("1Ve0eHIATYSsfDBD8iHJqJdG2fZDyuLBR") + "/notes</loc>"));
     }
-    if (target.slug === "coa") {
-      assert.match(html, /<h1>AKTU Computer Organization and Architecture \(COA, BCS302\) Notes and PYQs<\/h1>/);
-      assert.match(html, /BCS302 is Computer Organization and Architecture \(COA\), a Semester 3 theory course/);
-      assert.match(html, /BCS352 is the separate COA lab/);
-      assert.equal(seo.studySections[0].links.length, 5);
-      assert.match(html, /BCS302 Unit 4 practice: trace direct-mapped cache hits[\s\S]+Answer: miss, hit, miss, miss, hit, miss\./);
-      assert.doesNotMatch(html, /2025/);
-    }
-    if (target.slug === "ds") {
-      assert.match(html, /BCS301 revision roadmap/);
-      assert.match(html, /BCS301 Unit 2 practice: trace a circular queue[\s\S]+Answer: 56, 78, 90, 21 in that order\./);
-      assert.ok(html.includes('href="/explore/f/' + opaque("11nTiupTAjO10IvyO4oJL039VWDjGzK2h") + '/quesn">Choose a Data Structures exam paper'));
-      assert.doesNotMatch(html, /2022–23/);
-    }
     if (target.slug === "quesn") {
       assert.match(html, /2023–24 · BCS301[\s\S]+2022–23 · KCS301/);
-      assert.ok(html.includes('href="/explore/f/' + opaque("1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7") + '/ds">Try the original BCS301 circular queue exercise</a>'));
+      assert.ok(html.includes('href="/explore/f/' + opaque("1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7") + '/ds">Open Data Structures subject resources</a>'));
     }
     if (target.slug === "m4") assert.match(html, /BAS303[\s\S]+BAS403[\s\S]+not worked solutions/);
-    if (target.slug === "dstl") {
-      assert.match(html, /groups and rings in Unit 4/);
-      const revision = seo.studySections.find((section) => section.heading === "Revision by topic");
-      assert.match(revision?.text ?? "", /Original Unit 1 practice:[^<]+4 and 6 are incomparable/);
-      assert.match(html, /Original Unit 1 practice:[^<]+Their meet is 2 \(greatest lower bound\), and their join is 12 \(least upper bound\)\./);
-    }
     if (target.slug === "m4") {
       assert.match(html, /Fourier transforms in Module 2/);
       const practice = seo.studySections.find((section) => section.heading === "Mathematics IV Module 1 practice: a first-order PDE");
@@ -157,10 +148,9 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
       assert.equal(practice?.links?.length ?? 0, 0);
     }
     if (target.slug === "tc") assert.match(html, /not past university papers/);
-    if (target.slug === "dstl") assert.match(html, /2025–26 · BCS303[\s\S]+2024–25 · BCS303/);
     if (target.slug.includes("quantum")) assert.match(html, /older AKTU KCS302/);
   }
-  assert.equal(publicWorksheetLinks, 1);
+  assert.equal(publicWorksheetLinks, 0);
   const worksheet = await fetch(origin + worksheetPath);
   assert.equal(worksheet.status, 200);
   assert.equal(worksheet.headers.get("x-robots-tag"), "noindex, follow");
@@ -189,13 +179,13 @@ test("old slugs still redirect once, and replaced or moved files cannot inherit 
 });
 
 test("a moved exam paper cannot stay linked under the old subject", async () => {
-  const id = "1E900jjD6CU-2hcOeCEDjc0jcIyLZkiGv";
+  const id = "1nnTWbQhIJ2EL-552kBDy8FNtsRNdmaTW";
   const file = () => db("drive_nodes").where("drive_id", id);
   try {
     await file().update({ parent_drive_id: "1Cm35XzybZTvWEv1MVezxxnHDtq4e4QLo" });
-    const html = await (await fetch(origin + "/seo/folder/" + opaque("1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9") + "/dstl")).text();
-    assert.doesNotMatch(html, /2025–26 · BCS303|<h2>DSTL previous-year/);
-    assert.match(html, /<h2>Revision by topic/);
+    const html = await (await fetch(origin + "/seo/folder/" + opaque("13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX") + "/m4")).text();
+    assert.doesNotMatch(html, /Mathematics IV past papers|<h2>Which Mathematics IV paper/);
+    assert.match(html, /<h2>Plan your revision/);
   } finally { await file().update(fixtures.get(id)); }
 });
 
@@ -203,7 +193,8 @@ test("a moved exam paper cannot stay linked under the old subject", async () => 
 test("a related-items lookup failure leaves the existing public catalog available", async (t) => {
   const model = require("../src/models/driveNodeModel");
   const seo = require("../src/services/resourceSeoService");
-  const data = await seo.lookup("folder", "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9");
-  t.mock.method(model, "findByIds", async () => { throw new Error("synthetic read error"); });
+  const data = await seo.lookup("folder", "13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX");
+  const lookup = t.mock.method(model, "findByIds", async () => { throw new Error("synthetic read error"); });
   assert.deepEqual(await seo.metadataForPage(data), seo.pageMetadata(data));
+  assert.equal(lookup.mock.callCount(), 1);
 });

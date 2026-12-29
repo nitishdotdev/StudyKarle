@@ -72,15 +72,17 @@ module.exports = Object.freeze({
   },
   "1jnmNfXj4YcT0m2FO9iR1ypkWo0mMJOI7": {
     slug: "ds",
+    hideStudyGuide: true,
     label: "Data Structures (DS, BCS301)",
     heading: "AKTU Data Structures (DS, BCS301) Notes and PYQs",
     answer: "StudyKarle’s AKTU Semester 3 Data Structures (DS) collection includes notes, previous-year questions (PYQs), assignments and lab material. For exam practice, trace a search or sort by hand, then write down its time complexity and the assumptions that make it valid.",
   },
   "1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi": {
     slug: "coa",
+    hideStudyGuide: true,
     label: "Computer Organization and Architecture (COA, BCS302)",
     heading: "AKTU Computer Organization and Architecture (COA, BCS302) Notes and PYQs",
-    answer: "BCS302 is Computer Organization and Architecture (COA), a Semester 3 theory course in AKTU’s B.Tech CSE and allied scheme effective from 2023–24. BCS352 is the separate COA lab. Use the BCS302 syllabus and unit guide below before choosing practice questions.",
+    answer: "BCS302 is Computer Organization and Architecture (COA), a Semester 3 theory course in AKTU’s B.Tech CSE and allied scheme effective from 2023–24. BCS352 is the separate COA lab.",
   },
   "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9": {
     slug: "dstl",

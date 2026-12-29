@@ -1,7 +1,9 @@
 "use strict";
 
 const {createHash} = require("node:crypto");
-const {resolvePrivateDocumentPreview, permissionDigest, COMPLETE_PERMISSION_FIELDS} = require("./privateDocumentPreview");
+const {permissionDigest, COMPLETE_PERMISSION_FIELDS} = require("./privateDocumentPreview");
+const {getOfficeDriveReader} = require("./officeDriveClient");
+const {DERIVATIVE_LIMIT} = require("./nativePreviewPolicy");
 const {isHeld} = require("./academicReviewHold");
 const SLOT_TYPES = new Map([
   ["private-office-bfs-docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
@@ -26,13 +28,18 @@ function receipt(raw, alias, env) {
   const ids = [c.sourceFolderId,c.derivativeFolderId,c.rootId];
   if (!env.GOOGLE_DRIVE_FOLDER_ID || ids.some(id => !matches(ID,id) || reserved.includes(id)) ||
       new Set(ids).size !== ids.length || !matches(EMAIL,c.ownerEmail) ||
+      !matches(OWNER,c.ownerPermissionId) || !Array.isArray(c.folderAclSha256) || c.folderAclSha256.length !== 3 ||
+      c.folderAclSha256.some(digest=>!matches(SHA,digest)) ||
       !Array.isArray(c.entries) || c.entries.length !== SLOT_TYPES.size) return null;
   const aliases = new Set();
   for (const e of c.entries) {
     if (!isPilotAlias(e.slot) || aliases.has(e.slot) ||
         !matches(ID,e.sourceId) || !matches(ID,e.derivative?.id) ||
         [e.sourceId,e.derivative.id].some(id=>ids.includes(id) || reserved.includes(id)) ||
-        !matches(SHA,e.sourceSha256) || !matches(SHA,e.derivative.sha256) || !matches(VERSION,e.version)) return null;
+        !matches(SHA,e.sourceSha256) || !matches(SHA,e.derivative.sha256) ||
+        !matches(VERSION,e.version) || !matches(VERSION,e.derivative.version) ||
+        !Number.isSafeInteger(e.sourceSize) || e.sourceSize < 1 || e.sourceSize > ORIGINAL_LIMIT ||
+        !Number.isSafeInteger(e.derivative.size) || e.derivative.size < 5 || e.derivative.size > DERIVATIVE_LIMIT) return null;
     ids.push(e.sourceId,e.derivative.id);
     if (new Set(ids).size !== ids.length) return null;
     aliases.add(e.slot);
@@ -66,56 +73,51 @@ async function resolveAdminOfficePilot(user, alias, deps = {}) {
     if (!parsed) return null;
     const {c,e} = parsed;
     if ([e.sourceId,e.derivative.id,c.sourceFolderId,c.derivativeFolderId,c.rootId].some(deps.isHeld ?? isHeld)) return null;
-    const drive = deps.drive ?? require("./driveService").getDriveClient();
-    const request = {timeout:1200,retry:false,signal:AbortSignal.timeout(3000)};
-    const get = async (id, fields) => (await drive.files.get({fileId:id,fields},request)).data;
-    const [identity,root,src] = await Promise.all([
-      drive.about.get({fields:"user(permissionId,emailAddress)"},request),
-      get("root","id"),
-      get(e.sourceId,"id,name,mimeType,version,modifiedTime,parents,owners(permissionId),sha256Checksum,size,trashed,shared,driveId,capabilities(canDownload)")
+    const drive = deps.drive ?? getOfficeDriveReader(c,env);
+    if (!drive) return null;
+    const {rootId,ownerPermissionId:owner} = c;
+    const [identity,root] = await Promise.all([drive.identity(),drive.root()]);
+    if (identity?.permissionId !== owner || identity?.emailAddress?.toLowerCase() !== c.ownerEmail.toLowerCase() ||
+        root !== rootId) return null;
+
+    const ownedPrivate = (meta,id) => meta?.id === id && meta.trashed === false && meta.shared === false &&
+      meta.ownedByMe === true && !meta.driveId && meta.inheritedPermissionsDisabled !== true &&
+      meta.owners?.length === 1 && meta.owners[0]?.permissionId === owner;
+    const approvedParent = (meta,parent) => Array.isArray(meta.parents) &&
+      meta.parents.length === 1 && meta.parents[0] === parent;
+
+    // Independently pinned private topology; the Office transport cannot query
+    // the catalog grant or use an unselected ancestor as a content source.
+    const folders = [rootId,c.sourceFolderId,c.derivativeFolderId];
+    const entries = await Promise.all(folders.map(async id=>[
+      id, ...await Promise.all([drive.metadata(id),drive.acl(id)]),
+    ]));
+    for (const [id,meta,acl] of entries) {
+      if (!ownedPrivate(meta,id) || meta.mimeType !== FOLDER ||
+          (id === rootId ? meta.parents != null && (!Array.isArray(meta.parents) || meta.parents.length !== 0) :
+            !approvedParent(meta,rootId)) ||
+          permissionDigest(acl,owner,false) !== c.folderAclSha256[folders.indexOf(id)]) return null;
+    }
+    const [src,pdf,sourceAcl,pdfAcl] = await Promise.all([
+      drive.metadata(e.sourceId),drive.metadata(e.derivative.id),
+      drive.acl(e.sourceId),drive.acl(e.derivative.id),
     ]);
-    const owner = identity.data?.user?.permissionId;
-    if (!matches(OWNER,owner) || identity.data?.user?.emailAddress?.toLowerCase() !== c.ownerEmail.toLowerCase() || root?.id !== c.rootId ||
-        src?.id !== e.sourceId || src.version !== e.version || src.mimeType !== SLOT_TYPES.get(alias) ||
-        src.shared !== false || src.trashed !== false || src.driveId || src.owners?.length !== 1 ||
-        src.owners[0]?.permissionId !== owner ||
-        src.parents?.length !== 1 || src.parents[0] !== c.sourceFolderId ||
-        src.sha256Checksum !== e.sourceSha256 || src.capabilities?.canDownload !== true ||
-        !VERSION.test(src.size ?? "") || Number(src.size)>ORIGINAL_LIMIT ||
-        !Number.isFinite(Date.parse(src.modifiedTime))) return null;
-    const privateRoots = new Set([c.sourceFolderId,c.derivativeFolderId]);
-    if (!await separatedFromCatalog(env,privateRoots,c.rootId,get)) return null;
-    const privateFolderFlags = "id,mimeType,parents,trashed,shared,driveId,owners(permissionId)";
-    const getAcl = id => drive.permissions.list({fileId:id,pageSize:100,includePermissionsForView:"published",
-      fields: COMPLETE_PERMISSION_FIELDS},request);
-    const digests = new Map();
-    for(const id of privateRoots) {
-      const [meta,acl] = await Promise.all([
-        get(id,privateFolderFlags),
-        getAcl(id)
-      ]);
-      if (meta?.id !== id || meta.mimeType !== FOLDER || meta.shared !== false || meta.trashed !== false ||
-          meta.driveId || meta.parents?.length !== 1 || meta.parents[0] !== c.rootId ||
-          meta.owners?.length !== 1 || meta.owners[0]?.permissionId !== owner ||
-          !permissionDigest(acl.data,owner,false)) return null;
-      digests.set(id,permissionDigest(acl.data,owner,false));
-    }
-    const sourceAndRoot = [e.sourceId,c.rootId];
-    const acls = await Promise.all(sourceAndRoot.map(getAcl));
-    for (let i=0;i<acls.length;i++) {
-      const digest = permissionDigest(acls[i].data,owner,false);
-      if (!digest) return null;
-      digests.set(sourceAndRoot[i],digest);
-    }
-    const chain = [e.sourceId,c.sourceFolderId,c.rootId].map(id=>({id,aclSha256:digests.get(id)}));
+    if (!ownedPrivate(src,e.sourceId) || src.mimeType !== SLOT_TYPES.get(alias) || src.version !== e.version ||
+        src.isAppAuthorized !== true || src.capabilities?.canDownload !== true ||
+        !approvedParent(src,c.sourceFolderId) || src.size !== String(e.sourceSize) ||
+        src.sha256Checksum !== e.sourceSha256 || !Number.isFinite(Date.parse(src.modifiedTime)) ||
+        !permissionDigest(sourceAcl,owner,false)) return null;
+    if (!ownedPrivate(pdf,e.derivative.id) || pdf.mimeType !== "application/pdf" || pdf.version !== e.derivative.version ||
+        pdf.isAppAuthorized !== true || pdf.capabilities?.canDownload !== true ||
+        !approvedParent(pdf,c.derivativeFolderId) || pdf.size !== String(e.derivative.size) ||
+        pdf.sha256Checksum !== e.derivative.sha256 || !permissionDigest(pdfAcl,owner,false)) return null;
     const node={drive_id:e.sourceId,mime_type:src.mimeType,modified_time:src.modifiedTime,parent_drive_id:c.sourceFolderId};
-    const pdf=await (deps.resolve ?? resolvePrivateDocumentPreview)(node,{
-      folderId:c.derivativeFolderId,libraryId:c.sourceFolderId,reviewId:env.GOOGLE_COMMUNITY_REVIEW_FOLDER_ID,drive,
-      sourcePilot:JSON.stringify({ownerPermissionId:owner,
-        sources:[{sourceId:e.sourceId,version:e.version,chain,derivative:e.derivative}]})
-    });
-    if (pdf?.driveId !== e.derivative.id || pdf.sha256 !== e.derivative.sha256) return null;
-    return {node,pdf,original:{size:Number(src.size),sha256:e.sourceSha256}};
+    return {
+      node,pdf:{driveId:e.derivative.id,sha256:e.derivative.sha256,sizeBytes:e.derivative.size},
+      original:{size:e.sourceSize,sha256:e.sourceSha256},
+      readOriginal:()=>drive.read(e.sourceId,e.sourceSize),
+      readPreview:()=>drive.read(e.derivative.id,e.derivative.size),
+    };
   } catch { return null; }
   finally { outstanding--; }
 }

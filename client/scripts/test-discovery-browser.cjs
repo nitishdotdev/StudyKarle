@@ -1272,14 +1272,18 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     const isArtwork = request => illustrationPath.test(new URL(request.url()).pathname);
     page.on("request", request => {
       if (!isArtwork(request)) return;
-      requests.set(request, { finished: false, status: null, error: null });
+      let resolveTerminal;
+      const terminal = new Promise(resolve => { resolveTerminal = resolve; });
+      requests.set(request, { finished: false, status: null, error: null, terminal, resolveTerminal });
       diagnostics.push({ event: "request", resourceType: request.resourceType(), method: request.method() });
     });
     page.on("requestfailed", request => {
       if (!isArtwork(request)) return;
       const error = request.failure()?.errorText;
-      requests.get(request).error = error;
+      const attempt = requests.get(request);
+      attempt.error = error;
       diagnostics.push({ event: "failed", error });
+      attempt.resolveTerminal();
     });
     page.on("response", response => {
       if (!isArtwork(response.request())) return;
@@ -1288,10 +1292,35 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     });
     page.on("requestfinished", request => {
       if (!isArtwork(request)) return;
-      requests.get(request).finished = true;
+      const attempt = requests.get(request);
+      attempt.finished = true;
       diagnostics.push({ event: "finished" });
+      attempt.resolveTerminal();
     });
-    const assertArtworkTransfer = expected => {
+    const assertArtworkTransfer = async expected => {
+      if (expected) {
+        // The completed image can decode while Firefox's cancelled first attempt
+        // is still awaiting its terminal event. Observe each attempt explicitly;
+        // never treat an unresolved request as a cancellation or a completed transfer.
+        const deadline = Date.now() + 5000;
+        for (;;) {
+          const pending = [...requests.values()].filter(attempt => !attempt.finished && attempt.error === null);
+          if (!pending.length) break;
+          let timer;
+          try {
+            await Promise.race([
+              Promise.all(pending.map(attempt => attempt.terminal)),
+              new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error(
+                  "Unsettled artwork request at width " + width + " " + JSON.stringify(diagnostics)
+                )), Math.max(0, deadline - Date.now()));
+              }),
+            ]);
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+      }
       const message = "illustration transfers at width " + width + " " + JSON.stringify(diagnostics);
       const attempts = [...requests.values()];
       if (!expected) {
@@ -1350,7 +1379,7 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.equal(await illustration.isVisible(), width >= 768);
-    assertArtworkTransfer(width >= 768 ? 1 : 0);
+    await assertArtworkTransfer(width >= 768 ? 1 : 0);
     if (width >= 768) {
       const asset = await illustration.evaluate(node => ({ width: node.naturalWidth, height: node.naturalHeight, url: node.currentSrc }));
       assert.deepEqual([asset.width, asset.height], [541, 461]);
@@ -1363,7 +1392,7 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
       await (await loadAfterResize).finished();
       await illustration.waitFor();
       await illustration.evaluate(image => image.decode());
-      assertArtworkTransfer(1);
+      await assertArtworkTransfer(1);
       assert.ok(await email.isVisible());
     }
   }

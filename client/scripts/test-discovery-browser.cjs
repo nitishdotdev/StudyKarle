@@ -459,6 +459,42 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
   assert.match(writes[1][1], /fixture-quote/);
 });
 
+test("semester offer preserves status, availability and entitlement decisions", async (t) => {
+  const { page, writes } = await fixture(t, { student: true, mobile: true });
+  let offer = { amountRupees: 9, available: true, accessEndsAt: "2027-01-31T18:29:59Z" };
+  await page.route("**/api/payments/offer", route =>
+    route.fulfill({ json: { success: true, data: offer } }));
+  await page.route("**/api/payments/checkout", route =>
+    route.fulfill({ json: { success: true, data: { submitted: true, paymentReference: "SK-FIXTURE" } } }));
+  const visit = () => page.goto(origin + "/access?reason=PAYMENT_REQUIRED");
+  const action = page.getByRole("button", { name: "Continue to payment · ₹9" });
+  for (const [status, message] of [
+    ["none", /Pay ₹9 once/],
+    ["expired", /previous semester access has ended/],
+    ["rejected", /payment was not approved/],
+    ["revoked", /administrator removed your semester access/],
+  ]) {
+    offer.status = status;
+    await visit();
+    await page.getByText(message).waitFor();
+    await page.getByText("Access until 31 January 2027").waitFor();
+    await action.waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+  offer = { available: false, unavailableReason: "Checkout offline" };
+  await visit();
+  await page.getByText("Checkout offline").waitFor();
+  assert.equal(await action.count(), 0);
+  offer = { status: "pending" };
+  await visit();
+  await page.getByRole("heading", { name: "We have your payment proof" }).waitFor();
+  assert.equal(await action.count(), 0);
+  offer = { hasAccess: true };
+  await visit();
+  await page.waitForURL(origin + "/dashboard");
+  assert.deepEqual(writes, []);
+});
+
 for (const student of [false, true]) {
   for (const mobile of [false, true]) {
     test(`payment disclosure precedes payment for ${student ? "student" : "guest"} on ${mobile ? "mobile" : "desktop"}`, async (t) => {
@@ -478,6 +514,19 @@ for (const student of [false, true]) {
       await page.goto(origin + (student ? "/access" : "/access/guest?resource=" + file.nodeId));
       const disclosure = page.getByRole("region", { name: "Important information" });
       const payment = page.getByRole("button", { name: "Continue to payment · ₹9" });
+      await payment.waitFor();
+      const questions = page.getByRole("button", { name: "Questions" });
+      assert.equal(await questions.getAttribute("aria-expanded"), "false");
+      await questions.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await questions.getAttribute("aria-expanded"), "true");
+      await page.getByText("Is this a subscription?").waitFor();
+      await page.keyboard.press("Space");
+      assert.equal(await questions.getAttribute("aria-expanded"), "false");
+      await page.getByText(/Uploading a screenshot does not automatically unlock/).waitFor();
+      assert.equal(await page.getByRole("link", { name: "@nitishdotdev" }).getAttribute("href"),
+        "https://www.instagram.com/nitishdotdev/");
+      await page.locator("summary").filter({ hasText: "Viewing rights" }).click();
       await disclosure.waitFor();
       assert.match(await disclosure.innerText(), /Downloading original PDFs and direct Google Drive access are not included/);
       assert.match(await disclosure.innerText(), /Rights in third-party materials remain with their respective rights holders/);

@@ -15,12 +15,12 @@ export default function FaqAccordion({ title, items, defaultOpen }) {
         onClick={function () {
           setOpen(!open);
         }}
-        className="flex w-full min-h-[44px] cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left transition-colors duration-200 hover:bg-surface-low"
+        className="flex w-full min-h-[44px] cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left transition-colors duration-200 hover:bg-surface-low focus-visible:ring-inset motion-reduce:transition-none"
       >
-        <span className="font-headline-md text-headline-md text-text-primary">{title}</span>
+        <span className="text-headline-md text-text-primary">{title}</span>
         <span
           className={
-            "material-symbols-outlined shrink-0 text-text-muted text-[22px] transition-transform duration-200 motion-reduce:transition-none " +
+            "material-symbols-outlined shrink-0 text-text-secondary text-[22px] transition-transform duration-200 motion-reduce:transition-none " +
             (open ? "rotate-180" : "")
           }
           aria-hidden="true"

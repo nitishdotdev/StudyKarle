@@ -74,7 +74,17 @@ const TROUBLESHOOT_FAQ = [
   },
 ];
 
-function statusCopy(reason, status) {
+// Guests have no offer endpoint. Mirror the fixed paymentConfig price until checkout.
+const GUEST_PRICE_RUPEES = 9;
+
+function semesterEnd(value) {
+  const date = value && new Date(value);
+  return date && Number.isFinite(date.getTime())
+    ? date.toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" })
+    : "the configured semester end date";
+}
+
+function statusCopy(reason, status, price) {
   if (status === "pending" || reason === "PAYMENT_PENDING") {
     return "Payment verification is in progress. You will get access to protected files across all four years after an administrator approves your screenshot.";
   }
@@ -85,9 +95,9 @@ function statusCopy(reason, status) {
     return "An administrator removed your semester access. Contact support if you think this is a mistake.";
   }
   if (status === "expired" || reason === "PAYMENT_EXPIRED") {
-    return "Your previous semester access has ended. Pay ₹9 again for the current semester.";
+    return `Your previous semester access has ended. Pay ${price} again for the current semester.`;
   }
-  return "Pay ₹9 once to open protected notes, PDFs, question papers and worksheets across all four academic years until the current semester ends.";
+  return `Pay ${price} once to open protected notes, PDFs, question papers and worksheets across all four academic years until the current semester ends.`;
 }
 
 function Card({ children, className }) {
@@ -103,14 +113,14 @@ function Card({ children, className }) {
   );
 }
 
-function PaymentDisclosure() {
+function PaymentDisclosure({ price }) {
   return (
-    <section aria-label="Important information" className="mt-6 space-y-3 rounded-xl border border-border-subtle p-4 sm:p-5">
+    <section aria-label="Important information" className="my-4 space-y-3 rounded-xl border border-border-subtle p-4 sm:p-5">
       <h2 className="font-semibold text-text-primary">Important information</h2>
       <div>
         <h3 className="font-semibold text-text-primary">View-only access</h3>
         <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
-          Your ₹9 payment provides online viewing access to protected educational materials for the applicable access period. Downloading original PDFs and direct Google Drive access are not included.
+          Your {price} payment provides online viewing access to protected educational materials for the applicable access period. Downloading original PDFs and direct Google Drive access are not included.
         </p>
       </div>
       <div>
@@ -389,6 +399,7 @@ export default function AccessPage() {
     );
   }
 
+  const price = `₹${offer?.amountRupees ?? GUEST_PRICE_RUPEES}`;
   const available = offer ? offer.available : true;
   const persisted = !!(checkout && checkout.persisted);
 
@@ -399,29 +410,37 @@ export default function AccessPage() {
       ) : null}
       <div className="mx-auto max-w-5xl">
         {stage === "offer" ? (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
-            <div className="space-y-6 lg:col-span-7">
-              <Card className="p-6 sm:p-8">
-                <p className="text-label-sm font-semibold uppercase tracking-[0.14em] text-primary">
+          <>
+            <div className="grid gap-4 sm:gap-6 lg:grid-cols-[1.38fr_1fr]">
+              <Card className="flex min-w-0 flex-col items-start p-4 sm:p-6 xl:p-7">
+                <p className="rounded-lg bg-primary/5 px-3 py-1.5 text-label-sm font-semibold uppercase tracking-widest text-primary">
                   Semester access
                 </p>
-                <h1 className="mt-3 font-headline-xl text-headline-xl text-text-primary">
+                <h1 className="mt-4 text-headline-lg font-bold text-text-primary sm:text-headline-xl">
                   Get StudyKarle access
                 </h1>
-                <p className="mt-3 text-body-lg leading-relaxed text-text-secondary">
-                  {statusCopy(reason, offer && offer.status)}
+                <p className="mt-3 text-body-md text-text-secondary sm:text-body-lg">
+                  {statusCopy(reason, offer?.status, price)}
                 </p>
-                <div className="mt-8 flex items-baseline gap-3">
-                  <span className="font-headline-xl text-headline-xl text-text-primary">₹9</span>
-                  <span className="text-body-md leading-relaxed text-text-secondary">
-                    One-time payment for the current semester
+                <div className="mt-6 flex w-full flex-1 items-center gap-3 rounded-2xl border border-border-subtle bg-primary/[0.04] p-4 sm:gap-5 sm:p-6">
+                  <span className="text-headline-xl sm:text-5xl">{price}</span>
+                  <div className="border-l border-border-subtle pl-3 text-body-sm sm:pl-5 sm:text-body-md">
+                    <strong>One-time payment</strong>
+                    <p className="mt-1 text-text-secondary">For the current semester</p>
+                  </div>
+                  <span aria-hidden="true" className="material-symbols-outlined ml-auto !hidden !text-4xl text-primary sm:!block">
+                    description
                   </span>
                 </div>
-                <p className="mt-5 text-body-sm leading-relaxed text-text-secondary">
-                  Uploading a screenshot never unlocks materials automatically. An administrator
-                  reviews every payment.
+                <p className="mt-5 text-body-sm text-text-secondary">
+                  An administrator reviews each payment. Uploading a screenshot does not automatically unlock access.
                 </p>
-                <PaymentDisclosure />
+                <details className="w-full text-body-sm">
+                  <summary className="cursor-pointer py-3 font-semibold text-primary">
+                    Viewing rights, educational use and content removal
+                  </summary>
+                  <PaymentDisclosure price={price} />
+                </details>
                 {!available ? (
                   <p
                     className="mt-6 rounded-lg bg-error-container px-4 py-3 text-body-sm text-error"
@@ -430,68 +449,66 @@ export default function AccessPage() {
                     {offer.unavailableReason || "Checkout is temporarily unavailable."}
                   </p>
                 ) : isGuest && !resource ? (
-                  <Link to="/explore" className="mt-8 inline-flex">
-                    <Button className="w-full sm:w-auto" size="lg">
-                      Browse resources to pay
-                    </Button>
+                  <Link to="/explore" className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-lg bg-primary px-3 text-center text-label-md font-semibold text-white hover:bg-primary-container">
+                    Browse resources to pay
                   </Link>
                 ) : (
-                  <Button
-                    className="mt-8 w-full sm:w-auto"
-                    size="lg"
-                    onClick={handleStartPay}
-                    loading={busy}
-                  >
-                    Continue to payment · ₹9
+                  <Button className="mt-1 !px-2 sm:!px-6" fullWidth size="lg" onClick={handleStartPay} loading={busy}>
+                    Continue to payment · {price}
+                    {!busy && <span aria-hidden="true">→</span>}
                   </Button>
                 )}
+                <span role="status" className="sr-only">{busy ? "Preparing payment" : ""}</span>
               </Card>
+              <aside aria-label="Access details" className="grid gap-4 sm:gap-6">
+                <Card className="p-4 sm:p-6">
+                  <h2 className="font-headline-md text-headline-md text-text-primary">
+                    What is included
+                  </h2>
+                  <ul className="mt-3 space-y-2 text-body-md text-text-secondary">
+                    {[
+                      "Protected notes and PDFs across all four academic years",
+                      "Question papers and worksheets",
+                      "One payment covers every eligible protected file",
+                      `Access until ${semesterEnd(offer?.accessEndsAt)}`,
+                      "Browse the catalogue before you pay",
+                    ].map(function (item) {
+                      return (
+                        <li key={item} className="flex gap-3">
+                          <span
+                            className="material-symbols-outlined mt-0.5 text-status-success text-[20px]"
+                            aria-hidden="true"
+                          >
+                            check_circle
+                          </span>
+                          <span>{item}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+                <Card className="p-4 sm:p-6">
+                  <h2 className="font-headline-md text-headline-md text-text-primary">
+                    Honest preview policy
+                  </h2>
+                  <p className="mt-3 text-body-sm leading-relaxed text-text-secondary">
+                    Approved students can open PDFs in the StudyKarle viewer, including text
+                    selection and copying where supported. Downloading original PDFs and direct
+                    Google Drive access are not included.
+                  </p>
+                  <Link
+                    to={libraryPath}
+                    className="mt-2 inline-flex min-h-[44px] items-center text-primary font-semibold"
+                  >
+                    Browse the library <span aria-hidden="true" className="ml-2">→</span>
+                  </Link>
+                </Card>
+              </aside>
+            </div>
+            <div className="mt-4 sm:mt-6">
               <FaqAccordion title="Questions" items={OFFER_FAQ} />
             </div>
-            <aside className="space-y-6 lg:col-span-5">
-              <Card className="p-6 sm:p-7">
-                <h2 className="font-headline-md text-headline-md text-text-primary">
-                  What is included
-                </h2>
-                <ul className="mt-5 space-y-3.5 text-body-md leading-relaxed text-text-secondary">
-                  {[
-                    "Protected notes and PDFs across all four academic years",
-                    "Question papers and worksheets",
-                    "One payment covers every protected file",
-                    "Access until the configured semester end date",
-                    "Browse the catalogue before you pay",
-                  ].map(function (item) {
-                    return (
-                      <li key={item} className="flex gap-3">
-                        <span
-                          className="material-symbols-outlined mt-0.5 text-status-success text-[20px]"
-                          aria-hidden="true"
-                        >
-                          check_circle
-                        </span>
-                        <span>{item}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Card>
-              <Card className="p-6 sm:p-7">
-                <h2 className="font-headline-md text-headline-md text-text-primary">
-                  Honest preview policy
-                </h2>
-                <p className="mt-3 text-body-sm leading-relaxed text-text-secondary">
-                  Approved students can open PDFs in the StudyKarle viewer, including text
-                  selection and copy.
-                </p>
-                <Link
-                  to={libraryPath}
-                  className="mt-5 inline-flex min-h-[44px] items-center text-primary font-semibold"
-                >
-                  Browse the library
-                </Link>
-              </Card>
-            </aside>
-          </div>
+          </>
         ) : null}
 
         {stage === "pay" && checkout ? (
@@ -508,7 +525,7 @@ export default function AccessPage() {
                 <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
                   Pay, then tap I have paid — complete setup.
                 </p>
-                <PaymentDisclosure />
+                <PaymentDisclosure price={`₹${checkout.amountRupees}`} />
                 <div className="mt-8 flex flex-col items-start gap-8 sm:flex-row">
                   {checkout.qrDataUrl ? (
                     <img

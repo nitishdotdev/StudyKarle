@@ -575,6 +575,9 @@ for (const student of [false, true]) {
       const disclosure = page.getByRole("region", { name: "Important information" });
       const payment = page.getByRole("button", { name: "Continue to payment · ₹9" });
       await payment.waitFor();
+      const essentialNotice = disclosure.getByText("For educational and reference purposes only. View-only access; original PDF downloads and direct Google Drive access are not included. Rights in third-party materials remain with their respective rights holders.", { exact: true });
+      await essentialNotice.waitFor({ state: "visible" });
+      assert.ok((await essentialNotice.boundingBox()).y + (await essentialNotice.boundingBox()).height <= (await payment.boundingBox()).y);
       const questions = page.getByRole("button", { name: "Questions" });
       assert.equal(await questions.getAttribute("aria-expanded"), "false");
       await questions.focus();
@@ -597,6 +600,7 @@ for (const student of [false, true]) {
       await captureEvidence(page, `disclosure-${student ? "student" : "guest"}-${mobile ? "mobile" : "desktop"}-before`);
       await payment.click();
       await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
+      await essentialNotice.waitFor({ state: "visible" });
       await disclosure.waitFor();
       assert.equal(checkoutRequests, 1);
       const paymentControl = mobile

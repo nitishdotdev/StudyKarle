@@ -1811,10 +1811,15 @@ test("visible approved guest raster retries temporary contention without using a
     if(++attempts===1) return route.fulfill({status:429,headers:{"Retry-After":"15","X-Studykarle-Thumbnail-Deferred":"1"},contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg"/>'});
     return route.fulfill({contentType:"image/webp",body:Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64")});
   });
+  await page.route(origin + "/explore", async route=>{
+    const response=await route.fetch();
+    return route.fulfill({response,headers:{...response.headers(),"content-security-policy":"img-src 'self' data:"}});
+  });
   await page.goto(origin + "/explore");
   const card=page.getByRole("link",{name:/Fixture Notes\.pdf/});
   await card.scrollIntoViewIfNeeded();
-  await card.locator('img[src^="blob:"]').waitFor({timeout:22000});
+  await card.locator('img[src^="data:image/webp;base64,"]').waitFor({timeout:22000});
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('img[src^="data:image/webp;base64,"]')).some(img=>img.complete&&img.naturalWidth>0));
   assert.equal(attempts,2);
   assert.equal(await card.getAttribute("href"),"/access/guest?resource="+file.nodeId);
   assert.deepEqual(requests,Array(2).fill("/api/public/library/files/"+file.nodeId+"/thumbnail"));

@@ -41,15 +41,22 @@ export default function useVisiblePublicThumbnail(url) {
   useEffect(() => {
     if (!visible) return;
     const controller = new AbortController();
-    let src = null;
+    let reader = null;
     request(url, { signal: controller.signal }).then(blob => {
       if (!blob || controller.signal.aborted) return;
-      src = URL.createObjectURL(blob);
-      setImage({ ticket: visible, src });
-    });
+      // Only already-approved bounded raster bytes; data: is permitted by
+      // both catalog CSP variants, so no policy relaxation is needed.
+      reader = new FileReader();
+      reader.onload = () => {
+        const src = reader.result;
+        if (!controller.signal.aborted && typeof src === "string" &&
+            /^data:image\/(?:webp|jpeg|png);base64,/.test(src)) setImage({ ticket: visible, src });
+      };
+      reader.readAsDataURL(blob);
+    }).catch(() => { /* No image when conversion fails. */ });
     return () => {
       controller.abort();
-      if (src) URL.revokeObjectURL(src);
+      if (reader?.readyState === FileReader.LOADING) reader.abort();
       setImage(current => current?.ticket === visible ? null : current);
     };
   }, [url, visible]);

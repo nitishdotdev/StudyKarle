@@ -73,4 +73,51 @@ function createGuestThumbnailProvider({ fetchImpl = globalThis.fetch, config = (
   };
 }
 const getGuestThumbnail = createGuestThumbnailProvider();
-module.exports = { createGuestThumbnailProvider, getGuestThumbnail };
+
+async function ownerToken(fetchImpl, config, signal) {
+  const { clientId, clientSecret, refreshToken } = config();
+  if (!clientId || !clientSecret || !refreshToken) return null;
+  const token=await readJson(await fetchImpl(TOKEN_URL,{method:"POST",redirect:"error",signal,
+    body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})}));
+  return typeof token?.access_token==="string" && token.access_token ? token.access_token : null;
+}
+
+function createOwnerPageProvider({fetchImpl=globalThis.fetch, config=()=>require("../config/env").google,
+  render=(pdf,options)=>require("./ownerPageOneRender").renderOwnerPageOne(pdf,options)}={}) {
+  return async function getOwnerPageThumbnail(id, {expectedModifiedTime,expectedParentId,expectedSizeBytes,signal}) {
+    try {
+      signal.throwIfAborted();
+      if(!Number.isSafeInteger(expectedSizeBytes) || expectedSizeBytes<8 || expectedSizeBytes>6*1024*1024) return null;
+      const token=await ownerToken(fetchImpl,config,signal);
+      signal.throwIfAborted();
+      if(!token) return null;
+      const headers={Authorization:"Bearer "+token};
+      const sourceUrl=DRIVE_URL+encodeURIComponent(id);
+      const metaUrl=sourceUrl+"?"+new URLSearchParams({fields:"id,mimeType,modifiedTime,trashed,parents,size,version,sha256Checksum"});
+      // Fetch metadata before and after the bounded PDF read. The receipt is
+      // bound to mirror version metadata; current provider version and digest
+      // must also be real and agree across the read. No full PDF is returned.
+      const meta=await readJson(await fetchImpl(metaUrl,{headers,redirect:"error",signal}));
+      signal.throwIfAborted();
+      const matches=m=>m?.id===id && m.trashed===false && m.mimeType==="application/pdf" &&
+        Date.parse(m.modifiedTime)===Date.parse(expectedModifiedTime) && Number(m.size)===expectedSizeBytes &&
+        m.parents?.length===1 && m.parents[0]===expectedParentId && /^[1-9][0-9]*$/.test(m.version||"") &&
+        /^[0-9a-f]{64}$/.test(m.sha256Checksum||"");
+      if(!matches(meta)) return null;
+      const response=await fetchImpl(sourceUrl+"?alt=media",{headers,redirect:"error",signal});
+      if(response.headers.get("content-type")?.split(";")[0]!=="application/pdf") {await response.body?.cancel();return null;}
+      const bytes=await readBytes(response,expectedSizeBytes);
+      signal.throwIfAborted();
+      if(!bytes || bytes.length!==expectedSizeBytes ||
+        require("node:crypto").createHash("sha256").update(bytes).digest("hex")!==meta.sha256Checksum) return null;
+      const after=await readJson(await fetchImpl(metaUrl,{headers,redirect:"error",signal}));
+      signal.throwIfAborted();
+      if(!matches(after) || after.version!==meta.version || after.sha256Checksum!==meta.sha256Checksum) return null;
+      const image=await render(bytes,{signal});
+      signal.throwIfAborted();
+      return image ? {mimeType:"image/webp",bytes:image}:null;
+    } catch {return null;}
+  };
+}
+const getOwnerPageThumbnail=createOwnerPageProvider();
+module.exports = { createGuestThumbnailProvider, getGuestThumbnail, createOwnerPageProvider, getOwnerPageThumbnail };

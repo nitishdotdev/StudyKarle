@@ -1,0 +1,98 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {createHash,randomUUID}=require("node:crypto");
+const {sourceFingerprint,parseEnrollment,ownerThumbnailEligible,OWNER_ATTESTATION,createOwnerThumbnails}=require("../src/services/ownerGuestThumbnail");
+const {createOwnerPageProvider}=require("../src/services/guestThumbnailProvider");
+const {renderOwnerPageOne,isSafeRaster}=require("../src/services/ownerPageOneRender");
+
+const node={nodeId:"fixture-owner",parentNodeId:"fixture-unit",kind:"file",mimeType:"application/pdf",sizeBytes:1234,
+  modifiedTime:"2026-12-29T00:00:00.000Z",path:"Year 1/Notes/Mechanics/Unit 5/Original note.pdf"};
+const uuid=randomUUID();
+const fingerprint=sourceFingerprint(node);
+const enrollment=parseEnrollment(JSON.stringify([{resourceId:uuid,fingerprint,approval:OWNER_ATTESTATION}]));
+test("owner enrollment pins exact opaque UUID and metadata, excludes uncertain categories and stale/moved versions",()=>{
+  assert.match(fingerprint,/^[a-f0-9]{64}$/);
+  assert.equal(ownerThumbnailEligible(uuid,fingerprint,true,enrollment),true);
+  assert.equal(ownerThumbnailEligible(uuid,fingerprint,false,enrollment),false);
+  assert.equal(ownerThumbnailEligible(randomUUID(),fingerprint,true,enrollment),false);
+  for (const patch of [{sizeBytes:1},{modifiedTime:null},{mimeType:"application/zip"},{kind:"folder"},{held:true},
+    {path:"Year 1/Notes/Mechanics/Unit 5/ABESIT paper.pdf"},{path:"Year 2/Notes/MIET/Unit 1/Note.pdf"},
+    {path:"Year 1/Quesn/PYQ.pdf"},{path:"Year 1/Notes/Mechanics/Teacher/Note.pdf"},{path:"Payments/receipt.pdf"}]) {
+    assert.equal(sourceFingerprint({...node,...patch}),null);
+  }
+  for(const patch of [{modifiedTime:"2026-12-29T00:01:00.000Z"},{parentNodeId:"other-folder"},{sizeBytes:1235},{path:node.path.replace("Unit 5","Unit 4")}])
+    assert.equal(ownerThumbnailEligible(uuid,sourceFingerprint({...node,...patch}),true,enrollment),false);
+  assert.equal(Object.keys(parseEnrollment(JSON.stringify([{resourceId:uuid,fingerprint,approval:"unverified"}]))).length,0);
+});
+
+function syntheticPdf() {
+  const objects=[
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 6 0 R >>",
+    ...["1 0 0 rg 0 0 100 100 re f","0 0 1 rg 0 0 100 100 re f"].map(c=>"<< /Length "+c.length+" >>\nstream\n"+c+"\nendstream")
+  ];
+  let doc="%PDF-1.4\n";const offsets=[0];
+  for(const [i,obj] of objects.entries()){offsets.push(doc.length);doc+=(i+1)+" 0 obj\n"+obj+"\nendobj\n";}
+  const xref=doc.length;
+  doc+="xref\n0 "+offsets.length+"\n0000000000 65535 f \n";
+  for(const offset of offsets.slice(1))doc+=String(offset).padStart(10,"0")+" 00000 n \n";
+  doc+="trailer\n<< /Size "+offsets.length+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
+  return Buffer.from(doc);
+}
+
+test("actual isolated renderer emits first page only, never original or second page",async()=>{
+  const image=await renderOwnerPageOne(syntheticPdf());
+  assert.ok(isSafeRaster(image),"isolated page-one renderer must be available on the Linux CI runner");
+  assert.ok(image.length<=1024,"simple synthetic page is compressed below 1 KiB");
+  assert.doesNotMatch(image.toString("ascii"),/EXIF|ICCP|XMP /);
+  const {loadImage,createCanvas}=require("@napi-rs/canvas");
+  const decoded=await loadImage(image);
+  assert.equal(decoded.width,100);assert.equal(decoded.height,100);
+  const canvas=createCanvas(100,100),ctx=canvas.getContext("2d");
+  ctx.drawImage(decoded,0,0);
+  const [r,g,b]=ctx.getImageData(50,50,1,1).data;
+  assert.ok(r>240&&g<20&&b<20,"red first page, not blue second page");
+  assert.equal(await renderOwnerPageOne(Buffer.from("invalid document")),null);
+  assert.equal(await renderOwnerPageOne(Buffer.alloc(6*1024*1024+1)),null);
+});
+
+test("provider validates current version, parent, size and hash before rendering",async()=>{
+  const pdf=syntheticPdf(),hash=createHash("sha256").update(pdf).digest("hex");
+  const meta={id:node.nodeId,trashed:false,mimeType:"application/pdf",parents:[node.parentNodeId],
+    size:String(pdf.length),modifiedTime:node.modifiedTime,version:"7",sha256Checksum:hash};
+  const config=()=>({clientId:"fake",clientSecret:"fake",refreshToken:"fake"});
+  for(const mode of ["ok","moved","changed","wrong-hash","no-hash"]){
+    let calls=0,rendered=0;
+    const controller=new AbortController();
+    const provider=createOwnerPageProvider({config,fetchImpl:async(url,options)=>{
+      calls++;assert.equal(options.signal,controller.signal);assert.equal(options.redirect,"error");
+      if(calls===1)return Response.json({access_token:"fixture"});
+      if(calls===2)return Response.json(mode==="moved"?{...meta,parents:["other"]}:mode==="no-hash"?{...meta,sha256Checksum:undefined}:mode==="wrong-hash"?{...meta,sha256Checksum:"a".repeat(64)}:meta);
+      if(calls===3){assert.match(String(url),/\?alt=media$/);return new Response(pdf,{headers:{"content-type":"application/pdf"}});}
+      if(calls===4)return Response.json(mode==="changed"?{...meta,version:"8"}:meta);
+      assert.fail("unexpected request");
+    },render:async(bytes,options)=>{rendered++;assert.deepEqual(bytes,pdf);assert.equal(options.signal,controller.signal);return Buffer.from("synthetic");}});
+    const result=await provider(node.nodeId,{expectedParentId:node.parentNodeId,expectedSizeBytes:pdf.length,
+      expectedModifiedTime:node.modifiedTime,signal:controller.signal});
+    assert.equal(rendered,mode==="ok"?1:0);
+    assert.equal(Boolean(result),mode==="ok");
+  }
+});
+
+test("guest page-one cache fails closed, one flight, no document bytes",async()=>{
+  const image={mimeType:"image/webp",bytes:require("./private-thumbnail-fixture").bytes[160]};
+  let calls=0, now=100;
+  const active=()=>true;
+  const get=createOwnerThumbnails({active,enrollment,now:()=>now,minimumGapMs:0,load:async()=>{calls++;return image;}});
+  const publicNode={...node,ownerGuestThumbnailKey:fingerprint};
+  assert.equal(await get(randomUUID(),publicNode),null);
+  const results=await Promise.all([get(uuid,publicNode),get(uuid,publicNode)]);
+  assert.equal(calls,1);assert.deepEqual(results,[image,image]);
+  assert.deepEqual(await get(uuid,publicNode),image);assert.equal(calls,1);
+  assert.equal(await get(uuid,{...publicNode,ownerGuestThumbnailKey:"0".repeat(64)}),null);
+  now+=300001;
+  assert.deepEqual(await get(uuid,publicNode),image);assert.equal(calls,2);
+});

@@ -158,3 +158,12 @@ test("OAuth callback reaches active origin with state intact and a private redir
     assert.match(response.headers.get("set-cookie"),/HttpOnly; Secure; SameSite=None; Partitioned/);
   } finally { globalThis.fetch = original; }
 });
+
+test("static policy protects framing and preserves the challenge and PDF worker", () => {
+  const headers = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+  const global = headers.split("\n\n")[0];
+  for (const directive of ["base-uri 'self'", "object-src 'none'", "frame-ancestors 'self'",
+    "worker-src 'self' blob:", "https://challenges.cloudflare.com", "X-Frame-Options: SAMEORIGIN",
+    "Strict-Transport-Security: max-age=86400"]) assert.ok(global.includes(directive), directive);
+  assert.doesNotMatch(global, /'unsafe-inline'|'unsafe-eval'/);
+});

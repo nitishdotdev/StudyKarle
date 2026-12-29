@@ -278,3 +278,13 @@ test("production drains idle Neon connections and bounds connection acquisition"
     assert.equal(config.connection.connectionTimeoutMillis, 5000);
   }
 });
+
+test("production Neon URL requires verified TLS and preserves channel binding", () => {
+  const script = "const c=require('./knexfile').production.connection;const u=new URL(c.connectionString);process.stdout.write(JSON.stringify([u.searchParams.get('sslmode'),u.searchParams.get('channel_binding'),c.ssl.rejectUnauthorized]))";
+  const result = execFileSync(process.execPath, ["-e", script], {
+    cwd: path.resolve(__dirname, ".."),
+    env: {...process.env, DATABASE_URL:"postgresql://fixture.neon.tech/db?sslmode=require&channel_binding=require"},
+    encoding:"utf8"
+  });
+  assert.deepEqual(JSON.parse(result), ["verify-full","require",true]);
+});

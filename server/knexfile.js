@@ -1,5 +1,14 @@
 require('dotenv').config();
 
+// pg connection-string SSL options can replace an explicit ssl object.
+function verifiedConnectionString(value) {
+  const url = new URL(value);
+  if (!url.hostname.endsWith(".neon.tech")) return value;
+  for (const key of ["ssl", "sslmode", "uselibpqcompat"]) url.searchParams.delete(key);
+  url.searchParams.set("sslmode", "verify-full");
+  return url.toString();
+}
+
 const base = {
   client: 'pg',
   connection: {
@@ -28,10 +37,10 @@ module.exports = {
   production: Object.assign({}, base, {
     connection: process.env.DATABASE_URL
       ? {
-          connectionString: process.env.DATABASE_URL,
+          connectionString: verifiedConnectionString(process.env.DATABASE_URL),
           connectionTimeoutMillis: 5000,
           ssl: {
-            rejectUnauthorized: false,
+            rejectUnauthorized: true,
           },
         }
       : base.connection,

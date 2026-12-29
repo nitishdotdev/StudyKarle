@@ -2,7 +2,7 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const {createHash,randomUUID}=require("node:crypto");
-const {sourceFingerprint,parseEnrollment,ownerThumbnailEligible,OWNER_ATTESTATION,createOwnerThumbnails}=require("../src/services/ownerGuestThumbnail");
+const {sourceFingerprint,parseEnrollment,parseEnrollmentSlices,ownerThumbnailEligible,OWNER_ATTESTATION,createOwnerThumbnails}=require("../src/services/ownerGuestThumbnail");
 const {createOwnerPageProvider}=require("../src/services/guestThumbnailProvider");
 const {renderOwnerPageOne,isSafeRaster,inspectChildRss}=require("../src/services/ownerPageOneRender");
 
@@ -127,4 +127,44 @@ test("temporary owner renderer contention is retryable but missing eligibility a
   now=15001;
   assert.equal(await retrieve(other,otherNode,options),null);assert.equal(deferred,2);
   assert.equal(await retrieve(randomUUID(),otherNode,options),null);assert.equal(deferred,2);
+});
+
+test("semester generic subject/unit receipts remain version-bound; explicit named and private sources excluded",()=>{
+  const subject={...node,path:"Year 1/Sem 2(Chemistry Group)/Chemistry/Theory/Unit 1/Green Chemistry.pdf"};
+  const direct={...node,path:"Year 3/Sem 5/DBMS/Unit 4 - Transactions.pdf"};
+  assert.match(sourceFingerprint(subject),/^[a-f0-9]{64}$/);
+  assert.match(sourceFingerprint(direct),/^[a-f0-9]{64}$/);
+  for (const path of [
+    "Year 2/Sem 3/CS/Notes/Neha Ma'am/Cyber Security.pdf",
+    "Year 2/Sem 3/DS/Data Structures - Quantum.pdf",
+    "Year 1/Sem 1(Physics Group)/Notes/Soft Skills/Satish/Notes.pdf",
+    "Year 1/Sem 2(Chemistry Group)/Chemistry/Unit 2 - Gateway.pdf",
+    "Year 1/Sem 2(Chemistry Group)/Chemistry/Lab(Graphics)/Notes.pdf",
+    "Year 2/Sem 3/Private/Handout.pdf",
+    "Year 2/Sem 3/Quantum/Unit 1.pdf",
+    "Year 2/Sem 3/Gateway/Unit 1.pdf",
+    "Year 2/Sem 3/DS/Private.pdf",
+    "Year 2/Sem 3/DS/Personal notes.pdf",
+    "Year 2/Sem 3/DS/Copy of Unit 4 PDF.pdf",
+    "Year 2/Sem 3/DS/Questions.pdf",
+    "Year 2/Sem 3/DS/One Shot GW Notes.pdf",
+    "Year 2/Sem 3/Handout.pdf",
+  ])assert.equal(sourceFingerprint({...node,path}),null,path);
+  const expanded=sourceFingerprint(subject);
+  const receipt=parseEnrollmentSlices(JSON.stringify([{resourceId:uuid,fingerprint,approval:OWNER_ATTESTATION}]),
+    JSON.stringify([{resourceId:randomUUID(),fingerprint:expanded,approval:OWNER_ATTESTATION}]));
+  assert.equal(Object.keys(receipt).length,2);
+  assert.equal(ownerThumbnailEligible(uuid,expanded,true,receipt),false);
+});
+
+test("segmented receipt parser caps each slice and aggregate and rejects duplicates or corrupt secondary",()=>{
+  const row=()=>({resourceId:randomUUID(),fingerprint,approval:OWNER_ATTESTATION});
+  const make=n=>Array.from({length:n},row);
+  const a=make(150),b=make(100);
+  assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify(a),JSON.stringify(b))).length,250);
+  assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify(a),JSON.stringify([...b,row()]))).length,0);
+  assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify([...a,row()]),JSON.stringify([]))).length,0);
+  assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify(a),"{bad json")).length,0);
+  assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify(a),JSON.stringify([a[0]]))).length,0);
+  assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify(a),undefined)).length,150);
 });

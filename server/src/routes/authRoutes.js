@@ -29,9 +29,12 @@ const {
 } = require("../validators/otpValidators");
 
 const router = express.Router();
+// Keep the same route validators and throttles as the live pre-enforcement release.
+const applicationOnly = env.isProduction &&
+  require("../../scripts/auth-release.cjs").applicationOnly(process.env);
 const turnstile = (action) => createTurnstileMiddleware({
-  required: env.isProduction,
-  secretKey: env.turnstile.secretKey,
+  required: env.isProduction && !applicationOnly,
+  secretKey: applicationOnly ? "" : env.turnstile.secretKey,
   expectedHostnames: env.turnstile.allowedHostnames,
   action: action,
 });

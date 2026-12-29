@@ -45,11 +45,23 @@ function gate(env, backend, now = Date.now(), restart = false) {
     /^[0-9a-f]{40}$/.test(record.previousBackend || ''));
   return record;
 }
+// Application-only releases are individually pinned by the Render operator.
+// Any activation state, including partial evidence, excludes this path.
+function applicationOnly(env) {
+  return env.AUTH_APPLICATION_REVISION !== undefined &&
+    /^[a-f0-9]{40}$/.test(env.AUTH_APPLICATION_REVISION) &&
+    env.AUTH_APPLICATION_REVISION === env.RENDER_GIT_COMMIT &&
+    env.RENDER_SERVICE_ID === 'srv-dcp0bl4s728c73akfsr0' &&
+    env.GOOGLE_OAUTH_REDIRECT_URI === 'https://www.studykarle.me/api/auth/google/callback' &&
+    ['AUTH_ACTIVATION','AUTH_RELEASE_EVIDENCE','AUTH_RELEASE_SIGNATURE']
+      .every(name => env[name] === undefined);
+}
 if (require.main === module) {
   const mode = process.argv[2];
   try {
     requirePass(['build','worker','restart'].includes(mode));
     if (mode === 'worker' || process.env.RENDER || process.env.RENDER_GIT_COMMIT) {
+      if (mode !== 'worker' && applicationOnly(process.env)) process.exit(0);
       const record = gate(process.env, mode !== 'worker', Date.now(), mode === 'restart');
       if (mode === 'worker') {
         requirePass(process.env.GITHUB_REF === 'refs/heads/main');
@@ -62,4 +74,4 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-module.exports = { gate, binding, checks, actions, requirePass };
+module.exports = { applicationOnly, gate, binding, checks, actions, requirePass };

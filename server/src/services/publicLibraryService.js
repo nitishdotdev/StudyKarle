@@ -23,7 +23,7 @@ function publicNode(node, ancestors = []) {
     depth: node.depth,
     slug: slug(node.name),
     hasCdnThumbnail: node.kind === "file" && !!node.path && !!publicThumbnailUrl({ ...node, ancestors }),
-    ...(guestPdfThumbnailEligible(node) ? { hasGuestThumbnail: true } : {}),
+    ...(guestPdfThumbnailEligible({ ...node, ancestors }) ? { hasGuestThumbnail: true } : {}),
     academicYear: node.kind === "folder" ? classifyYearFolder(node.name) : null,
   };
 }

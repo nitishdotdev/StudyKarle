@@ -3,9 +3,10 @@
 > Cross-session state. Incoming agents must verify the SHA with `git log`
 > before trusting notes. Source code and CI outrank this file.
 > Do not commit, push, or merge solely to keep this file current.
-## Semester access offer
 
-- The offer uses the authenticated price and end date. Guests keep the fixed ₹9 display until checkout without an extra request. Rights and support details expand above Continue and remain fully visible before UPI controls. Run the discovery browser suite against local preview with synthetic API fixtures.
+## Semester access and UPI checkout
+
+- The offer uses the authenticated price and end date. Guests keep the fixed ₹9 display until checkout without an extra request. Rights and support details expand above Continue and above UPI controls. See [checkout verification and rollback](../upi-checkout/README.md). Run the discovery browser suite against local preview with synthetic API fixtures.
 
 
 ## Cloudflare frontend migration (2026-12-28)

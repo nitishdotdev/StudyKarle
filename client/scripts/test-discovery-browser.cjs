@@ -460,6 +460,66 @@ test("guest desktop navigation is exact and browsing shows no payment prompts", 
   assert.match(writes[1][1], /fixture-quote/);
 });
 
+test("UPI checkout copies exact values, recovers from failure and prevents repeated setup", async (t) => {
+  const { page } = await fixture(t, { student: true, mobile: true });
+  const paymentReference = "SK-0123456789ABCDEF";
+  const upiId = "long-payment-address-for-narrow-screens@invalid";
+  const data = { amountRupees: 9, paymentReference, upiId, payeeName: "Fixture Payee" };
+  let previews = 0;
+  let setups = 0;
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  t.after(() => finish());
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async value => { window.lastCopy = value; } },
+      configurable: true,
+    });
+  });
+  await page.route("**/api/payments/offer", route =>
+    route.fulfill({ json: { success: true, data: { available: true, amountRupees: 9 } } }));
+  await page.route("**/api/payments/checkout", async route => {
+    if (route.request().method() === "POST") {
+      setups++;
+      assert.equal(route.request().postDataJSON().paymentReference, paymentReference);
+      await pending;
+    } else if (++previews === 1) {
+      return route.fulfill({ status: 503, json: { message: "Checkout offline" } });
+    }
+    return route.fulfill({ json: { success: true, data } });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(origin + "/access?reason=PAYMENT_REQUIRED");
+  const start = page.getByRole("button", { name: "Continue to payment · ₹9" });
+  await start.click();
+  await page.getByText("Checkout offline").waitFor();
+  await start.click();
+  await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  for (const [label, value] of [["UPI ID", upiId], ["Payment note", paymentReference]]) {
+    const copy = page.getByRole("button", { name: "Copy " + label });
+    await copy.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText(label + " copied").waitFor({ state: "attached" });
+    assert.equal(await page.evaluate(() => window.lastCopy), value);
+  }
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("Denied"); }; });
+  await page.getByRole("button", { name: "Copy UPI ID" }).click();
+  await page.getByText(/copy it manually/).waitFor();
+  const problems = page.getByRole("button", { name: "Payment problems?" });
+  await problems.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await problems.getAttribute("aria-expanded"), "true");
+  await page.getByText(/Money deducted/).waitFor();
+  const setup = page.getByRole("button", { name: "I have paid — complete setup" });
+  await setup.click();
+  assert.equal(await setup.isDisabled(), true);
+  await setup.evaluate(button => button.click());
+  finish();
+  await page.getByRole("heading", { name: "Upload payment proof" }).waitFor();
+  assert.equal(setups, 1);
+});
+
 test("semester offer preserves status, availability and entitlement decisions", async (t) => {
   const { page, writes } = await fixture(t, { student: true, mobile: true });
   let offer = { amountRupees: 9, available: true, accessEndsAt: "2027-01-31T18:29:59Z" };
@@ -516,6 +576,9 @@ for (const student of [false, true]) {
       const disclosure = page.getByRole("region", { name: "Important information" });
       const payment = page.getByRole("button", { name: "Continue to payment · ₹9" });
       await payment.waitFor();
+      const essentialNotice = disclosure.getByText("For educational and reference purposes only. View-only access; original PDF downloads and direct Google Drive access are not included. Rights in third-party materials remain with their respective rights holders.", { exact: true });
+      await essentialNotice.waitFor({ state: "visible" });
+      assert.ok((await essentialNotice.boundingBox()).y + (await essentialNotice.boundingBox()).height <= (await payment.boundingBox()).y);
       const questions = page.getByRole("button", { name: "Questions" });
       assert.equal(await questions.getAttribute("aria-expanded"), "false");
       await questions.focus();
@@ -538,6 +601,7 @@ for (const student of [false, true]) {
       await captureEvidence(page, `disclosure-${student ? "student" : "guest"}-${mobile ? "mobile" : "desktop"}-before`);
       await payment.click();
       await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
+      await essentialNotice.waitFor({ state: "visible" });
       await disclosure.waitFor();
       assert.equal(checkoutRequests, 1);
       const paymentControl = mobile

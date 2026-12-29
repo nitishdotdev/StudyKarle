@@ -86,6 +86,7 @@ module.exports = Object.freeze({
   },
   "1KzXvmycAnyiAC-Nh25pHwATiubpRErZ9": {
     slug: "dstl",
+    hideStudyGuide: true,
     label: "Discrete Structures and Theory of Logic (DSTL, BCS303)",
     heading: "AKTU Discrete Structures and Theory of Logic (DSTL, BCS303) Notes and PYQs",
     answer: "StudyKarle’s AKTU Semester 3 Discrete Structures and Theory of Logic (DSTL) collection includes notes, assignments and previous-year question papers (PYQs). When revising logic and graph problems, write a truth table to check an equivalence and give a counterexample when a claimed statement is false.",

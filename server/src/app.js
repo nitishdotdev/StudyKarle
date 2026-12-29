@@ -74,6 +74,8 @@ const corsOptions = {
     "ETag",
     "Cache-Control",
     "Last-Modified",
+    "Retry-After",
+    "X-Studykarle-Thumbnail-Deferred",
   ],
 };
 

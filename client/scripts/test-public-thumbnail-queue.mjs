@@ -36,3 +36,18 @@ test("leaving view cancels a deferred job and shared requests retain active subs
   await Promise.resolve();a.abort();release({image:"raster"});
   assert.equal(await first,null);assert.equal(await second,"raster");
 });
+
+test("a returning visible observer never joins an already-aborted flight", async () => {
+  const releases=[];
+  const request=createPublicThumbnailQueue((url,signal)=>new Promise(resolve=>{releases.push({resolve,signal});}));
+  const a=new AbortController();
+  const first=request("same",{signal:a.signal});
+  await Promise.resolve();a.abort();assert.equal(await first,null);
+  const second=request("same");
+  assert.equal(releases[0].signal.aborted,true);
+  releases[0].resolve(null);
+  await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal(releases.length,2);
+  releases[1].resolve({image:"new raster"});
+  assert.equal(await second,"new raster");
+});

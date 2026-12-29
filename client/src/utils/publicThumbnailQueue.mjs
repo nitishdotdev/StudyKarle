@@ -5,7 +5,7 @@ export function createPublicThumbnailQueue(load, { maxEntries = 12, maxAttempts 
   const jobs = new Map();
   let active = null, timer = null, nextAt = 0;
   function settle(job, image) {
-    jobs.delete(job.url);
+    if (jobs.get(job.url) === job) jobs.delete(job.url);
     for (const sub of job.subs) {
       sub.signal?.removeEventListener("abort", sub.abort);
       sub.resolve(image);
@@ -58,7 +58,12 @@ export function createPublicThumbnailQueue(load, { maxEntries = 12, maxAttempts 
         job.subs.delete(sub);
         resolve(null);
         if (!job.subs.size) {
-          if (active?.job === job) active.controller.abort();
+          if (active?.job === job) {
+            // A new observer must create a fresh job, not join this canceled
+            // controller while the actual network operation settles.
+            if (jobs.get(url) === job) jobs.delete(url);
+            active.controller.abort();
+          }
           else {
             jobs.delete(url);
             if (!jobs.size && timer) { clearTimeout(timer); timer = null; }

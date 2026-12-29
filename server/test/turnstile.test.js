@@ -104,3 +104,104 @@ test("classify only explicit token failures as rejections", async () => {
   await assert.rejects(check(503, ["invalid-input-response"]));
   await assert.rejects(check(429, []));
 });
+
+test("wrong secret, upstream outage and transport failure never reach auth", async () => {
+  for (const fetch of [
+    async () => ({ok:false,status:400,json:async()=>({"error-codes":["invalid-input-secret"],success:false})}),
+    async () => ({ok:false,status:502}),
+    async () => { throw new Error("offline"); },
+  ]) {
+    const result = await run(createTurnstileMiddleware({secretKey:"fixture",fetch}),"fixture");
+    assert.equal(result.status,503);
+    assert.equal(result.body.code,"TURNSTILE_UNAVAILABLE");
+    assert.equal(result.next,false);
+  }
+});
+
+test("activation requires fresh signed evidence for this candidate and configuration", () => {
+  const {generateKeyPairSync,sign} = require("node:crypto");
+  const {binding,gate,checks} = require("../scripts/auth-release.cjs");
+  const {publicKey, privateKey} = generateKeyPairSync("ed25519");
+  const env = {
+    AUTH_ACTIVATION:"enforce", AUTH_CONFIG_VERSION:"one",
+    RENDER_GIT_COMMIT:"a".repeat(40), GITHUB_SHA:"a".repeat(40),
+    GOOGLE_OAUTH_REDIRECT_URI:"https://www.studykarle.me/api/auth/google/callback",
+    GOOGLE_OAUTH_CLIENT_ID:"fixture", TURNSTILE_SITE_KEY:"public", TURNSTILE_SECRET_KEY:"private",
+    AUTH_RELEASE_PUBLIC_KEY:Buffer.from(publicKey.export({type:"spki",format:"pem"})).toString("base64"),
+  };
+  const record = {...binding(env,true),schema:1,service:"srv-dcp0bl4s728c73akfsr0",at:Date.now(),
+    previousBackend:"b".repeat(40),previousWorker:"cccccccc-cccc-cccc-cccc-cccccccccccc",
+    passed:Object.fromEntries(checks.map(k=>[k,true]))};
+  function issue() {
+    const raw = Buffer.from(JSON.stringify(record));
+    env.AUTH_RELEASE_EVIDENCE = raw.toString("base64");
+    env.AUTH_RELEASE_SIGNATURE = sign(null,raw,privateKey).toString("base64");
+  }
+  issue();
+  gate(env,true);
+  gate(env,false);
+  for (const field of ["RENDER_GIT_COMMIT","TURNSTILE_SECRET_KEY","GOOGLE_OAUTH_CLIENT_ID",
+    "AUTH_CONFIG_VERSION","AUTH_ACTIVATION","AUTH_RELEASE_SIGNATURE","TURNSTILE_SITE_KEY"]) {
+    assert.throws(()=>gate({...env,[field]:"changed"},true));
+  }
+  assert.throws(()=>gate({...env,GITHUB_SHA:"b".repeat(40)},false));
+  assert.throws(()=>gate(env,true,record.at+3600001));
+  gate(env,true,record.at+3600001,true);
+  record.passed.duplicate = false;
+  issue();
+  assert.throws(()=>gate(env,true));
+});
+
+test("authenticated smoke rejects redirects, lost sessions, lost entitlement and denied files", async () => {
+  const {smoke} = require("../scripts/auth-smoke.cjs");
+  const env = {AUTH_TEST_SESSION:"fixture",AUTH_TEST_USER_ID:"test",AUTH_TEST_NODE_ID:"one"};
+  for (const fault of ["none","redirect","session","access","file","cache"]) {
+    let n = 0;
+    const request = async (url, options) => {
+      assert.equal(new URL(url).origin,"https://www.studykarle.me");
+      assert.equal(options.redirect,"error");
+      assert.equal(options.headers.cookie,"studykarle_token=fixture");
+      const data = [{id:"test"},{hasAccess:fault!=="access"},
+        {node:{nodeId:"one",protected:true,canPreview:fault!=="file"}},
+        {id:fault==="session"?"wrong":"test"}][n++];
+      return Response.json({success:true,data},{status:fault==="redirect"?302:200,
+        headers:{"cache-control":fault==="cache"?"public":"private, no-store"}});
+    };
+    if (fault==="none") { await smoke(env,request); assert.equal(n,4); }
+    else await assert.rejects(smoke(env,request));
+  }
+});
+
+test("canary requires six genuine action matches and provider-confirmed expiry and replay", async () => {
+  const {qualify} = require("../scripts/auth-canary.cjs");
+  const {actions} = require("../scripts/auth-release.cjs");
+  const env = {RENDER_GIT_COMMIT:"a".repeat(40),AUTH_CONFIG_VERSION:"one",
+    GOOGLE_OAUTH_REDIRECT_URI:"https://www.studykarle.me/api/auth/google/callback",
+    GOOGLE_OAUTH_CLIENT_ID:"fixture",TURNSTILE_SITE_KEY:"site",TURNSTILE_SECRET_KEY:"secret"};
+  const tokens = ["expired",...actions,"wrongAction","wrongHost"];
+  for (const broken of [false,true]) {
+    const used = new Set();
+    const provider = async (url,init)=>{
+      const token = new URLSearchParams(init.body).get("response");
+      if (token === "not-a-token" || (broken && token === "wrongHost"))
+        return Response.json({success:false,"error-codes":["invalid-input-response"]});
+      if (used.has(token) || token === "expired")
+        return Response.json({success:false,"error-codes":["timeout-or-duplicate"]});
+      used.add(token);
+      return Response.json({success:true,hostname:"www.studykarle.me",
+        action:token.startsWith("wrong")?"auth_login":token});
+    };
+    const check = qualify(env,tokens.values(),provider,async ms=>assert.ok(ms > 300000),async()=>{});
+    if (broken) await assert.rejects(check);
+    else assert.equal(Object.keys((await check).passed).length,14);
+  }
+});
+
+test("canary refuses mismatched widget settings", () => {
+  const {checkSource} = require("../scripts/auth-canary.cjs");
+  const env = {TURNSTILE_SITE_KEY:"fixture"};
+  const source = {site:"fixture",origin:"https://www.studykarle.me"};
+  checkSource(source,env);
+  assert.throws(()=>checkSource({...source,site:"other"},env));
+  assert.throws(()=>checkSource({...source,origin:"https://example.com"},env));
+});

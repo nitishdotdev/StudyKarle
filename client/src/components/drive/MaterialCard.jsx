@@ -5,6 +5,7 @@ import CardFormatMark from "./CardFormatMark";
 import { formatBytes } from "../../utils/formatBytes";
 import { publicThumbnailSrcSet } from "../../api/publicLibraryApi";
 import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
+import useVisiblePublicThumbnail from "../../hooks/useVisiblePublicThumbnail";
 
 // Props let the same card serve signed-in students (drive endpoints) and
 // guests (public endpoints) without a second implementation:
@@ -15,9 +16,11 @@ import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, onSelect }) {
   const cover = approvedCardCover(file);
   const authed = useVisibleDriveThumbnail(thumbnailUrl || cover ? null : file.nodeId);
+  const deferredPublic = Boolean(thumbnailUrl && !cover && file.hasGuestThumbnail === true && file.hasCdnThumbnail !== true);
+  const guest = useVisiblePublicThumbnail(deferredPublic ? thumbnailUrl : null);
   const [failedSrc, setFailedSrc] = useState(null);
 
-  const preferredSrc = cover?.src || thumbnailUrl || authed.src;
+  const preferredSrc = cover?.src || (deferredPublic ? guest.src : thumbnailUrl) || authed.src;
   const src = preferredSrc === failedSrc ? null : preferredSrc;
   const srcSet = src === cover?.src ? cover?.srcSet : publicThumbnailSrcSet(file, src);
 
@@ -27,7 +30,7 @@ export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, on
       onClick={onSelect ? function () { onSelect(file); } : undefined}
       className="group bg-white rounded-xl border border-border-subtle shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col"
     >
-      <div ref={thumbnailUrl || cover ? undefined : authed.ref} className="relative bg-surface-low aspect-[3/4] overflow-hidden">
+      <div ref={deferredPublic ? guest.ref : thumbnailUrl || cover ? undefined : authed.ref} className="relative bg-surface-low aspect-[3/4] overflow-hidden">
         {!src || src === "/catalog-thumbnail.svg" ? (
           <div className="relative w-full h-full flex flex-col items-center justify-center gap-2 text-primary">
             {src === "/catalog-thumbnail.svg" ? (

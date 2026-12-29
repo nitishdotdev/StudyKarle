@@ -49,6 +49,8 @@ test("RSS monitor distinguishes exited children from unreadable or excessive liv
   assert.equal(inspectChildRss(gone,()=>true),"rss-unavailable");
   assert.equal(inspectChildRss(()=> "State:\tZ (zombie)\n",()=>true),"exited");
   assert.equal(inspectChildRss(()=> "State:\tS (sleeping)\n",()=>true),"rss-unavailable");
+  assert.equal(inspectChildRss(()=> "State:\tR (running)\n",()=>true,undefined,()=> "0 0 0 0 0 0 0"),"ok");
+  assert.equal(inspectChildRss(()=> "State:\tR (running)\n",()=>true,undefined,()=> "1 1 0 0 0 0 0"),"rss-unavailable");
   assert.equal(inspectChildRss(()=> "VmRSS:\t150000 kB\n",()=>true),"ok");
   assert.equal(inspectChildRss(()=> "VmRSS:\t160000 kB\n",()=>true),"rss-limit");
 });
@@ -105,4 +107,24 @@ test("guest page-one cache fails closed, one flight, no document bytes",async()=
   assert.equal(await get(uuid,{...publicNode,ownerGuestThumbnailKey:"0".repeat(64)}),null);
   now+=300001;
   assert.deepEqual(await get(uuid,publicNode),image);assert.equal(calls,2);
+});
+
+test("temporary owner renderer contention is retryable but missing eligibility and exhausted budget are not", async()=>{
+  const image={mimeType:"image/webp",bytes:require("./private-thumbnail-fixture").bytes[160]};
+  const other=randomUUID(), otherNode={...node,nodeId:"fixture-other",ownerGuestThumbnailKey:null};
+  otherNode.ownerGuestThumbnailKey=sourceFingerprint(otherNode);
+  const enroll=parseEnrollment(JSON.stringify([{resourceId:uuid,fingerprint,approval:OWNER_ATTESTATION},
+    {resourceId:other,fingerprint:otherNode.ownerGuestThumbnailKey,approval:OWNER_ATTESTATION}]));
+  let now=0, release, deferred=0;
+  const options={onDeferred:()=>deferred++};
+  const retrieve=createOwnerThumbnails({active:()=>true,enrollment:enroll,now:()=>now,
+    minimumGapMs:15000,transferBudget:node.sizeBytes,load:()=>new Promise(resolve=>{release=resolve;})});
+  const first=retrieve(uuid,{...node,ownerGuestThumbnailKey:fingerprint});
+  await Promise.resolve();
+  assert.equal(await retrieve(other,otherNode,options),null);assert.equal(deferred,1);
+  release(image);assert.deepEqual(await first,image);
+  assert.equal(await retrieve(other,otherNode,options),null);assert.equal(deferred,2);
+  now=15001;
+  assert.equal(await retrieve(other,otherNode,options),null);assert.equal(deferred,2);
+  assert.equal(await retrieve(randomUUID(),otherNode,options),null);assert.equal(deferred,2);
 });

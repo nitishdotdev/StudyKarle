@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { paymentAccessPath } from "../utils/paymentRedirect";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AppShell from "../components/layout/AppShell";
@@ -8,6 +8,8 @@ import Spinner from "../components/common/Spinner";
 import ErrorState from "../components/common/ErrorState";
 import SlowLoadNotice from "../components/common/SlowLoadNotice";
 import RefreshErrorBanner from "../components/common/RefreshErrorBanner";
+import SemesterOverview from "../components/payments/SemesterOverview";
+import UpiDetails from "../components/payments/UpiDetails";
 import FaqAccordion from "../components/payments/FaqAccordion";
 import PaymentSupportFooter from "../components/payments/PaymentSupportFooter";
 import { useToast } from "../context/ToastContext";
@@ -25,7 +27,7 @@ const OFFER_FAQ = [
   {
     question: "How does it work?",
     answer:
-      "Pick your semester, pay by UPI and submit your screenshot. Use your own email so we can match your payment to your StudyKarle account.",
+      "Pay by UPI and submit your screenshot. Use your own email so we can match your payment to your StudyKarle account.",
   },
   {
     question: "How long does access last?",
@@ -38,7 +40,7 @@ const OFFER_FAQ = [
   },
   {
     question: "When will my account be activated?",
-    answer: "Usually activated within a few minutes after payment verification.",
+    answer: "Access starts after an administrator verifies your payment and approves your proof.",
   },
   {
     question: "Can I use it on more than one device?",
@@ -62,11 +64,11 @@ const TROUBLESHOOT_FAQ = [
   },
   {
     question: "Failed and no money left your account?",
-    answer: "Pay again with the QR or UPI ID above.",
+    answer: "Only retry if your UPI app confirms failure and your bank shows no debit.",
   },
   {
     question: "Money deducted but it shows failed, or you paid twice?",
-    answer: "Don't pay again — complete setup and mention it in the note.",
+    answer: "Don't pay again. Keep the transaction details and contact support before retrying.",
   },
   {
     question: "Paid from someone else's UPI?",
@@ -76,13 +78,6 @@ const TROUBLESHOOT_FAQ = [
 
 // Guests have no offer endpoint. Mirror the fixed paymentConfig price until checkout.
 const GUEST_PRICE_RUPEES = 9;
-
-function semesterEnd(value) {
-  const date = value && new Date(value);
-  return date && Number.isFinite(date.getTime())
-    ? date.toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" })
-    : "the configured semester end date";
-}
 
 function statusCopy(reason, status, price) {
   if (status === "pending" || reason === "PAYMENT_PENDING") {
@@ -97,7 +92,7 @@ function statusCopy(reason, status, price) {
   if (status === "expired" || reason === "PAYMENT_EXPIRED") {
     return `Your previous semester access has ended. Pay ${price} again for the current semester.`;
   }
-  return `Pay ${price} once to open protected notes, PDFs, question papers and worksheets across all four academic years until the current semester ends.`;
+  return `Pay ${price} once for access to protected study materials this semester.`;
 }
 
 function Card({ children, className }) {
@@ -115,29 +110,35 @@ function Card({ children, className }) {
 
 function PaymentDisclosure({ price }) {
   return (
-    <section aria-label="Important information" className="my-4 space-y-3 rounded-xl border border-border-subtle p-4 sm:p-5">
-      <h2 className="font-semibold text-text-primary">Important information</h2>
-      <div>
-        <h3 className="font-semibold text-text-primary">View-only access</h3>
-        <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
-          Your {price} payment provides online viewing access to protected educational materials for the applicable access period. Downloading original PDFs and direct Google Drive access are not included.
-        </p>
-      </div>
-      <div>
-        <h3 className="font-semibold text-text-primary">Educational purpose</h3>
-        <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
-          StudyKarle provides academic resources for educational and reference purposes only. Rights in third-party materials remain with their respective rights holders. StudyKarle does not claim ownership of third-party materials or guarantee their accuracy, completeness or official endorsement.
-        </p>
-      </div>
-      <div>
-        <h3 className="font-semibold text-text-primary">Content removal and support</h3>
-        <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
-          If you are a rights holder or have concerns regarding any educational material available on StudyKarle, please contact us through our official Contact &amp; Support page. We will review legitimate concerns and take appropriate action.
-        </p>
-        <Link to="/contact" className="mt-2 inline-flex min-h-[44px] items-center font-semibold text-primary underline">
-          Contact &amp; Support
-        </Link>
-      </div>
+    <section aria-label="Important information" className="text-body-sm">
+      <details>
+        <summary className="min-h-[44px] cursor-pointer py-3 font-semibold text-primary">
+          Viewing rights, educational use and content removal
+        </summary>
+        <div className="mb-4 space-y-3">
+          <div>
+            <h3 className="font-semibold text-text-primary">View-only access</h3>
+            <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
+              Your {price} payment provides online viewing access to protected educational materials for the applicable access period. Downloading original PDFs and direct Google Drive access are not included.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-text-primary">Educational purpose</h3>
+            <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
+              StudyKarle provides academic resources for educational and reference purposes only. Rights in third-party materials remain with their respective rights holders. StudyKarle does not claim ownership of third-party materials or guarantee their accuracy, completeness or official endorsement.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold text-text-primary">Content removal and support</h3>
+            <p className="mt-1 text-body-sm leading-relaxed text-text-secondary">
+              If you are a rights holder or have concerns regarding any educational material available on StudyKarle, please contact us through our official Contact &amp; Support page. We will review legitimate concerns and take appropriate action.
+            </p>
+            <Link to="/contact" className="mt-2 inline-flex min-h-[44px] items-center font-semibold text-primary underline">
+              Contact &amp; Support
+            </Link>
+          </div>
+        </div>
+      </details>
     </section>
   );
 }
@@ -161,14 +162,20 @@ export default function AccessPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState("");
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [utr, setUtr] = useState("");
   const [file, setFile] = useState(null);
   const [proofErrors, setProofErrors] = useState({});
-  const [submitted, setSubmitted] = useState(false);
   const [stage, setStage] = useState("offer");
+  const stageHeading = useRef(null);
+
+  useEffect(() => {
+    if (stageHeading.current) {
+      stageHeading.current.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }, [stage, loading]);
 
   useEffect(
     function () {
@@ -186,7 +193,6 @@ export default function AccessPage() {
       return;
     }
     if (data.submitted) {
-      setSubmitted(true);
       setStage("submitted");
       return;
     }
@@ -279,17 +285,6 @@ export default function AccessPage() {
       });
   }
 
-  function copyText(value, label) {
-    if (!value) return;
-    navigator.clipboard.writeText(value).then(function () {
-      setCopied(label);
-      toast.success(label + " copied");
-      setTimeout(function () {
-        setCopied("");
-      }, 2000);
-    });
-  }
-
   // An expired checkout token is refreshed for the same payment reference and the
   // submission is retried once. The reference is kept, so no second payment is needed.
   function submitGuest() {
@@ -320,9 +315,7 @@ export default function AccessPage() {
         });
       })
       .then(function () {
-        setSubmitted(true);
         setStage("submitted");
-        toast.success("Details submitted. Verification is in progress.");
       })
       .catch(function (err) {
         if (err.code === "CHECKOUT_ALREADY_SUBMITTED") {
@@ -338,6 +331,7 @@ export default function AccessPage() {
 
   function handleSubmit(event) {
     event.preventDefault();
+    if (busy) return;
     const next = validatePaymentProof({ file: file });
     if (isGuest) {
       const nameOk = guestName.trim().length >= 2 && guestName.trim().length <= 120;
@@ -360,9 +354,7 @@ export default function AccessPage() {
     setBusy(true);
     submitPaymentProof(form)
       .then(function (data) {
-        setSubmitted(true);
         setStage("submitted");
-        toast.success("Proof submitted. Verification is in progress.");
         setCheckout(function (current) {
           return Object.assign({}, current || {}, {
             paymentReference: data.paymentReference,
@@ -401,218 +393,98 @@ export default function AccessPage() {
 
   const price = `₹${offer?.amountRupees ?? GUEST_PRICE_RUPEES}`;
   const available = offer ? offer.available : true;
-  const persisted = !!(checkout && checkout.persisted);
+  const checkoutPrice = checkout && `₹${checkout.amountRupees}`;
 
   return (
     <AppShell>
       {error && offer ? (
         <RefreshErrorBanner message="Couldn't refresh access details." onRetry={load} />
       ) : null}
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-6xl [overflow-wrap:anywhere] lg:py-3">
+        <span role="status" className="sr-only">
+          {busy && (stage === "offer" ? "Preparing payment" : stage === "pay" ? "Preparing upload" : "Submitting proof")}
+        </span>
         {stage === "offer" ? (
-          <>
-            <div className="grid gap-4 sm:gap-6 lg:grid-cols-[1.38fr_1fr]">
-              <Card className="flex min-w-0 flex-col items-start p-4 sm:p-6 xl:p-7">
-                <p className="rounded-lg bg-primary/5 px-3 py-1.5 text-label-sm font-semibold uppercase tracking-widest text-primary">
-                  Semester access
-                </p>
-                <h1 className="mt-4 text-headline-lg font-bold text-text-primary sm:text-headline-xl">
-                  Get StudyKarle access
-                </h1>
-                <p className="mt-3 text-body-md text-text-secondary sm:text-body-lg">
-                  {statusCopy(reason, offer?.status, price)}
-                </p>
-                <div className="mt-6 flex w-full flex-1 items-center gap-3 rounded-2xl border border-border-subtle bg-primary/[0.04] p-4 sm:gap-5 sm:p-6">
-                  <span className="text-headline-xl sm:text-5xl">{price}</span>
-                  <div className="border-l border-border-subtle pl-3 text-body-sm sm:pl-5 sm:text-body-md">
-                    <strong>One-time payment</strong>
-                    <p className="mt-1 text-text-secondary">For the current semester</p>
-                  </div>
-                  <span aria-hidden="true" className="material-symbols-outlined ml-auto !hidden !text-4xl text-primary sm:!block">
-                    description
-                  </span>
+          <SemesterOverview description={statusCopy(reason, offer?.status, price)} endsAt={offer?.accessEndsAt}>
+            <Card className="p-4 sm:p-6 xl:p-8">
+              <h2 className="text-headline-md">Semester pass</h2>
+              <div className="my-5 flex items-center gap-4 rounded-xl border border-border-subtle bg-primary/[0.04] p-4 sm:p-6">
+                <strong className="text-headline-xl sm:text-5xl">{price}</strong>
+                <div className="border-l border-border-subtle pl-4">
+                  <strong>One-time payment</strong>
+                  <p className="mt-1 text-body-sm text-text-secondary">Covers every eligible protected file</p>
                 </div>
-                <p className="mt-5 text-body-sm text-text-secondary">
-                  An administrator reviews each payment. Uploading a screenshot does not automatically unlock access.
+              </div>
+              <p className="text-body-sm text-text-secondary">
+                Uploading a screenshot does not automatically unlock access. Approval is required.
+              </p>
+              <PaymentDisclosure price={price} />
+              {!available ? (
+                <p
+                  className="mt-6 rounded-lg bg-error-container px-4 py-3 text-body-sm text-error"
+                  role="alert"
+                >
+                  {offer.unavailableReason || "Checkout is temporarily unavailable."}
                 </p>
-                <details className="w-full text-body-sm">
-                  <summary className="cursor-pointer py-3 font-semibold text-primary">
-                    Viewing rights, educational use and content removal
-                  </summary>
-                  <PaymentDisclosure price={price} />
-                </details>
-                {!available ? (
-                  <p
-                    className="mt-6 rounded-lg bg-error-container px-4 py-3 text-body-sm text-error"
-                    role="alert"
-                  >
-                    {offer.unavailableReason || "Checkout is temporarily unavailable."}
-                  </p>
-                ) : isGuest && !resource ? (
-                  <Link to="/explore" className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-lg bg-primary px-3 text-center text-label-md font-semibold text-white hover:bg-primary-container">
-                    Browse resources to pay
-                  </Link>
-                ) : (
-                  <Button className="mt-1 !px-2 sm:!px-6" fullWidth size="lg" onClick={handleStartPay} loading={busy}>
-                    Continue to payment · {price}
-                    {!busy && <span aria-hidden="true">→</span>}
-                  </Button>
-                )}
-                <span role="status" className="sr-only">{busy ? "Preparing payment" : ""}</span>
-              </Card>
-              <aside aria-label="Access details" className="grid gap-4 sm:gap-6">
-                <Card className="p-4 sm:p-6">
-                  <h2 className="font-headline-md text-headline-md text-text-primary">
-                    What is included
-                  </h2>
-                  <ul className="mt-3 space-y-2 text-body-md text-text-secondary">
-                    {[
-                      "Protected notes and PDFs across all four academic years",
-                      "Question papers and worksheets",
-                      "One payment covers every eligible protected file",
-                      `Access until ${semesterEnd(offer?.accessEndsAt)}`,
-                      "Browse the catalogue before you pay",
-                    ].map(function (item) {
-                      return (
-                        <li key={item} className="flex gap-3">
-                          <span
-                            className="material-symbols-outlined mt-0.5 text-status-success text-[20px]"
-                            aria-hidden="true"
-                          >
-                            check_circle
-                          </span>
-                          <span>{item}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </Card>
-                <Card className="p-4 sm:p-6">
-                  <h2 className="font-headline-md text-headline-md text-text-primary">
-                    Honest preview policy
-                  </h2>
-                  <p className="mt-3 text-body-sm leading-relaxed text-text-secondary">
-                    Approved students can open PDFs in the StudyKarle viewer, including text
-                    selection and copying where supported. Downloading original PDFs and direct
-                    Google Drive access are not included.
-                  </p>
-                  <Link
-                    to={libraryPath}
-                    className="mt-2 inline-flex min-h-[44px] items-center text-primary font-semibold"
-                  >
-                    Browse the library <span aria-hidden="true" className="ml-2">→</span>
-                  </Link>
-                </Card>
-              </aside>
-            </div>
-            <div className="mt-4 sm:mt-6">
-              <FaqAccordion title="Questions" items={OFFER_FAQ} />
-            </div>
-          </>
+              ) : isGuest && !resource ? (
+                <Link to="/explore" className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-lg bg-primary px-3 text-center text-label-md font-semibold text-white hover:bg-primary-container">
+                  Browse resources to pay
+                </Link>
+              ) : (
+                <Button className="mt-1 !px-2 sm:!px-6" fullWidth size="lg" onClick={handleStartPay} loading={busy}>
+                  Continue to payment · {price}
+                  {!busy && <span aria-hidden="true">→</span>}
+                </Button>
+              )}
+              <p className="mt-5 text-body-sm text-text-secondary">
+                The StudyKarle viewer supports text selection and copying where available.
+                Original PDF downloads and direct Google Drive access are not included.
+              </p>
+              <Link to={libraryPath} className="inline-flex min-h-[44px] items-center font-semibold text-primary underline">
+                Browse the library
+              </Link>
+            </Card>
+            <FaqAccordion title="Questions" items={OFFER_FAQ} />
+          </SemesterOverview>
         ) : null}
 
         {stage === "pay" && checkout ? (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
-            <section className="lg:col-span-7">
-              <Card className="p-6 sm:p-8">
-                <p className="text-label-sm font-semibold uppercase tracking-[0.14em] text-primary">
-                  {persisted ? "Checkout saved" : "Pay with UPI"}
-                  {checkout.paymentReference ? " · " + checkout.paymentReference : ""}
-                </p>
-                <h1 className="mt-3 font-headline-xl text-headline-xl text-text-primary">
-                  Pay ₹{checkout.amountRupees}
-                </h1>
-                <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
-                  Pay, then tap I have paid — complete setup.
-                </p>
-                <PaymentDisclosure price={`₹${checkout.amountRupees}`} />
-                <div className="mt-8 flex flex-col items-start gap-8 sm:flex-row">
-                  {checkout.qrDataUrl ? (
-                    <img
-                      src={checkout.qrDataUrl}
-                      alt="UPI payment QR code"
-                      width="280"
-                      height="280"
-                      className="h-56 w-56 rounded-xl border border-border-subtle bg-white p-2"
-                    />
-                  ) : (
-                    <a
-                      href={checkout.upiUri}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-5 py-3 font-semibold text-white"
-                    >
-                      Open UPI app
-                    </a>
-                  )}
-                  <div className="min-w-0 space-y-4">
-                    <p className="text-label-sm uppercase tracking-wide text-text-muted">
-                      Pay using UPI ID
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <code className="break-all text-body-md text-text-primary">
-                        {checkout.upiId}
-                      </code>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={function () {
-                          copyText(checkout.upiId, "UPI ID");
-                        }}
-                      >
-                        {copied === "UPI ID" ? "Copied" : "Copy"}
-                      </Button>
-                    </div>
-                    <p className="text-body-sm leading-relaxed text-text-secondary">
-                      Amount <strong>₹{checkout.amountFormatted || checkout.amountRupees}</strong>
-                    </p>
-                    <p className="text-body-sm leading-relaxed text-text-secondary">
-                      Payment note{" "}
-                      <strong className="text-primary">{checkout.paymentReference}</strong>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="ml-2"
-                        onClick={function () {
-                          copyText(checkout.paymentReference, "Payment note");
-                        }}
-                      >
-                        Copy note
-                      </Button>
-                    </p>
-                    <p className="text-body-sm leading-relaxed text-text-muted">
-                      Add this code as the payment note. Payee shows as {checkout.payeeName}.
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  className="mt-8 w-full sm:w-auto"
-                  size="lg"
-                  loading={busy}
-                  onClick={handleContinueFromPay}
-                >
-                  I have paid — complete setup
-                </Button>
-              </Card>
-            </section>
-            <aside className="space-y-6 lg:col-span-5">
-              <Card className="p-6 sm:p-7">
-                <h2 className="font-headline-md text-headline-md text-text-primary">
-                  Before you pay
-                </h2>
-                <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
-                  Take a screenshot of the successful payment — you will need it to verify
-                  your access. Verification is manual and does not happen automatically.
-                </p>
-              </Card>
-              <FaqAccordion title="Payment problems?" items={TROUBLESHOOT_FAQ} />
-            </aside>
-          </div>
+          <SemesterOverview
+            paying
+            description={`Pay ${checkoutPrice} once to open protected study materials for the current semester.`}
+            endsAt={checkout.accessEndsAt || offer?.accessEndsAt}
+          >
+            <Card className="p-4 sm:p-6 xl:p-7">
+              <h2 ref={stageHeading} tabIndex={-1} className="text-headline-lg sm:text-headline-xl">Pay {checkoutPrice}</h2>
+              <p className="mt-1 text-body-md text-text-secondary">
+                {checkout.persisted ? "Checkout saved · " : ""}One-time payment for the current semester
+              </p>
+              <PaymentDisclosure price={checkoutPrice} />
+              <UpiDetails checkout={checkout} />
+              <Button
+                className="mt-5 !px-2 sm:!px-6"
+                fullWidth
+                size="lg"
+                loading={busy}
+                onClick={handleContinueFromPay}
+              >
+                I have paid — complete setup
+                <span className="hidden sm:inline" aria-hidden="true">→</span>
+              </Button>
+              <p className="mt-4 flex gap-3 rounded-xl bg-primary/5 p-3 text-body-sm text-text-secondary">
+                <span className="material-symbols-outlined shrink-0 text-primary" aria-hidden="true">info</span>
+                Save a screenshot of the successful payment. Access opens only after manual approval.
+              </p>
+            </Card>
+            <FaqAccordion title="Payment problems?" items={TROUBLESHOOT_FAQ} />
+          </SemesterOverview>
         ) : null}
 
         {stage === "proof" && checkout ? (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
-            <section className="max-w-xl lg:col-span-7 lg:max-w-none">
-              <Card className="p-6 sm:p-8">
-                <h1 className="font-headline-lg text-headline-lg text-text-primary">
+            <section className="min-w-0 max-w-xl lg:col-span-7 lg:max-w-none">
+              <Card className="p-4 sm:p-8">
+                <h1 ref={stageHeading} tabIndex={-1} className="font-headline-lg text-headline-lg text-text-primary">
                   Upload payment proof
                 </h1>
                 <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
@@ -649,7 +521,7 @@ export default function AccessPage() {
                           if (proofErrors.email) setProofErrors({});
                         }}
                       />
-                      <p className="-mt-2 text-body-sm leading-relaxed text-text-muted">
+                      <p className="-mt-2 text-body-sm leading-relaxed text-text-secondary">
                         Use an email you can open. Double-check its spelling before submitting your screenshot.
                       </p>
                     </>
@@ -676,7 +548,7 @@ export default function AccessPage() {
                       }}
                       aria-invalid={proofErrors.screenshot ? "true" : undefined}
                       aria-describedby={proofErrors.screenshot ? "screenshot-error" : undefined}
-                      className="block w-full min-h-[44px] text-body-sm"
+                      className="block min-h-[44px] w-full text-body-sm file:mr-3 file:min-h-[44px] file:rounded-lg file:border-0 file:bg-primary/5 file:px-3 file:font-semibold file:text-primary"
                     />
                     {proofErrors.screenshot ? (
                       <p id="screenshot-error" className="mt-1.5 text-body-sm text-error" role="alert">
@@ -692,6 +564,7 @@ export default function AccessPage() {
                       setUtr(event.target.value);
                     }}
                     placeholder="12-digit UTR"
+                    className="[&_input]:placeholder:text-text-secondary"
                   />
                   <Button type="submit" loading={busy} fullWidth>
                     Submit for verification
@@ -702,11 +575,10 @@ export default function AccessPage() {
             <aside className="space-y-6 lg:col-span-5">
               <Card className="p-6 sm:p-7">
                 <h2 className="font-headline-md text-headline-md text-text-primary">
-                  Before you pay
+                  After you submit
                 </h2>
                 <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
-                  Take a screenshot of the successful payment — you will need it to verify
-                  your access. Verification is manual and does not happen automatically.
+                  An administrator will check your screenshot. Keep your reference and do not pay again while approval is pending.
                 </p>
               </Card>
               <FaqAccordion title="Payment problems?" items={TROUBLESHOOT_FAQ} />
@@ -715,9 +587,9 @@ export default function AccessPage() {
         ) : null}
 
         {stage === "already-submitted" && checkout ? (
-          <section className="max-w-xl" aria-live="polite">
-            <Card className="p-6 sm:p-8">
-              <h1 className="font-headline-lg text-headline-lg text-text-primary">Proof already received</h1>
+          <section className="mx-auto max-w-xl" aria-live="polite">
+            <Card className="p-4 sm:p-8">
+              <h1 ref={stageHeading} tabIndex={-1} className="font-headline-lg text-headline-lg text-text-primary">Proof already received</h1>
               <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
                 Do not pay again. If you need help, contact support with reference <strong>{checkout.paymentReference}</strong>.
               </p>
@@ -730,12 +602,12 @@ export default function AccessPage() {
         ) : null}
 
         {stage === "submitted" && checkout ? (
-          <section className="max-w-xl">
-            <Card className="p-6 sm:p-8">
+          <section className="mx-auto max-w-xl">
+            <Card className="p-4 sm:p-8">
               <p className="text-label-sm font-semibold uppercase tracking-wide text-primary">
                 Verification in progress
               </p>
-              <h1 className="mt-3 font-headline-lg text-headline-lg text-text-primary">
+              <h1 ref={stageHeading} tabIndex={-1} className="mt-3 font-headline-lg text-headline-lg text-text-primary">
                 We have your payment proof
               </h1>
               <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
@@ -751,19 +623,19 @@ export default function AccessPage() {
                 <button
                   type="button"
                   onClick={load}
-                  className="mt-4 rounded-lg border px-4 py-2 font-semibold text-primary"
+                  className="mt-4 min-h-[44px] rounded-lg border px-4 py-2 font-semibold text-primary"
                 >
                   Check access status
                 </button>
               )}
-              <Link to={libraryPath} className="mt-8 inline-flex">
-                <Button variant="secondary">Back to library</Button>
+              <Link to={libraryPath} className="mt-6 inline-flex min-h-[44px] items-center rounded-lg border border-border-subtle px-5 font-semibold">
+                Back to library
               </Link>
             </Card>
           </section>
         ) : null}
 
-        <PaymentSupportFooter />
+        <PaymentSupportFooter showContact={stage !== "offer"} />
       </div>
     </AppShell>
   );

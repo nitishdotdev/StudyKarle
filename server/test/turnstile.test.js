@@ -205,3 +205,16 @@ test("canary refuses mismatched widget settings", () => {
   assert.throws(()=>checkSource({...source,site:"other"},env));
   assert.throws(()=>checkSource({...source,origin:"https://example.com"},env));
 });
+
+test("application release is service and revision pinned and cannot override activation", async () => {
+  const {applicationOnly,gate} = require("../scripts/auth-release.cjs");
+  const env = {AUTH_APPLICATION_REVISION:"a".repeat(40),RENDER_GIT_COMMIT:"a".repeat(40),
+    RENDER_SERVICE_ID:"srv-dcp0bl4s728c73akfsr0",
+    GOOGLE_OAUTH_REDIRECT_URI:"https://www.studykarle.me/api/auth/google/callback"};
+  assert.equal(applicationOnly(env),true);
+  for(const key of Object.keys(env)) assert.equal(applicationOnly({...env,[key]:"invalid"}),false);
+  for(const key of ["AUTH_ACTIVATION","AUTH_RELEASE_EVIDENCE","AUTH_RELEASE_SIGNATURE"])
+    for(const value of ["","enforce","invalid"]) assert.equal(applicationOnly({...env,[key]:value}),false);
+  assert.throws(()=>gate(env,false));
+  assert.throws(()=>gate(env,true));
+});

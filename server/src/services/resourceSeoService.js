@@ -146,6 +146,9 @@ function pageMetadata(data) {
 // A cross-folder link must still belong to the exact reviewed subject tree.
 async function metadataForPage(data) {
   const meta = pageMetadata(data);
+  // These reviewed subject folders keep their compact introduction and resource listing.
+  // Skip optional study-guide reads and publication in both HTML and guest API metadata.
+  if (editorialFolder(data.node, data.ancestors.at(-1)?.nodeId)?.hideStudyGuide) return meta;
   const guide = guides.get(data.node.nodeId);
   if (!guide) return meta;
 

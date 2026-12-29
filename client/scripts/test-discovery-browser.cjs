@@ -916,6 +916,38 @@ test("sign-in shapes both password icons and falls back to the full font only fo
   assert.deepEqual([...requests], [LOGIN_ICON_FONT, FULL_ICON_FONT]);
 });
 
+for (const mobile of [true, false]) {
+  test("login quote and password toggle preserve responsive alignment " + (mobile ? "mobile" : "desktop"), async (t) => {
+    const { page, writes } = await fixture(t, { mobile });
+    await page.goto(origin + "/login");
+    const field = page.locator("#password");
+    await field.waitFor();
+    const quote = page.getByText(/The beautiful thing about learning is that no one can take it away from you\./);
+    assert.equal(await quote.count(), 1);
+    assert.equal(await quote.isVisible(), !mobile);
+    const assertToggle = async (name) => {
+      const toggle = page.getByRole("button", { name, exact: true });
+      const inputBox = await field.boundingBox();
+      const buttonBox = await toggle.boundingBox();
+      const glyphBox = await toggle.locator("[data-input-symbol]").boundingBox();
+      assert.ok(inputBox && buttonBox && glyphBox);
+      assert.ok(buttonBox.width >= 44 && buttonBox.height >= 44, "touch target remains at least 44px");
+      assert.ok(Math.abs(inputBox.y + inputBox.height / 2 - (glyphBox.y + glyphBox.height / 2)) <= 1);
+      assert.ok(buttonBox.x >= inputBox.x && buttonBox.x + buttonBox.width <= inputBox.x + inputBox.width + 1);
+      assert.ok(await field.evaluate(input => parseFloat(getComputedStyle(input).paddingRight)) >= 44);
+      return toggle;
+    };
+    await (await assertToggle("Show password")).click();
+    assert.equal(await field.getAttribute("type"), "text");
+    await (await assertToggle("Hide password")).click();
+    assert.equal(await field.getAttribute("type"), "password");
+    await page.getByRole("button", { name: "Login", exact: true }).click();
+    await page.locator("#password-error").waitFor();
+    await assertToggle("Show password");
+    assert.deepEqual(writes, []);
+  });
+}
+
 test("unknown runtime icon names fall back explicitly to the unchanged full local font", async () => {
   const { materialSymbolClass, publicSymbolNames } = await import("../src/utils/publicMaterialSymbols.mjs");
   for (const name of publicSymbolNames) {

@@ -61,7 +61,7 @@ function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
   const cache=new Map();
   let flight=null, lastCold=null, budgetStart=now(), reserved=0;
   const eligible=(uuid,node)=>ownerThumbnailEligible(uuid,node?.ownerGuestThumbnailKey,active(),enrollment);
-  return async function ownerThumbnail(uuid,node,{signal}={}) {
+  return async function ownerThumbnail(uuid,node,{signal,onDeferred}={}) {
     if(!eligible(uuid,node)||signal?.aborted)return null;
     const id=node.nodeId, parent=node.parentNodeId, size=Number(node.sizeBytes);
     const time=node.modifiedTime&&new Date(node.modifiedTime).toISOString();
@@ -71,8 +71,11 @@ function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
     const existing=cache.get(key);
     if(existing?.until>now())return existing.image;
     if(existing)cache.delete(key);
-    if(flight)return flight.key===key ? flight.result:null;
-    if(lastCold!==null&&now()-lastCold<minimumGapMs)return null;
+    // Only temporary contention is retryable. Expired/ineligible sources,
+    // failed renders, and the transfer-budget ceiling remain placeholders.
+    const defer=()=>{onDeferred?.();return null;};
+    if(flight)return flight.key===key ? flight.result:defer();
+    if(lastCold!==null&&now()-lastCold<minimumGapMs)return defer();
     if(now()-budgetStart>=TRANSFER_WINDOW){budgetStart=now();reserved=0;}
     if(reserved+size>transferBudget)return null;
     reserved+=size; // failed or canceled fetches still consume the reservation

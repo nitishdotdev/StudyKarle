@@ -54,9 +54,15 @@ module.exports = {
     // The owner-attested page-one lane uses only an explicitly enrolled,
     // current opaque resource and one bounded isolated raster operation.
     if (sourceMatches && width && ownerThumbnailEligible(req.params.nodeId, node.ownerGuestThumbnailKey)) {
-      const image = await ownerThumbnail(req.params.nodeId, { ...node, parentNodeId: parent?.nodeId || env.google.driveFolderId });
+      let deferred = false;
+      const image = await ownerThumbnail(req.params.nodeId, { ...node, parentNodeId: parent?.nodeId || env.google.driveFolderId }, { onDeferred: () => { deferred = true; } });
       assertReadable(id);
       if (image) return res.type("image/webp").end(image.bytes);
+      if (deferred) {
+        res.set("Retry-After", "15");
+        res.set("X-Studykarle-Thumbnail-Deferred", "1");
+        return res.status(429).type("image/svg+xml").end(PLACEHOLDER_SVG);
+      }
       return res.type("image/svg+xml").end(PLACEHOLDER_SVG);
     }
     // Public thumbnails are image-only; no authenticated preview/download route

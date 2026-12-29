@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/check-api-contract.mjs && vite build && node scripts/prerender-seo.mjs && node scripts/prerender-subject-codes.mjs && node scripts/indexnow.mjs --build-key && npm run test:seo",
-    "test:seo": "node scripts/check-icon-subsets.mjs && node scripts/validate-seo.mjs && node --test scripts/test-organic-analytics.mjs scripts/test-catalog-bootstrap.mjs scripts/test-subject-code-finder.mjs scripts/test-payment-setup-link.mjs",
+    "test:seo": "node scripts/check-icon-subsets.mjs && node scripts/validate-seo.mjs && node --test scripts/test-organic-analytics.mjs scripts/test-catalog-bootstrap.mjs scripts/test-subject-code-finder.mjs scripts/test-payment-setup-link.mjs scripts/test-public-thumbnail-queue.mjs",
     "preview": "vite preview",
     "cf:check": "npx --yes wrangler@4.177.0 deploy --env='' --dry-run --outdir .wrangler-dry-run",
     "cf:dev": "npx --yes wrangler@4.177.0 dev",

@@ -92,6 +92,7 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
       if (rootMode === "retry" && rootRequests === 1) return respond(null, 500);
       if (rootMode === "empty") return respond({ folders: [], files: [] });
       if (rootMode === "broken-thumbnail") return respond({ folders, files: [{ ...file, hasCdnThumbnail: true }] });
+      if (rootMode === "owner-thumbnail") return respond({ folders: [], files: [{ ...file, hasGuestThumbnail: true }, { ...file, nodeId: fixtureId("unapproved"), name: "Unapproved.pdf" }] });
       return respond({ node: { nodeId: fixtureId("root"), name: "Academic library", kind: "folder" }, folders: yearTwo ? [yearTwo.node] : folders, files: [], ancestors: [] });
     }
     if (path === "/public/library/nodes/" + yearTwo?.node.nodeId) {
@@ -1860,4 +1861,30 @@ test("private Search and Saved covers request only eligible visible rows, using 
   await page.getByRole("heading", { name: "Saved unenrolled.pdf" }).scrollIntoViewIfNeeded();
   assert.equal(urls.some(url => url.pathname.endsWith("/" + fixtureId("saved-unenrolled") + "/thumbnail")), false);
   assert.ok(urls.every(url => url.searchParams.get("source") === "private"));
+});
+
+test("visible approved guest raster retries temporary contention without using authenticated PDF endpoints", async (t) => {
+  const { page } = await fixture(t, { mobile: true, rootMode: "owner-thumbnail" });
+  const requests=[];
+  page.on("request", request=>{
+    const path=new URL(request.url()).pathname;
+    if (path.includes("/files/") && /\/(thumbnail|preview|download)$/.test(path)) requests.push(path);
+  });
+  let attempts=0;
+  await page.route("**/api/public/library/files/"+file.nodeId+"/thumbnail*", route=>{
+    if(++attempts===1) return route.fulfill({status:429,headers:{"Retry-After":"15","X-Studykarle-Thumbnail-Deferred":"1"},contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg"/>'});
+    return route.fulfill({contentType:"image/webp",body:Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64")});
+  });
+  await page.route(origin + "/explore", async route=>{
+    const response=await route.fetch();
+    return route.fulfill({response,headers:{...response.headers(),"content-security-policy":"img-src 'self' data:"}});
+  });
+  await page.goto(origin + "/explore");
+  const card=page.getByRole("link",{name:/Fixture Notes\.pdf/});
+  await card.scrollIntoViewIfNeeded();
+  await card.locator('img[src^="data:image/webp;base64,"]').waitFor({timeout:22000});
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('img[src^="data:image/webp;base64,"]')).some(img=>img.complete&&img.naturalWidth>0));
+  assert.equal(attempts,2);
+  assert.equal(await card.getAttribute("href"),"/access/guest?resource="+file.nodeId);
+  assert.deepEqual(requests,Array(2).fill("/api/public/library/files/"+file.nodeId+"/thumbnail"));
 });

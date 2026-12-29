@@ -34,7 +34,7 @@ function isSafeRaster(bytes) {
 // A reaped child can disappear from /proc before libuv delivers its exit
 // event. A dead or zombie process cannot consume more RSS; let close settle
 // normally. A live process without readable RSS remains a hard failure.
-function inspectChildRss(readStatus, isAlive, limit=CHILD_RSS) {
+function inspectChildRss(readStatus, isAlive, limit=CHILD_RSS, readStatm) {
   let status;
   try { status=readStatus(); }
   catch (error) {
@@ -43,7 +43,17 @@ function inspectChildRss(readStatus, isAlive, limit=CHILD_RSS) {
   }
   if(/^State:\s+[ZX]\b/m.test(status)) return "exited";
   const match=/^VmRSS:\s+(\d+)\s+kB$/m.exec(status);
-  if(!match) return "rss-unavailable";
+  if(!match) {
+    // During exec/exit the proc status record can briefly lack VmRSS even
+    // before the task state becomes zombie. Accept only an independently
+    // measured zero resident-page sample, and keep the next poll scheduled.
+    // A missing or nonzero fallback is still a hard failure.
+    try {
+      const fields=readStatm?.().trim().split(/\s+/);
+      if(fields?.length===7 && fields.every(value=>/^\d+$/.test(value)) && Number(fields[1])===0) return "ok";
+    } catch { /* Fail closed below. */ }
+    return "rss-unavailable";
+  }
   return Number(match[1])*1024>limit ? "rss-limit" : "ok";
 }
 let busy=false;
@@ -78,7 +88,7 @@ async function renderOwnerPageOne(pdf, { signal, onDiagnostic } = {}) {
         const result=inspectChildRss(()=>readFileSync("/proc/"+child.pid+"/status","utf8"),()=>{
           try {process.kill(child.pid,0);return true;}
           catch(error) {return error?.code!=="ESRCH";}
-        });
+        },CHILD_RSS,()=>readFileSync("/proc/"+child.pid+"/statm","utf8"));
         if(result==="exited") clearInterval(monitor);
         else if(result!=="ok") kill(result);
       },50);

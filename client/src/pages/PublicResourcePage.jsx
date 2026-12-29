@@ -6,6 +6,7 @@ import Seo from "../components/seo/Seo";
 import { useInitialCatalog } from "../components/seo/InitialCatalog";
 import StudySections from "../components/seo/StudySections";
 import { publicFile, publicThumbnailUrl, publicThumbnailSrcSet } from "../api/publicLibraryApi";
+import useVisiblePublicThumbnail from "../hooks/useVisiblePublicThumbnail";
 export default function PublicResourcePage() {
   const { nodeId } = useParams();
   const [data, setData] = useState(null);
@@ -23,6 +24,8 @@ export default function PublicResourcePage() {
     return () => { active = false; };
   }, [nodeId]);
   const initial = useInitialCatalog(!data, error?.status);
+  const deferredPublic = data?.node?.hasGuestThumbnail === true && data.node.hasCdnThumbnail !== true;
+  const guest = useVisiblePublicThumbnail(deferredPublic ? publicThumbnailUrl(data.node) : null);
   if (initial) return initial;
   if (error) return <AppShell><Seo path="/resource" noindex omitCanonical /><h1>Resource not found</h1><p>{error.message}</p></AppShell>;
   if (!data) return <AppShell><p>Loading resource…</p></AppShell>;
@@ -62,10 +65,11 @@ export default function PublicResourcePage() {
           {seo?.studySections && topics}
         </div>
         <img
+          ref={deferredPublic ? guest.ref : undefined}
           className="aspect-[3/4] w-full max-w-[220px] rounded-xl border bg-surface-low object-contain md:order-first"
           sizes={srcSet ? "220px" : undefined}
           srcSet={srcSet}
-          src={srcSet ? "/catalog-thumbnail.svg" : thumbnail}
+          src={deferredPublic ? guest.src || "/catalog-thumbnail.svg" : srcSet ? "/catalog-thumbnail.svg" : thumbnail}
           width={220}
           height={293}
           loading="lazy"

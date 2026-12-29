@@ -62,7 +62,7 @@ export default function Topbar() {
             <span className="font-label-md text-label-md text-text-primary">
               Hi, {user ? user.name.split(" ")[0] : ""}
             </span>
-            <span className="text-body-sm text-text-muted capitalize">
+            <span className="text-body-sm text-text-secondary capitalize">
               {user ? user.role : ""}
             </span>
           </div>

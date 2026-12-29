@@ -1444,6 +1444,9 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
     assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     assert.equal(await illustration.isVisible(), width >= 768);
+    assert.equal(await illustration.locator("xpath=ancestor::picture").count(), 0);
+    assert.equal(await illustration.getAttribute("srcset"), null);
+    if (width < 768) assert.match(await illustration.getAttribute("src"), /^data:image\/gif;base64,/);
     await assertArtworkTransfer(width >= 768 ? 1 : 0);
     if (width >= 768) {
       const asset = await illustration.evaluate(node => ({ width: node.naturalWidth, height: node.naturalHeight, url: node.currentSrc }));
@@ -1451,12 +1454,15 @@ test("sign-in uses four scoped icons and downloads artwork only when visible", a
       assert.ok(illustrationPath.test(new URL(asset.url).pathname));
     }
     if (width === 767) {
+      await illustration.evaluate(node => { node.dataset.resizeFixture = "original"; });
       const loadAfterResize = page.waitForResponse(response =>
         illustrationPath.test(new URL(response.url()).pathname) && response.ok());
       await page.setViewportSize({ width: 768, height: 844 });
       await (await loadAfterResize).finished();
       await illustration.waitFor();
       await illustration.evaluate(image => image.decode());
+      assert.equal(await illustration.getAttribute("data-resize-fixture"), "original");
+      assert.ok(illustrationPath.test(new URL(await illustration.evaluate(node => node.src)).pathname));
       await assertArtworkTransfer(1);
       assert.ok(await email.isVisible());
     }

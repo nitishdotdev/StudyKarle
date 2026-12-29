@@ -87,7 +87,9 @@ test("all verified guides agree in public HTML and metadata, with canonical gate
     assert.doesNotMatch(html, /drive\.google\.com|googleusercontent\.com|\/api\/drive|\/drive\/file/);
     if (target.kind === "folder" && ["coa", "ds", "dstl"].includes(target.slug)) {
       assert.equal(seo.studySections, undefined, "No optional guide metadata on compact subject folders");
-      assert.ok(seo.answer && html.includes(seo.answer), "Keep the compact introduction");
+      const original = require("../src/services/aktuCatalogContent")[target.id].answer;
+      assert.equal(seo.answer, original + " You can browse the resource catalog before paying. Protected files require approved StudyKarle access.");
+      assert.ok(html.includes(seo.answer), "Keep the original compact introduction");
       assert.match(html, /<h2>Resources in this folder<\/h2>/);
       assert.doesNotMatch(html, /Jump to all resources|<div data-study-guide|id="folder-contents"/);
       for (const section of sections) assert.ok(!html.includes("<h2>" + section.heading + "</h2>"));

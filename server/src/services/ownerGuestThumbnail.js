@@ -17,20 +17,26 @@ const ID=/^[A-Za-z0-9_-]{1,200}$/;
 const EMPTY=Object.freeze(Object.create(null));
 const enabled=()=>process.env.PUBLIC_PDF_THUMBNAILS_ENABLED===undefined || process.env.PUBLIC_PDF_THUMBNAILS_ENABLED==="true";
 
-// Conservative initial scope: only owner-attested academic notes within
-// ordinary subject/unit folders. Known third-party/identity/assessment paths
-// are excluded. This does not infer rights from a filename: receipts require
-// the separate owner attestation and exact staged catalog fingerprint.
+// Scope is current owner-attested academic notes and generic semester
+// subject/unit materials only. Explicit contradictory source/identity,
+// private or assessment markers remain excluded; metadata does not establish
+// rights without separate owner attestation and version-bound receipt.
 function sourceFingerprint(node) {
   const id=node?.nodeId||node?.drive_id,parent=node?.parentNodeId||node?.parent_drive_id;
   const rawPath=node?.path,size=Number(node?.sizeBytes??node?.size_bytes);
   const time=node?.modifiedTime||node?.modified_time;
+  const pathText=typeof rawPath==="string"?rawPath:"";
+  const title=pathText.slice(pathText.lastIndexOf("/")+1);
+  const noteScope=/(?:\/notes\/[^/]+\/(?:unit[ _-]*[1-5]\/)?[^/]+\.pdf$|\/[^/]+\/notes\/(?:unit[ _-]*[1-5]\/)?[^/]+\.pdf$)/i.test(pathText);
+  const semesterScope=/^Year [1-4]\/Sem [1-8](?:\([A-Za-z ]+ Group\))?\/[^/]+\/(?:Theory(?:\([A-Za-z ]+\))?\/)?(?:Unit [1-5]\/)?[^/]+\.pdf$/i.test(pathText);
   const parsed=time&&new Date(time).getTime();
   if(!node||node.kind!=="file"||(node.mimeType||node.mime_type)!=="application/pdf"||!ID.test(id||"")||!ID.test(parent||"")||
       !Number.isSafeInteger(size)||size<1000||size>MAX_SOURCE||!Number.isFinite(parsed)||isHeld(id)||isHeld(parent)||
       node.held===true||typeof rawPath!=="string"||rawPath.length>1024||rawPath.includes("\x1f")||
       !isProtectedNode(node)||!/(?:^|\/)year[ _-]*0*[1-4]\//i.test(rawPath)||
-      !/(?:\/notes\/[^/]+\/(?:unit[ _-]*[1-5]\/)?[^/]+\.pdf$|\/[^/]+\/notes\/(?:unit[ _-]*[1-5]\/)?[^/]+\.pdf$)/i.test(rawPath)||
+      !(noteScope||semesterScope)||
+      /(?:^|\/)(?:satish|anupam|neha ma.am|private|personal|account|admin|staff)(?:\/|$)|\/lab\(/i.test(rawPath)||
+      /(?:quantum|gateway|amit sharma|spipecee|copy of|new doc|\bpractical\b|\bworkshop\b|\bviva\b|one shot|lc\.pdf$)/i.test(title)||
       /(?:pyq|quesn|question|exam|abesit|miet|internal|answer|solution|result|payment|receipt|\blab\b|assignment|college|university|teacher|one-shot|presentation|\(\d+\)|2023-24)/i.test(rawPath)) return null;
   return createHash("sha256").update([id,parent,String(size),new Date(parsed).toISOString(),rawPath].join("\x1f")).digest("hex");
 }
@@ -48,7 +54,22 @@ function parseEnrollment(raw) {
     return Object.freeze(result);
   } catch {return EMPTY;}
 }
-const receipts=parseEnrollment(process.env.PUBLIC_GUEST_PDF_OWNER_ENROLLMENT);
+// Keep both independently bounded slices; an invalid configured slice or
+// duplicate opaque ID invalidates the whole combined set rather than falling
+// back to a partial allowlist. This is not a storage-ID lookup alias.
+function parseEnrollmentSlices(primary,secondary) {
+  const first=parseEnrollment(primary),second=parseEnrollment(secondary);
+  if((primary && first===EMPTY)||(secondary && second===EMPTY))return EMPTY;
+  const ids=Object.keys(first);
+  if(ids.length+Object.keys(second).length>250)return EMPTY;
+  const combined=Object.assign(Object.create(null),first);
+  for(const id of Object.keys(second)){
+    if(Object.hasOwn(combined,id))return EMPTY;
+    combined[id]=second[id];
+  }
+  return Object.freeze(combined);
+}
+const receipts=parseEnrollmentSlices(process.env.PUBLIC_GUEST_PDF_OWNER_ENROLLMENT,process.env.PUBLIC_GUEST_PDF_OWNER_ENROLLMENT_2);
 function ownerThumbnailEligible(publicId,fingerprint,active=enabled(),enrollment=receipts) {
   return Boolean(active&&typeof publicId==="string"&&UUID.test(publicId)&&
     typeof fingerprint==="string"&&Object.hasOwn(enrollment,publicId.toLowerCase())&&
@@ -100,4 +121,4 @@ function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
   };
 }
 const ownerThumbnail=createOwnerThumbnails();
-module.exports={OWNER_ATTESTATION,sourceFingerprint,parseEnrollment,ownerThumbnailEligible,createOwnerThumbnails,ownerThumbnail};
+module.exports={OWNER_ATTESTATION,sourceFingerprint,parseEnrollment,parseEnrollmentSlices,ownerThumbnailEligible,createOwnerThumbnails,ownerThumbnail};

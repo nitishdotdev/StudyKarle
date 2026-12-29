@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
 const site = 'https://www.studykarle.me';
-const api = 'https://studykarle-backend.onrender.com';
+const api = 'https://studykarle-backend-4ppc.onrender.com';
 const targets = Object.freeze({
   homepage: `${site}/`,
   catalog: `${site}/explore`,

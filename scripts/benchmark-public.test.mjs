@@ -12,7 +12,7 @@ test('samples only allowlisted public resources without following redirects or s
     assert.ok(!Object.keys(options.headers).some((name) => /authorization|cookie/i.test(name)));
     return new Response('abc');
   } });
-  assert.deepEqual(seen.map((u) => u.hostname), Array(4).fill('www.studykarle.me').concat('studykarle-backend.onrender.com'));
+  assert.deepEqual(seen.map((u) => u.hostname), Array(4).fill('www.studykarle.me').concat('studykarle-backend-4ppc.onrender.com'));
   assert.ok(seen.every((u) => !u.search && !u.hash && !u.pathname.startsWith('/access')));
   assert.deepEqual(result.homepage[0], { status: 200, headersMs: 5, totalMs: 10, bodyBytes: 3 });
 });

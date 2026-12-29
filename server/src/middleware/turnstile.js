@@ -9,8 +9,20 @@ async function verifyWithCloudflare(secret, token, remoteIp, fetchImpl) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: body.toString(),
   });
-  if (!response.ok) throw new Error("Turnstile verification service unavailable");
-  return response.json();
+  const status = response.status;
+  if (!response.ok && status !== 400) {
+    throw new Error("Siteverify HTTP failure", { cause: { status } });
+  }
+  const result = await response.json();
+  const codes = result?.["error-codes"];
+  const rejected = Array.isArray(codes) && codes.length > 0 &&
+    codes.every(code => ["invalid-input-response", "timeout-or-duplicate", "missing-input-response"].includes(code));
+  if (result?.success === false && rejected) return result;
+  if (!response.ok || result?.success !== true) {
+    const code = Array.isArray(codes) && codes.includes("invalid-input-secret") ? "SECRET" : "PROVIDER";
+    throw new Error("Siteverify unavailable", { cause: { status, code } });
+  }
+  return result;
 }
 
 function createTurnstileMiddleware(options) {
@@ -68,7 +80,11 @@ function createTurnstileMiddleware(options) {
         }
         next();
       })
-      .catch(() => {
+      .catch((error) => {
+        const cause = error?.cause;
+        const category = ["SECRET", "PROVIDER", "ENOTFOUND", "ECONNRESET", "UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT"].includes(cause?.code)
+          ? cause.code : error?.name === "TimeoutError" ? "TIMEOUT" : "VERIFY_FAILURE";
+        console.warn("Turnstile unavailable", category, Number.isInteger(cause?.status) ? cause.status : 0);
         res.status(503).json({
           success: false,
           message: "Verification is temporarily unavailable. Please try again later.",

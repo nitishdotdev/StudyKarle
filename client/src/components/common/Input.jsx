@@ -1,6 +1,6 @@
 import React from "react";
 
-export default function Input({ label, id, error, icon, className, required, ...rest }) {
+export default function Input({ label, id, error, icon, endAdornment, className, required, ...rest }) {
   const describedBy = error ? id + "-error" : undefined;
   return (
     <div className={className}>
@@ -29,11 +29,13 @@ export default function Input({ label, id, error, icon, className, required, ...
           aria-describedby={describedBy}
           className={
             "w-full min-h-[44px] py-2.5 bg-white border rounded-lg outline-none transition-all font-body-md text-body-md text-text-primary placeholder:text-text-muted focus:ring-2 focus:ring-primary/20 focus:border-primary " +
-            (icon ? "pl-10 pr-4" : "px-4") +
+            (icon ? "pl-10" : "pl-4") +
+            (endAdornment ? " pr-14" : " pr-4") +
             (error ? " border-error" : " border-border-subtle")
           }
           {...rest}
         />
+        {endAdornment}
       </div>
       {error ? (
         <p id={id + "-error"} className="mt-1.5 text-body-sm text-error" role="alert">

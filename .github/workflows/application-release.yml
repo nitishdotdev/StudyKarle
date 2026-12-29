@@ -48,7 +48,7 @@ jobs:
           set -eo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/studykarle-frontend/deployments" |
-            jq -e '.success and (.result.deployments[0].versions | length == 1 and .[0].percentage == 100 and .[0].version_id == "da86ae87-644c-4eb3-9239-a4e811605fb0")'
+            jq -e '.success and (.result.deployments[0].versions | length == 1 and .[0].percentage == 100 and .[0].version_id == "a868283d-2075-47ba-8c3c-2941fcb9fd93")'
           unset GH_TOKEN
           npx --yes wrangler@4.177.0 deploy --env='' --message "Application $GITHUB_SHA"
       - name: Check public entry and protected API

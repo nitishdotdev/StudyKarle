@@ -53,7 +53,11 @@ module.exports = {
     // Public thumbnails are image-only; no authenticated preview/download route
     // or private thumbnail storage is used. Catalog and hold checks precede all reads.
     if (sourceMatches && width && node.hasGuestThumbnail === true) {
-      const image = await guestPdfThumbnail(id, node);
+      const image = await guestPdfThumbnail(id, {
+        ...node,
+        parentNodeId: parent?.nodeId || env.google.driveFolderId,
+        ancestors: [...ancestors, ...(parent ? [parent] : [])],
+      });
       assertReadable(id);
       if (image) return res.type(image.mimeType).end(image.bytes);
     }

@@ -237,28 +237,48 @@ module.exports = {
     return response.data.files || [];
   },
 
-  async getThumbnail(fileId) {
+  async getThumbnail(fileId, { maxBytes, expectedModifiedTime, width = 400 } = {}) {
     const drive = getDriveClient();
     // The metadata call below is the only Drive request this needs: a former
     // one-byte media "range probe" here had its response discarded.
     try {
       const meta = await drive.files.get({
         fileId: fileId,
-        fields: "thumbnailLink, hasThumbnail, mimeType",
+        fields: "thumbnailLink, hasThumbnail, mimeType, modifiedTime, trashed",
       });
+      if (expectedModifiedTime && (meta.data?.trashed || meta.data?.mimeType !== "application/pdf" ||
+          Date.parse(meta.data?.modifiedTime) !== Date.parse(expectedModifiedTime))) return null;
       const link = meta.data && meta.data.thumbnailLink;
       if (link) {
         const oauth2 = getAuth();
         const token = await oauth2.getAccessToken();
         const accessToken = token && token.token ? token.token : token;
-        const thumbUrl = String(link).replace(/=s\d+$/, "=s400");
+        const thumbUrl = String(link).replace(/=s\d+$/, "=s" + width);
         const res = await fetch(thumbUrl, {
           headers: accessToken
             ? { Authorization: "Bearer " + accessToken }
             : {},
+          ...(maxBytes ? { signal: AbortSignal.timeout(10000) } : {}),
         });
         if (res.ok) {
-          const arrayBuf = await res.arrayBuffer();
+          let arrayBuf;
+          if (maxBytes) {
+            const declared = Number(res.headers.get("content-length"));
+            if (declared > maxBytes || !res.body) { await res.body?.cancel(); return null; }
+            const reader = res.body.getReader();
+            const chunks = [];
+            let length = 0;
+            try {
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                length += value.byteLength;
+                if (length > maxBytes) { await reader.cancel(); return null; }
+                chunks.push(Buffer.from(value));
+              }
+            } finally { reader.releaseLock(); }
+            arrayBuf = Buffer.concat(chunks, length);
+          } else arrayBuf = await res.arrayBuffer();
           const mime =
             res.headers.get("content-type") || "image/png";
           if (String(mime).indexOf("image/") === 0) {

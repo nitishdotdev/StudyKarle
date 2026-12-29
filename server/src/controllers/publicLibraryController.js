@@ -7,6 +7,7 @@ const { assertReadable } = require("../services/academicReviewHold");
 const { createPublicMetadataCache } = require("../services/publicMetadataCache");
 const { publicThumbnailUrl } = require("../services/publicThumbnailDelivery");
 const env = require("../config/env");
+const { guestPdfThumbnail } = require("../services/guestPdfThumbnail");
 
 const cache = createPublicMetadataCache();
 async function catalogPage(kind, id) {
@@ -49,6 +50,13 @@ module.exports = {
       ancestors: [...ancestors, ...(parent ? [parent] : [])],
     }, width);
     if (cdn) return res.redirect(302, cdn);
+    // Public thumbnails are image-only; no authenticated preview/download route
+    // or private thumbnail storage is used. Catalog and hold checks precede all reads.
+    if (sourceMatches && width && node.hasGuestThumbnail === true) {
+      const image = await guestPdfThumbnail(id, node);
+      assertReadable(id);
+      if (image) return res.type(image.mimeType).end(image.bytes);
+    }
     // An independent generic illustration, not a Drive image or document page.
     return res.type("image/svg+xml").end(PLACEHOLDER_SVG);
   }),

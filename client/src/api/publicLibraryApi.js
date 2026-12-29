@@ -13,15 +13,15 @@ function catalogResult(endpoint) {
 export const publicFolder = (id) => catalogResult("/public/library/nodes/" + encodeURIComponent(id));
 export const publicFile = (id) => catalogResult("/public/library/files/" + encodeURIComponent(id));
 export const publicSearch = (q, { signal } = {}) => axiosClient.get("/public/library/search", { params: { q }, signal, skipCache: true }).then((r) => r.data.data.items || []);
-// Missing metadata (including old backends) uses one generic static asset.
-export const publicThumbnailUrl = (file) => file?.hasCdnThumbnail === true && file.nodeId
+// Only server-approved public raster previews or CDN assets get a URL.
+export const publicThumbnailUrl = (file) => (file?.hasCdnThumbnail === true || file?.hasGuestThumbnail === true) && file.nodeId
   ? API_URL + "/public/library/files/" + encodeURIComponent(file.nodeId) + "/thumbnail" +
     (typeof file.modifiedTime === "string" ? "?source=" + encodeURIComponent(file.modifiedTime) : "")
   : "/catalog-thumbnail.svg";
 // Width-specific same-site redirects recheck the asset receipt and protection.
 export function publicThumbnailSrcSet(file, src) {
   const expected = publicThumbnailUrl(file);
-  if (expected === "/catalog-thumbnail.svg" || src !== expected) return undefined;
+  if (file?.hasCdnThumbnail !== true || expected === "/catalog-thumbnail.svg" || src !== expected) return undefined;
   const separator = expected.includes("?") ? "&" : "?";
   return expected + separator + "width=160 160w, " + expected + separator + "width=320 320w";
 }

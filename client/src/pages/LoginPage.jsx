@@ -86,6 +86,11 @@ export default function LoginPage() {
                   className="max-h-[260px] w-full max-w-[360px] object-contain drop-shadow-[0_16px_30px_rgba(15,23,42,0.12)]"
                 />
               </picture>
+
+              <p className="mx-auto mt-6 max-w-[320px] text-center text-body-sm italic leading-relaxed text-text-secondary">
+                "The beautiful thing about learning is that no one can take it
+                away from you."
+              </p>
             </div>
           </section>
 

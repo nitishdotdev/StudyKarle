@@ -44,8 +44,10 @@ async function renderOwnerPageOne(pdf, { signal } = {}) {
       const pkg=path.resolve(__dirname,"../../package.json");
       // A new Linux process, no app secrets in environment, no writable files,
       // native dependencies confined by CPU, timeout, and RSS monitoring.
+      // V8 explicit WASM bounds checks avoid Node 22 Undici reserving a large
+      // trap-handler virtual region under the same RLIMIT_AS.
       const child=spawn("/usr/bin/prlimit", ["--as=4294967296","--cpu=5","--core=0","--nofile=64","--fsize=0",
-        "--",process.execPath,"--max-old-space-size=72","--max-semi-space-size=4","--permission","--allow-addons",
+        "--",process.execPath,"--max-old-space-size=72","--max-semi-space-size=4","--disable-wasm-trap-handler","--permission","--allow-addons",
         "--allow-fs-read="+worker,"--allow-fs-read="+modules,"--allow-fs-read="+pkg,worker],
         { cwd:"/", env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8",HOME:"/nonexistent"}, stdio:["pipe","pipe","ignore"] });
       const chunks=[];

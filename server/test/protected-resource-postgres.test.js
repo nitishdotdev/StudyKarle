@@ -109,10 +109,6 @@ before(async () => {
   [student] = await db("users").insert({ name: "Student", email: address("student"), role: "student" }).returning("*");
   await db("drive_nodes").insert([
     { drive_id: year3Folder, parent_drive_id: ROOT, name: "Year 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Year 3" },
-    { drive_id: ownerNotesFolder, parent_drive_id: year3Folder, name:"Notes",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:2,path:"Year 3/Notes" },
-    { drive_id: ownerSubjectFolder, parent_drive_id: ownerNotesFolder, name:"Mechanics",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:3,path:"Year 3/Notes/Mechanics" },
-    { drive_id: ownerUnitFolder, parent_drive_id: ownerSubjectFolder, name:"Unit 5",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:4,path:"Year 3/Notes/Mechanics/Unit 5" },
-    { drive_id: ownerFile, parent_drive_id: ownerUnitFolder, name:"Owner note.pdf",kind:"file",mime_type:"application/pdf",depth:5,path:ownerPath,size_bytes:1234,modified_time:cdnModified },
     { drive_id: enrolled, parent_drive_id: year3Folder, name: "Enrolled.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Year 3/Enrolled.pdf", size_bytes: 1200, modified_time: cdnModified },
     { drive_id: year3File, parent_drive_id: year3Folder, name: "Protected.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Year 3/Protected.pdf", size_bytes: 1200, modified_time: cdnModified },
     { drive_id: holdFolder, parent_drive_id: ROOT, name: "Semester 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Semester 3" },
@@ -121,7 +117,6 @@ before(async () => {
     { drive_id: cdnFile, parent_drive_id: cdnParent, name: "Synthetic first-party practice.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Reference/Synthetic first-party practice.pdf", size_bytes: 1234, modified_time: cdnModified },
     { drive_id: referenceFile, parent_drive_id: referenceFolder, name: "Guide.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Reference/Guide.pdf", size_bytes: 800 },
   ]);
-  await db("drive_resource_ids").insert({storage_id:ownerFile,resource_id:ownerPublicId});
   listener = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => listener.once("listening", resolve).once("error", reject));
   origin = "http://127.0.0.1:" + listener.address().port;
@@ -165,6 +160,14 @@ test("identifier manipulation returns not found and never returns the wrong kind
 });
 
 test("explicit owner-approved page-one raster works for guest, not full PDF or raw ID", async(t)=>{
+  await db("drive_nodes").insert([
+    { drive_id: ownerNotesFolder, parent_drive_id: year3Folder, name:"Notes",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:2,path:"Year 3/Notes" },
+    { drive_id: ownerSubjectFolder, parent_drive_id: ownerNotesFolder, name:"Mechanics",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:3,path:"Year 3/Notes/Mechanics" },
+    { drive_id: ownerUnitFolder, parent_drive_id: ownerSubjectFolder, name:"Unit 5",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:4,path:"Year 3/Notes/Mechanics/Unit 5" },
+    { drive_id: ownerFile, parent_drive_id: ownerUnitFolder, name:"Owner note.pdf",kind:"file",mime_type:"application/pdf",depth:5,path:ownerPath,size_bytes:1234,modified_time:cdnModified },
+  ]);
+  t.after(async()=>{await db("drive_nodes").whereIn("drive_id",[ownerFile,ownerUnitFolder,ownerSubjectFolder,ownerNotesFolder]).del();await db("drive_resource_ids").whereIn("storage_id",[ownerFile,ownerUnitFolder,ownerSubjectFolder,ownerNotesFolder]).del();});
+  await db("drive_resource_ids").insert({storage_id:ownerFile,resource_id:ownerPublicId});
   const service=require("../src/services/guestThumbnailProvider");
   const raster=privateFixture.bytes[160];
   const provider=t.mock.method(service,"getOwnerPageThumbnail",async(id,options)=>{

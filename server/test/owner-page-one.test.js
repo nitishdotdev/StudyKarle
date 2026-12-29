@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const {createHash,randomUUID}=require("node:crypto");
 const {sourceFingerprint,parseEnrollment,ownerThumbnailEligible,OWNER_ATTESTATION,createOwnerThumbnails}=require("../src/services/ownerGuestThumbnail");
 const {createOwnerPageProvider}=require("../src/services/guestThumbnailProvider");
-const {renderOwnerPageOne,isSafeRaster}=require("../src/services/ownerPageOneRender");
+const {renderOwnerPageOne,isSafeRaster,inspectChildRss}=require("../src/services/ownerPageOneRender");
 
 const node={nodeId:"fixture-owner",parentNodeId:"fixture-unit",kind:"file",mimeType:"application/pdf",sizeBytes:1234,
   modifiedTime:"2026-12-29T00:00:00.000Z",path:"Year 1/Notes/Mechanics/Unit 5/Original note.pdf"};
@@ -43,9 +43,19 @@ function syntheticPdf() {
   return Buffer.from(doc);
 }
 
+test("RSS monitor distinguishes exited children from unreadable or excessive live RSS",()=>{
+  const gone=()=>{throw Object.assign(new Error("fixture"),{code:"ENOENT"});};
+  assert.equal(inspectChildRss(gone,()=>false),"exited");
+  assert.equal(inspectChildRss(gone,()=>true),"rss-unavailable");
+  assert.equal(inspectChildRss(()=> "State:\tZ (zombie)\n",()=>true),"exited");
+  assert.equal(inspectChildRss(()=> "State:\tS (sleeping)\n",()=>true),"rss-unavailable");
+  assert.equal(inspectChildRss(()=> "VmRSS:\t150000 kB\n",()=>true),"ok");
+  assert.equal(inspectChildRss(()=> "VmRSS:\t160000 kB\n",()=>true),"rss-limit");
+});
 test("actual isolated renderer emits first page only, never original or second page",async()=>{
-  const image=await renderOwnerPageOne(syntheticPdf());
-  assert.ok(isSafeRaster(image),"isolated page-one renderer must be available on the Linux CI runner");
+  const reasons=[];
+  const image=await renderOwnerPageOne(syntheticPdf(),{onDiagnostic:reason=>reasons.push(reason)});
+  assert.ok(isSafeRaster(image),"isolated page-one renderer must be available on the Linux CI runner; "+reasons.join(","));
   assert.ok(image.length<=1024,"simple synthetic page is compressed below 1 KiB");
   assert.doesNotMatch(image.toString("ascii"),/EXIF|ICCP|XMP /);
   const {loadImage,createCanvas}=require("@napi-rs/canvas");

@@ -31,11 +31,27 @@ function isSafeRaster(bytes) {
     (!canvas || (frame[0]===canvas[0] && frame[1]===canvas[1]));
 }
 
+// A reaped child can disappear from /proc before libuv delivers its exit
+// event. A dead or zombie process cannot consume more RSS; let close settle
+// normally. A live process without readable RSS remains a hard failure.
+function inspectChildRss(readStatus, isAlive, limit=CHILD_RSS) {
+  let status;
+  try { status=readStatus(); }
+  catch (error) {
+    if(error?.code==="ENOENT" && !isAlive()) return "exited";
+    return "rss-unavailable";
+  }
+  if(/^State:\s+[ZX]\b/m.test(status)) return "exited";
+  const match=/^VmRSS:\s+(\d+)\s+kB$/m.exec(status);
+  if(!match) return "rss-unavailable";
+  return Number(match[1])*1024>limit ? "rss-limit" : "ok";
+}
 let busy=false;
-async function renderOwnerPageOne(pdf, { signal } = {}) {
+async function renderOwnerPageOne(pdf, { signal, onDiagnostic } = {}) {
+  const diagnose=reason=>{try {onDiagnostic?.(reason);} catch { /* nonessential */ }};
   if (busy || process.platform !== "linux" || !Buffer.isBuffer(pdf) ||
       pdf.length < 8 || pdf.length > MAX_INPUT || signal?.aborted ||
-      process.memoryUsage().rss > PARENT_RSS) return null;
+      process.memoryUsage().rss > PARENT_RSS) { diagnose("admission"); return null; }
   busy=true;
   try {
     return await new Promise(resolve=>{
@@ -52,31 +68,36 @@ async function renderOwnerPageOne(pdf, { signal } = {}) {
         { cwd:"/", env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8",HOME:"/nonexistent"}, stdio:["pipe","pipe","ignore"] });
       const chunks=[];
       let size=0, failed=false, timer, monitor;
-      const kill=()=>{failed=true;child.kill("SIGKILL");};
-      const abort=()=>kill();
+      const kill=reason=>{if(!failed) diagnose(reason);failed=true;child.kill("SIGKILL");};
+      const abort=()=>kill("aborted");
       signal?.addEventListener("abort",abort,{once:true});
-      timer=setTimeout(kill,6500);
+      timer=setTimeout(()=>kill("timeout"),6500);
       monitor=setInterval(()=>{
         if(!child.pid) return;
-        try {
-          const match=/^VmRSS:\s+(\d+)\s+kB$/m.exec(readFileSync("/proc/"+child.pid+"/status","utf8"));
-          if(!match || Number(match[1])*1024>CHILD_RSS) kill();
-        } catch { if(child.exitCode===null && child.signalCode===null) kill(); }
+        if(child.exitCode!==null || child.signalCode!==null) {clearInterval(monitor);return;}
+        const result=inspectChildRss(()=>readFileSync("/proc/"+child.pid+"/status","utf8"),()=>{
+          try {process.kill(child.pid,0);return true;}
+          catch(error) {return error?.code!=="ESRCH";}
+        });
+        if(result==="exited") clearInterval(monitor);
+        else if(result!=="ok") kill(result);
       },50);
       const cleanup=()=>{clearTimeout(timer);clearInterval(monitor);signal?.removeEventListener("abort",abort);};
-      child.on("error",()=>{failed=true;cleanup();resolve(null);});
+      child.on("exit",()=>clearInterval(monitor));
+      child.on("error",()=>{diagnose("spawn-error");failed=true;cleanup();resolve(null);});
       child.stdout.on("data",chunk=>{
         size+=chunk.length;
-        if(size>MAX_OUTPUT) kill();else chunks.push(chunk);
+        if(size>MAX_OUTPUT) kill("output-limit");else chunks.push(chunk);
       });
-      child.stdin.on("error",()=>{failed=true;});
+      child.stdin.on("error",()=>{diagnose("input-error");failed=true;});
       child.on("close",code=>{
         cleanup();
         const image=!failed && !signal?.aborted && code===0 ? Buffer.concat(chunks,size) : null;
+        if(!failed && !signal?.aborted && (!image || !isSafeRaster(image))) diagnose(code===0?"invalid-output":"child-exit");
         resolve(image && isSafeRaster(image) ? image : null);
       });
-      if(signal?.aborted) kill(); else child.stdin.end(pdf);
+      if(signal?.aborted) kill("aborted"); else child.stdin.end(pdf);
     });
-  } catch { return null; } finally {busy=false;}
+  } catch { diagnose("unexpected");return null; } finally {busy=false;}
 }
-module.exports={MAX_INPUT,MAX_OUTPUT,isSafeRaster,renderOwnerPageOne};
+module.exports={MAX_INPUT,MAX_OUTPUT,isSafeRaster,renderOwnerPageOne,inspectChildRss};

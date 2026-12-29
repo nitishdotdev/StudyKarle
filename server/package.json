@@ -5,6 +5,8 @@
   "main": "server.js",
   "scripts": {
     "check:release": "node scripts/check-release.js",
+    "preinstall": "node scripts/auth-release.cjs build",
+    "prestart": "node scripts/auth-release.cjs restart",
     "start": "node server.js",
     "test:rate-limits": "node --test test/auth-rate-limits.test.js",
     "test:otp-email": "node --test test/otp-email.test.js",

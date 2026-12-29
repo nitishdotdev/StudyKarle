@@ -139,3 +139,22 @@ test("fingerprinted assets are immutable and all workers.dev pages stay noindex"
   assert.match(headers, /\/assets\/\*\s+Cache-Control: public, max-age=31536000, immutable/);
   assert.match(headers, /https:\/\/:version\.:subdomain\.workers\.dev\/\*\s+X-Robots-Tag: noindex, nofollow/);
 });
+
+test("OAuth callback reaches active origin with state intact and a private redirect", async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async request => {
+      assert.equal(request.url, "https://studykarle-backend-4ppc.onrender.com/api/auth/google/callback?code=fixture&state=a%2Bb");
+      assert.equal(request.redirect, "manual");
+      return new Response(null,{status:302,headers:{
+        location:"https://www.studykarle.me/dashboard",
+        "set-cookie":"studykarle_token=fixture; HttpOnly; Secure; SameSite=None; Partitioned"
+      }});
+    };
+    const response = await worker.fetch(new Request("https://www.studykarle.me/api/auth/google/callback?code=fixture&state=a%2Bb"),{});
+    assert.equal(response.status,302);
+    assert.equal(response.headers.get("location"),"https://www.studykarle.me/dashboard");
+    assert.match(response.headers.get("cache-control"),/no-store/);
+    assert.match(response.headers.get("set-cookie"),/HttpOnly; Secure; SameSite=None; Partitioned/);
+  } finally { globalThis.fetch = original; }
+});

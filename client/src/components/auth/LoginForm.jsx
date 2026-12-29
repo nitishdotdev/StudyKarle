@@ -116,37 +116,37 @@ export default function LoginForm({ redirectTo: requestedReturn }) {
               Forgot password?
             </Link>
           </div>
-          <div className="relative">
-            <Input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              icon="lock"
-              placeholder="Enter your password"
-              value={form.password}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              error={errors.password}
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              className="absolute right-3 top-[13px] min-w-[44px] min-h-[44px] text-text-muted hover:text-text-primary"
-              onClick={function () {
-                setShowPassword(!showPassword);
-              }}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              <span
-                className="material-symbols-outlined text-[20px]"
-                aria-hidden="true"
-                data-input-symbol={showPassword ? "visibility_off" : "visibility"}
+          <Input
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            icon="lock"
+            placeholder="Enter your password"
+            value={form.password}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            error={errors.password}
+            autoComplete="current-password"
+            required
+            endAdornment={
+              <button
+                type="button"
+                className="absolute right-0 top-1/2 -translate-y-1/2 flex min-w-[44px] min-h-[44px] items-center justify-center text-text-muted hover:text-text-primary"
+                onClick={function () {
+                  setShowPassword(!showPassword);
+                }}
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
-                {showPassword ? "visibility_off" : "visibility"}
-              </span>
-            </button>
-          </div>
+                <span
+                  className="material-symbols-outlined text-[20px]"
+                  aria-hidden="true"
+                  data-input-symbol={showPassword ? "visibility_off" : "visibility"}
+                >
+                  {showPassword ? "visibility_off" : "visibility"}
+                </span>
+              </button>
+            }
+          />
         </div>
         <TurnstileChallenge action="auth_login" token={turnstileToken} onToken={setTurnstileToken} resetKey={turnstileReset} />
         <Button type="submit" fullWidth loading={submitting}>

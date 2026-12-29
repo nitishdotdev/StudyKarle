@@ -90,3 +90,17 @@ test("sends the token to Cloudflare Siteverify and does not expose the secret in
   assert.equal(body.get("remoteip"), "203.0.113.9");
   assert.equal(result.success, true);
 });
+
+test("classify only explicit token failures as rejections", async () => {
+  const check = (status, codes, success = false) => verifyWithCloudflare("fixture", "fixture", "", async () => ({
+    ok: status === 200, status, json: async () => ({ success, "error-codes": codes }),
+  }));
+  for (const code of ["invalid-input-response", "timeout-or-duplicate"]) {
+    assert.equal((await check(400, [code])).success, false);
+    assert.equal((await check(200, [code])).success, false);
+  }
+  await assert.rejects(check(400, [], true));
+  await assert.rejects(check(200, ["invalid-input-secret"]));
+  await assert.rejects(check(503, ["invalid-input-response"]));
+  await assert.rejects(check(429, []));
+});

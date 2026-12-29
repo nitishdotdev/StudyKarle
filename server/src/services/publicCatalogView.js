@@ -1,4 +1,5 @@
 const ApiError = require("../utils/ApiError");
+const { ownerThumbnailEligible } = require("./ownerGuestThumbnail");
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const pathPattern = /^(\/explore\/f\/|\/resource\/)([A-Za-z0-9_-]{1,200})(\/[a-z0-9-]+)$/;
 const site = "https://www.studykarle.me";
@@ -20,8 +21,9 @@ function catalogView(data, ids) {
   function nodeView(node) {
     if (!node) return null;
     const { name, kind, mimeType, sizeBytes, modifiedTime, depth, slug, hasCdnThumbnail, academicYear, path } = node;
-    return { nodeId: mappedId(node.nodeId, ids), name, kind, mimeType, sizeBytes, modifiedTime,
-      depth, slug, hasCdnThumbnail, academicYear, ...(node.hasGuestThumbnail === true ? { hasGuestThumbnail: true } : {}), ...(path !== undefined && { path }) };
+    const nodeId = mappedId(node.nodeId, ids);
+    return { nodeId, name, kind, mimeType, sizeBytes, modifiedTime,
+      depth, slug, hasCdnThumbnail, academicYear, ...(node.hasGuestThumbnail === true || ownerThumbnailEligible(nodeId, node.ownerGuestThumbnailKey) ? { hasGuestThumbnail: true } : {}), ...(path !== undefined && { path }) };
   }
   return {
     ...(data.node && { node: nodeView(data.node) }),

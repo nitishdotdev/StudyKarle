@@ -43,6 +43,15 @@ process.env.PRIVATE_THUMBNAIL_DRIVE_ENABLED = "true";
 process.env.PRIVATE_THUMBNAIL_DRIVE_FOLDER_ID = privateFixture.folder;
 process.env.PRIVATE_THUMBNAIL_ASSET_MANIFEST = JSON.stringify([privateReceipt]);
 
+const ownerFile = prefix + "-owner-notes";
+const ownerNotesFolder = prefix + "-owner-notes-folder";
+const ownerSubjectFolder = prefix + "-owner-subject";
+const ownerUnitFolder = prefix + "-owner-unit";
+const ownerPath = "Year 3/Notes/Mechanics/Unit 5/Owner note.pdf";
+const ownerPublicId = randomUUID();
+const ownerFingerprint = createHash("sha256").update([ownerFile, ownerUnitFolder, "1234", cdnModified, ownerPath].join("\x1f")).digest("hex");
+process.env.PUBLIC_PDF_THUMBNAILS_ENABLED = "true";
+process.env.PUBLIC_GUEST_PDF_OWNER_ENROLLMENT = JSON.stringify([{resourceId:ownerPublicId,fingerprint:ownerFingerprint,approval:"owner-attested-current-catalog-2026-12-29"}]);
 const db = require("../src/config/db");
 const token = require("../src/services/tokenService");
 const shares = require("../src/services/driveShareService");
@@ -100,6 +109,10 @@ before(async () => {
   [student] = await db("users").insert({ name: "Student", email: address("student"), role: "student" }).returning("*");
   await db("drive_nodes").insert([
     { drive_id: year3Folder, parent_drive_id: ROOT, name: "Year 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Year 3" },
+    { drive_id: ownerNotesFolder, parent_drive_id: year3Folder, name:"Notes",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:2,path:"Year 3/Notes" },
+    { drive_id: ownerSubjectFolder, parent_drive_id: ownerNotesFolder, name:"Mechanics",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:3,path:"Year 3/Notes/Mechanics" },
+    { drive_id: ownerUnitFolder, parent_drive_id: ownerSubjectFolder, name:"Unit 5",kind:"folder",mime_type:"application/vnd.google-apps.folder",depth:4,path:"Year 3/Notes/Mechanics/Unit 5" },
+    { drive_id: ownerFile, parent_drive_id: ownerUnitFolder, name:"Owner note.pdf",kind:"file",mime_type:"application/pdf",depth:5,path:ownerPath,size_bytes:1234,modified_time:cdnModified },
     { drive_id: enrolled, parent_drive_id: year3Folder, name: "Enrolled.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Year 3/Enrolled.pdf", size_bytes: 1200, modified_time: cdnModified },
     { drive_id: year3File, parent_drive_id: year3Folder, name: "Protected.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Year 3/Protected.pdf", size_bytes: 1200, modified_time: cdnModified },
     { drive_id: holdFolder, parent_drive_id: ROOT, name: "Semester 3", kind: "folder", mime_type: "application/vnd.google-apps.folder", depth: 1, path: "Semester 3" },
@@ -108,6 +121,7 @@ before(async () => {
     { drive_id: cdnFile, parent_drive_id: cdnParent, name: "Synthetic first-party practice.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Reference/Synthetic first-party practice.pdf", size_bytes: 1234, modified_time: cdnModified },
     { drive_id: referenceFile, parent_drive_id: referenceFolder, name: "Guide.pdf", kind: "file", mime_type: "application/pdf", depth: 2, path: "Reference/Guide.pdf", size_bytes: 800 },
   ]);
+  await db("drive_resource_ids").insert({storage_id:ownerFile,resource_id:ownerPublicId});
   listener = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => listener.once("listening", resolve).once("error", reject));
   origin = "http://127.0.0.1:" + listener.address().port;
@@ -148,6 +162,34 @@ test("identifier manipulation returns not found and never returns the wrong kind
   assert.equal((await request("/api/public/library/files/does-not-exist")).status, 404);
   const wrongKind = await request("/api/drive/files/" + year3Folder + "/preview", { session: cookie(admin) });
   assert.notEqual(wrongKind.status, 200, "a folder id cannot be previewed as a file");
+});
+
+test("explicit owner-approved page-one raster works for guest, not full PDF or raw ID", async(t)=>{
+  const service=require("../src/services/guestThumbnailProvider");
+  const raster=privateFixture.bytes[160];
+  const provider=t.mock.method(service,"getOwnerPageThumbnail",async(id,options)=>{
+    assert.equal(id,ownerFile);assert.equal(options.expectedParentId,ownerUnitFolder);
+    assert.equal(options.expectedSizeBytes,1234);assert.equal(options.expectedModifiedTime,cdnModified);
+    return {mimeType:"image/webp",bytes:raster};
+  });
+  const meta=(await (await request("/api/public/library/files/"+ownerPublicId)).json()).data.node;
+  assert.equal(meta.hasGuestThumbnail,true);
+  assert.ok(!JSON.stringify(meta).includes(ownerFingerprint));
+  assert.ok(!JSON.stringify(meta).includes(ownerFile));
+  const guest=await request("/api/public/library/files/"+ownerPublicId+"/thumbnail");
+  assert.equal(guest.status,200);assert.match(guest.headers.get("content-type"),/^image\/webp/);
+  assert.equal(guest.headers.get("cache-control"),"no-store");
+  assert.deepEqual(Buffer.from(await guest.arrayBuffer()),raster);
+  assert.equal(provider.mock.callCount(),1);
+  for(const action of ["/preview","/download"]) assert.equal((await request("/api/drive/files/"+ownerPublicId+action)).status,401);
+  assert.equal((await request("/api/drive/files/"+ownerPublicId+"/preview",{session:cookie(student)})).status,402);
+  assert.equal((await request("/api/public/library/files/"+ownerFile+"/thumbnail",{rawPath:true})).status,404);
+  await db("drive_nodes").where({drive_id:ownerFile}).update({modified_time:"2026-12-17T12:00:00.000Z"});
+  try {
+    const stale=await request("/api/public/library/files/"+ownerPublicId+"/thumbnail");
+    assert.equal(stale.status,200);assert.deepEqual(Buffer.from(await stale.arrayBuffer()),thumbnailService.PLACEHOLDER_SVG);
+    assert.equal(provider.mock.callCount(),1,"No stale authorization or renderer call");
+  } finally {await db("drive_nodes").where({drive_id:ownerFile}).update({modified_time:cdnModified});}
 });
 
 test("guest cards make zero thumbnail storage calls while authorized artwork remains unchanged", async (t) => {

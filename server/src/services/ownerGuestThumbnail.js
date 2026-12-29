@@ -26,7 +26,6 @@ function sourceFingerprint(node) {
   const rawPath=node?.path,size=Number(node?.sizeBytes??node?.size_bytes);
   const time=node?.modifiedTime||node?.modified_time;
   const pathText=typeof rawPath==="string"?rawPath:"";
-  const title=pathText.slice(pathText.lastIndexOf("/")+1);
   const noteScope=/(?:\/notes\/[^/]+\/(?:unit[ _-]*[1-5]\/)?[^/]+\.pdf$|\/[^/]+\/notes\/(?:unit[ _-]*[1-5]\/)?[^/]+\.pdf$)/i.test(pathText);
   const semesterScope=/^Year [1-4]\/Sem [1-8](?:\([A-Za-z ]+ Group\))?\/[^/]+\/(?:Theory(?:\([A-Za-z ]+\))?\/)?(?:Unit [1-5]\/)?[^/]+\.pdf$/i.test(pathText);
   const parsed=time&&new Date(time).getTime();
@@ -35,8 +34,8 @@ function sourceFingerprint(node) {
       node.held===true||typeof rawPath!=="string"||rawPath.length>1024||rawPath.includes("\x1f")||
       !isProtectedNode(node)||!/(?:^|\/)year[ _-]*0*[1-4]\//i.test(rawPath)||
       !(noteScope||semesterScope)||
-      /(?:^|\/)(?:satish|anupam|neha ma.am|private|personal|account|admin|staff)(?:\/|$)|\/lab\(/i.test(rawPath)||
-      /(?:quantum|gateway|amit sharma|spipecee|copy of|new doc|\bpractical\b|\bworkshop\b|\bviva\b|one shot|lc\.pdf$)/i.test(title)||
+      /(?:^|[\/ _.-])(?:satish|anupam|neha ma.am|private|personal|account|admin|staff)(?:[\/ _.-]|$)|\/lab\(/i.test(rawPath)||
+      /(?:quantum|gateway|amit sharma|spipecee|copy of|new doc|\bpractical\b|\bworkshop\b|\bviva\b|one shot|lc\.pdf$)/i.test(rawPath)||
       /(?:pyq|quesn|question|exam|abesit|miet|internal|answer|solution|result|payment|receipt|\blab\b|assignment|college|university|teacher|one-shot|presentation|\(\d+\)|2023-24)/i.test(rawPath)) return null;
   return createHash("sha256").update([id,parent,String(size),new Date(parsed).toISOString(),rawPath].join("\x1f")).digest("hex");
 }

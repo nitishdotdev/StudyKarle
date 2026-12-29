@@ -5,6 +5,7 @@ const { classifyYearFolder } = require("./yearScopeService");
 const ApiError = require("../utils/ApiError");
 const { publicThumbnailUrl } = require("./publicThumbnailDelivery");
 const { guestPdfThumbnailEligible } = require("./guestPdfThumbnail");
+const { sourceFingerprint } = require("./ownerGuestThumbnail");
 
 function slug(value) {
   return String(value || "resource").toLowerCase().normalize("NFKD")
@@ -13,6 +14,7 @@ function slug(value) {
 }
 
 function publicNode(node, ancestors = []) {
+  const ownerGuestThumbnailKey = sourceFingerprint({ ...node, ancestors });
   return {
     nodeId: node.nodeId || node.drive_id,
     name: node.name,
@@ -24,6 +26,7 @@ function publicNode(node, ancestors = []) {
     slug: slug(node.name),
     hasCdnThumbnail: node.kind === "file" && !!node.path && !!publicThumbnailUrl({ ...node, ancestors }),
     ...(guestPdfThumbnailEligible({ ...node, ancestors }) ? { hasGuestThumbnail: true } : {}),
+    ...(ownerGuestThumbnailKey ? { ownerGuestThumbnailKey } : {}),
     academicYear: node.kind === "folder" ? classifyYearFolder(node.name) : null,
   };
 }

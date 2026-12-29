@@ -8,6 +8,7 @@ const { createPublicMetadataCache } = require("../services/publicMetadataCache")
 const { publicThumbnailUrl } = require("../services/publicThumbnailDelivery");
 const env = require("../config/env");
 const { guestPdfThumbnail } = require("../services/guestPdfThumbnail");
+const { ownerThumbnailEligible, ownerThumbnail } = require("../services/ownerGuestThumbnail");
 
 const cache = createPublicMetadataCache();
 async function catalogPage(kind, id) {
@@ -50,6 +51,14 @@ module.exports = {
       ancestors: [...ancestors, ...(parent ? [parent] : [])],
     }, width);
     if (cdn) return res.redirect(302, cdn);
+    // The owner-attested page-one lane uses only an explicitly enrolled,
+    // current opaque resource and one bounded isolated raster operation.
+    if (sourceMatches && width && ownerThumbnailEligible(req.params.nodeId, node.ownerGuestThumbnailKey)) {
+      const image = await ownerThumbnail(req.params.nodeId, { ...node, parentNodeId: parent?.nodeId || env.google.driveFolderId });
+      assertReadable(id);
+      if (image) return res.type("image/webp").end(image.bytes);
+      return res.type("image/svg+xml").end(PLACEHOLDER_SVG);
+    }
     // Public thumbnails are image-only; no authenticated preview/download route
     // or private thumbnail storage is used. Catalog and hold checks precede all reads.
     if (sourceMatches && width && node.hasGuestThumbnail === true) {

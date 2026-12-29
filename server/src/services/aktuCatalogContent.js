@@ -174,6 +174,7 @@ module.exports = Object.freeze({
   },
   "13wdKBRXiQQdzI3KcxXY_38zPyGcHl_eX": {
     slug: "m4",
+    hideStudyGuide: true,
     label: "Engineering Mathematics IV (M4)",
     listingLabel: "Mathematics IV (M4, BAS303)",
     heading: "AKTU Mathematics IV (M4, BAS303) Notes, Formulae and PYQs",

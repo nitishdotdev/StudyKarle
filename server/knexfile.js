@@ -29,11 +29,22 @@ module.exports = {
     connection: process.env.DATABASE_URL
       ? {
           connectionString: process.env.DATABASE_URL,
+          connectionTimeoutMillis: 5000,
           ssl: {
             rejectUnauthorized: false,
           },
         }
       : base.connection,
-    pool: { min: 2, max: 20 },
+    // Let all idle connections drain before Neon suspends. Retry only pool
+    // creation, never a submitted query or transaction.
+    acquireConnectionTimeout: 15000,
+    pool: {
+      min: 0, max: 20,
+      idleTimeoutMillis: 30000,
+      reapIntervalMillis: 1000,
+      createTimeoutMillis: 6000,
+      createRetryIntervalMillis: 1000,
+      propagateCreateError: false,
+    },
   }),
 };

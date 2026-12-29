@@ -264,3 +264,17 @@ test("csrfProtection issues and validates tokens using env.csrfSecret", async ()
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("production drains idle Neon connections and bounds connection acquisition", () => {
+  const config = require("../knexfile").production;
+  assert.equal(config.pool.min, 0);
+  assert.equal(config.pool.max, 20);
+  assert.equal(config.pool.propagateCreateError, false);
+  assert.equal(config.pool.idleTimeoutMillis, 30000);
+  assert.equal(config.pool.createRetryIntervalMillis, 1000);
+  assert.equal(config.acquireConnectionTimeout, 15000);
+  assert.ok(config.pool.createTimeoutMillis < config.acquireConnectionTimeout);
+  if (config.connection.connectionString) {
+    assert.equal(config.connection.connectionTimeoutMillis, 5000);
+  }
+});

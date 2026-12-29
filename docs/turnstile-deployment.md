@@ -34,7 +34,8 @@ Keep the rollback pair live until a new main SHA qualifies. Never redeploy an
 older workflow or change Render build commands to skip the gate.
 
 1. On a trusted isolated workstation use a clean reviewed main checkout with Node
-   24 and Playwright 1.57.0 plus Chromium installed outside the checkout. Reserve
+   24 and a supported normal browser. Browser automation is not used for genuine
+   production challenges; use Cloudflare test keys only in isolated automated tests. Reserve
    one operator for both platforms. Record the current full Worker version UUID,
    exact backend SHA, OAuth client and non-secret configuration version. Check
    schema and session compatibility. Use a dedicated non-admin test user with
@@ -59,10 +60,17 @@ older workflow or change Render build commands to skip the gate.
    preview). Use an isolated secret launcher. Give both processes the public site
    key. Run node server/scripts/auth-widget.cjs piped directly to
    node server/scripts/auth-canary.cjs without shell tracing, logging or tee.
-   The visible browser is for human interaction only. The verifier calls the
-   candidate middleware without exposing any production HTTP test endpoint.
-   Wait over five minutes for the expiry control. If CSP prevents the widget from
-   loading, stop. Never disable CSP or substitute test keys.
+   Keep helper stderr visible for operator instructions, but never log the pipe.
+   Open a fresh normal-browser tab on the canonical login page. Review and run
+   the generated private operator snippet in DevTools on that exact origin.
+   Complete each genuine widget manually; responses go only to the temporary
+   nonce-bound loopback listener and the unchanged private verifier pipe.
+   If the browser refuses local-network access or CSP prevents the widget from
+   loading, hold the rollout; never disable browser security or substitute test
+   keys. The browser submission is not itself a Siteverify pass. The verifier
+   calls the candidate middleware without exposing any production HTTP test endpoint.
+   Wait over five minutes for the expiry control. Close the operator tab when
+   finished; the helper removes its temporary snippet on normal exit.
 5. Copy the signed output fields into Actions secrets and Render securely. Add the
    three AUTH_TEST values as short-lived Actions secrets. Never put the private
    signing key or Turnstile secret in Actions. Dispatch production on main with

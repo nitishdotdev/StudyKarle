@@ -1,3 +1,4 @@
+import PrivateListThumbnail from "../components/drive/PrivateListThumbnail";
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
@@ -73,6 +74,10 @@ export default function PublicSearchPage() {
         <ul className="mt-6 space-y-3">
           {items.map((item) => (
             <li key={item.nodeId} className="rounded-xl border bg-white p-4">
+              {item.hasGuestThumbnail === true && (
+                <PrivateListThumbnail approved nodeId={item.nodeId} modifiedTime={item.modifiedTime}
+                  className="float-left mr-3 h-14 w-10 rounded bg-surface-low" />
+              )}
               <p className="font-semibold">{item.name}</p>
               <p className="text-sm text-text-secondary">{item.path}</p>
               {item.kind === "folder" ? (

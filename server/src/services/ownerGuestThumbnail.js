@@ -76,7 +76,7 @@ function ownerThumbnailEligible(publicId,fingerprint,active=enabled(),enrollment
 }
 
 function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
-  load=(id,options)=>require("./guestThumbnailProvider").getOwnerPageThumbnail(id,options),
+  load,
   deadlineMs=DEADLINE,minimumGapMs=15000,transferBudget=TRANSFER_BUDGET}={}) {
   const cache=new Map();
   let flight=null, lastCold=null, budgetStart=now(), reserved=0;
@@ -95,18 +95,28 @@ function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
     // failed renders, and the transfer-budget ceiling remain placeholders.
     const defer=()=>{onDeferred?.();return null;};
     if(flight)return flight.key===key ? flight.result:defer();
-    if(lastCold!==null&&now()-lastCold<minimumGapMs)return defer();
-    if(now()-budgetStart>=TRANSFER_WINDOW){budgetStart=now();reserved=0;}
-    if(reserved+size>transferBudget)return null;
-    reserved+=size; // failed or canceled fetches still consume the reservation
-    lastCold=now();
+    let delayed = false;
+    function reserveSource() {
+      if (lastCold !== null && now() - lastCold < minimumGapMs) {
+        delayed = true;
+        return false;
+      }
+      if (now() - budgetStart >= TRANSFER_WINDOW) { budgetStart = now(); reserved = 0; }
+      if (reserved + size > transferBudget) return false;
+      reserved += size;
+      lastCold = now();
+      return true;
+    }
+    if (load && !reserveSource()) return delayed ? defer() : null;
+    const provider = load || require("./guestThumbnailProvider").getOwnerPageThumbnail;
     const controller=new AbortController();
     let timer;
     const deadline=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},deadlineMs);});
-    const work=Promise.resolve().then(()=>load(id,{expectedParentId:parent,expectedModifiedTime:time,expectedSizeBytes:size,signal:controller.signal}))
+    const work=Promise.resolve().then(()=>provider(id,{reserveSource,expectedParentId:parent,expectedModifiedTime:time,expectedSizeBytes:size,signal:controller.signal}))
       .catch(()=>null);
     const result=Promise.race([work,deadline]).then(image=>{
       if(controller.signal.aborted||!eligible(uuid,node)||isHeld(id)||isHeld(parent))return null;
+      if (delayed) return defer();
       const safe=image?.mimeType==="image/webp"&&image.bytes?.length<=MAX_RASTER&&isSafeRaster(image.bytes)?image:null;
       while(cache.size>=MAX_ENTRIES)cache.delete(cache.keys().next().value);
       cache.set(key,{image:safe,until:now()+(safe?TTL:MISS_TTL)});

@@ -1,10 +1,14 @@
 import React, { useState } from "react";
 import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 
-// Opaque server eligibility is only a hint. The private-only endpoint
-// independently checks live access/receipts and cannot fall back to Neon.
-export default function PrivateListThumbnail({ nodeId, eligible, className, children }) {
-  const { ref, src } = useVisibleDriveThumbnail(eligible ? nodeId : null, { privateOnly: true });
+import useVisiblePublicThumbnail from "../../hooks/useVisiblePublicThumbnail";
+import { publicThumbnailUrl } from "../../api/publicLibraryApi";
+export default function PrivateListThumbnail({ nodeId, eligible, approved, modifiedTime, className, children }) {
+  const guest = useVisiblePublicThumbnail(approved ? publicThumbnailUrl({
+    nodeId, modifiedTime, hasGuestThumbnail: true,
+  }) : null);
+  const restricted = useVisibleDriveThumbnail(!approved && eligible ? nodeId : null, { privateOnly: true });
+  const { ref, src } = approved ? guest : restricted;
   const [failedSrc, setFailedSrc] = useState(null);
   return (
     <div ref={ref} className={"relative overflow-hidden " + className} aria-hidden="true">

@@ -354,3 +354,6 @@ without authorization and verified target state.
 ## Release evidence, 27 December 2026
 
 Both StudyKarle domains and Render served 838d45c at inspection time. The unassigned c76a674 build must not be treated as live. The observed Neon ledger already has the four newer migrations. Verify actual service binding and a current provider recovery point before changing deployment. See [restart risk](../performance/server-startup.md) and [combined verification](../quality/phase2-verification.md). No production changes were made.
+
+## Approved PDF thumbnails
+At d4fff3e2, the public listing advertised 204 of 989 listed PDFs. Only 61 of the 301 current PDF cache entries matched advertised resources. A white page passed WebP decode on Electrical. Check actual pixels and response types separately. The owner path now rechecks the version receipt and provider metadata before isolated raster conversion, then tries a provider thumbnail before reserving PDF bytes. Existing full-document gates still apply. Do not infer public clearance from cache presence. Recheck live results after rollout.

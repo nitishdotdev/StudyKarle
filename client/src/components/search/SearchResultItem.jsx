@@ -32,6 +32,8 @@ export default function SearchResultItem({ item }) {
     >
       <PrivateListThumbnail
         nodeId={item.nodeId}
+        approved={item.source === "drive" && item.hasGuestThumbnail === true}
+        modifiedTime={item.modifiedTime}
         eligible={item.source === "drive" && item.canPreview === true && item.hasPrivateThumbnail === true}
         className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg " +
           (isFolder ? "bg-indigo-50 text-indigo-600" : "bg-error-container/30 text-error")}

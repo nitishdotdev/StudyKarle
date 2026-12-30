@@ -51,3 +51,13 @@ test("a returning visible observer never joins an already-aborted flight", async
   releases[1].resolve({image:"new raster"});
   assert.equal(await second,"new raster");
 });
+
+test("a deferred source does not block unrelated cached cards", async () => {
+  const calls = [];
+  const request = createPublicThumbnailQueue(async url => {
+    calls.push(url);
+    return calls.length === 1 ? { deferred: true } : { image: url };
+  }, { retryMs: 10 });
+  assert.deepEqual(await Promise.all([request("cold"), request("warm")]), ["cold", "warm"]);
+  assert.deepEqual(calls, ["cold", "warm", "cold"]);
+});

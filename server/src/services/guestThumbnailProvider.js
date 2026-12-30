@@ -82,9 +82,9 @@ async function ownerToken(fetchImpl, config, signal) {
   return typeof token?.access_token==="string" && token.access_token ? token.access_token : null;
 }
 
-function createOwnerPageProvider({fetchImpl=globalThis.fetch, config=()=>require("../config/env").google,
+function createOwnerPageProvider({store, fetchImpl=globalThis.fetch, config=()=>require("../config/env").google,
   render=(pdf,options)=>require("./ownerPageOneRender").renderOwnerPageOne(pdf,options)}={}) {
-  return async function getOwnerPageThumbnail(id, {expectedModifiedTime,expectedParentId,expectedSizeBytes,signal}) {
+  return async function getOwnerPageThumbnail(id, {expectedModifiedTime,expectedParentId,expectedSizeBytes,signal,reserveSource=()=>true}) {
     try {
       signal.throwIfAborted();
       if(!Number.isSafeInteger(expectedSizeBytes) || expectedSizeBytes<8 || expectedSizeBytes>6*1024*1024) return null;
@@ -93,7 +93,7 @@ function createOwnerPageProvider({fetchImpl=globalThis.fetch, config=()=>require
       if(!token) return null;
       const headers={Authorization:"Bearer "+token};
       const sourceUrl=DRIVE_URL+encodeURIComponent(id);
-      const metaUrl=sourceUrl+"?"+new URLSearchParams({fields:"id,mimeType,modifiedTime,trashed,parents,size,version,sha256Checksum"});
+      const metaUrl=sourceUrl+"?"+new URLSearchParams({fields:"id,mimeType,modifiedTime,trashed,parents,size,version,sha256Checksum,thumbnailLink"});
       // Fetch metadata before and after the bounded PDF read. The receipt is
       // bound to mirror version metadata; current provider version and digest
       // must also be real and agree across the read. No full PDF is returned.
@@ -104,6 +104,42 @@ function createOwnerPageProvider({fetchImpl=globalThis.fetch, config=()=>require
         m.parents?.length===1 && m.parents[0]===expectedParentId && /^[1-9][0-9]*$/.test(m.version||"") &&
         /^[0-9a-f]{64}$/.test(m.sha256Checksum||"");
       if(!matches(meta)) return null;
+      // Recheck provider metadata even for derivative hits. Only isolated,
+      // decoded and re-encoded pixels can cross the public boundary.
+      const finish = async image => {
+        signal.throwIfAborted();
+        if (!image) return null;
+        if (store) await store.storePage(id, expectedModifiedTime, image);
+        return { mimeType: "image/webp", bytes: image };
+      };
+      if (store) {
+        const sanitize = async (bytes, mime) => {
+          signal.throwIfAborted();
+          const type = require("./guestPdfThumbnail").rasterMime(bytes);
+          if (!type || type !== mime?.split(";")[0].trim().toLowerCase()) return null;
+          return render(bytes, { signal, raster: true });
+        };
+        const row = await store.currentRaster(id, expectedModifiedTime);
+        if (row) {
+          const image = await sanitize(row.bytes, row.mime_type);
+          if (image) return { mimeType: "image/webp", bytes: image };
+        }
+        if (meta.thumbnailLink) {
+          const url = new URL(meta.thumbnailLink.replace(/=s\d+$/, "=s320"));
+          if (url.protocol === "https:" && !url.username && !url.password && !url.port &&
+              /^lh[0-9]+\.googleusercontent\.com$/.test(url.hostname)) {
+            const raster = await fetchImpl(url, { headers, redirect: "error", signal });
+            const image = await sanitize(await readBytes(raster, 512 * 1024), raster.headers.get("content-type"));
+            if (image) {
+              const check = await readJson(await fetchImpl(metaUrl,{headers,redirect:"error",signal}));
+              if (!matches(check) || check.version !== meta.version || check.sha256Checksum !== meta.sha256Checksum) return null;
+              return await finish(image);
+            }
+          }
+        }
+      }
+      signal.throwIfAborted();
+      if (!reserveSource()) return null;
       const response=await fetchImpl(sourceUrl+"?alt=media",{headers,redirect:"error",signal});
       if(response.headers.get("content-type")?.split(";")[0]!=="application/pdf") {await response.body?.cancel();return null;}
       const bytes=await readBytes(response,expectedSizeBytes);
@@ -115,9 +151,14 @@ function createOwnerPageProvider({fetchImpl=globalThis.fetch, config=()=>require
       if(!matches(after) || after.version!==meta.version || after.sha256Checksum!==meta.sha256Checksum) return null;
       const image=await render(bytes,{signal});
       signal.throwIfAborted();
-      return image ? {mimeType:"image/webp",bytes:image}:null;
+      return await finish(image);
     } catch {return null;}
   };
 }
-const getOwnerPageThumbnail=createOwnerPageProvider();
+const getOwnerPageThumbnail=createOwnerPageProvider({
+  store: {
+    currentRaster: (...args) => require("../models/driveThumbnailModel").currentRaster(...args),
+    storePage: (...args) => require("../models/driveThumbnailModel").storePage(...args),
+  },
+});
 module.exports = { createGuestThumbnailProvider, getGuestThumbnail, createOwnerPageProvider, getOwnerPageThumbnail };

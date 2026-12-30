@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { approvedCardCover } from "../../utils/catalogCardVisuals.mjs";
 import CardFormatMark from "./CardFormatMark";
 import { formatBytes } from "../../utils/formatBytes";
-import { publicThumbnailSrcSet } from "../../api/publicLibraryApi";
+import { publicThumbnailUrl, publicThumbnailSrcSet } from "../../api/publicLibraryApi";
 import useVisibleDriveThumbnail from "../../hooks/useVisibleDriveThumbnail";
 import useVisiblePublicThumbnail from "../../hooks/useVisiblePublicThumbnail";
 
@@ -14,8 +14,9 @@ import useVisiblePublicThumbnail from "../../hooks/useVisiblePublicThumbnail";
 //   thumbnailUrl - public thumbnail URL; skips the authenticated image request
 //   onSelect     - called when the card is opened (used for recently viewed)
 export default function MaterialCard({ file, href, detailsHref, thumbnailUrl, onSelect }) {
+  if (!thumbnailUrl && file.hasGuestThumbnail) thumbnailUrl = publicThumbnailUrl(file);
   const cover = approvedCardCover(file);
-  const authed = useVisibleDriveThumbnail(thumbnailUrl || cover ? null : file.nodeId);
+  const authed = useVisibleDriveThumbnail(thumbnailUrl || cover || file.canPreview === false ? null : file.nodeId);
   const deferredPublic = Boolean(thumbnailUrl && !cover && file.hasGuestThumbnail === true && file.hasCdnThumbnail !== true);
   const guest = useVisiblePublicThumbnail(deferredPublic ? thumbnailUrl : null);
   const [failedSrc, setFailedSrc] = useState(null);

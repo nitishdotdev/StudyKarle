@@ -6,6 +6,7 @@ const ApiError = require("../utils/ApiError");
 const { publicThumbnailUrl } = require("./publicThumbnailDelivery");
 const { guestPdfThumbnailEligible } = require("./guestPdfThumbnail");
 const { sourceFingerprint } = require("./ownerGuestThumbnail");
+const { sharedPublicPdfEligible } = require("./thumbnailService");
 
 function slug(value) {
   return String(value || "resource").toLowerCase().normalize("NFKD")
@@ -25,7 +26,7 @@ function publicNode(node, ancestors = []) {
     depth: node.depth,
     slug: slug(node.name),
     hasCdnThumbnail: node.kind === "file" && !!node.path && !!publicThumbnailUrl({ ...node, ancestors }),
-    ...(guestPdfThumbnailEligible({ ...node, ancestors }) ? { hasGuestThumbnail: true } : {}),
+    ...((sharedPublicPdfEligible(node) || guestPdfThumbnailEligible({ ...node, ancestors })) ? { hasGuestThumbnail: true } : {}),
     ...(ownerGuestThumbnailKey ? { ownerGuestThumbnailKey } : {}),
     academicYear: node.kind === "folder" ? classifyYearFolder(node.name) : null,
   };

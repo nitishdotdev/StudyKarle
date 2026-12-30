@@ -248,6 +248,33 @@ test("guest cards make zero thumbnail storage calls while authorized artwork rem
   assert.equal((await request("/api/drive/files/" + year3File + "/download")).status, 401);
 });
 
+test("opt-in shared catalog thumbnails reuse the signed-in service without granting PDF access", async (t) => {
+  const flag = process.env.PUBLIC_SHARED_PDF_THUMBNAILS_ENABLED;
+  process.env.PUBLIC_SHARED_PDF_THUMBNAILS_ENABLED = "true";
+  t.after(() => { if (flag === undefined) delete process.env.PUBLIC_SHARED_PDF_THUMBNAILS_ENABLED; else process.env.PUBLIC_SHARED_PDF_THUMBNAILS_ENABLED = flag; });
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=", "base64");
+  const revision = new Date("2026-11-09T12:00:00.000Z");
+  await db("drive_nodes").where({drive_id:year3File}).update({modified_time:revision});
+  const model = require("../src/models/driveThumbnailModel");
+  const read = t.mock.method(model, "findByDriveId", async (id) => {
+    assert.equal(id, year3File);
+    return {mime_type:"image/png", bytes:png, source_modified_time:revision};
+  });
+  const id = await appId(year3File);
+  const endpoint = "/api/public/library/files/"+id+"/thumbnail";
+  const guest = await request(endpoint);
+  assert.equal(guest.status,200);
+  assert.match(guest.headers.get("content-type"),/^image\/png/);
+  assert.deepEqual(Buffer.from(await guest.arrayBuffer()),png);
+  const signed = await request("/api/drive/files/"+id+"/thumbnail",{session:cookie(admin)});
+  assert.deepEqual(Buffer.from(await signed.arrayBuffer()),png);
+  assert.equal(read.mock.callCount(),1,"Guest and authorized reads share ordinary cached pixels");
+  assert.equal((await request(endpoint+"?source=2020-01-01T00:00:00.000Z")).headers.get("content-type"),"image/svg+xml");
+  for (const action of ["preview","download"]) assert.equal((await request("/api/drive/files/"+id+"/"+action)).status,401);
+  assert.equal((await request("/api/drive/files/"+id+"/preview",{session:cookie(student)})).status,402);
+  assert.equal((await request("/api/public/library/files/"+await appId(heldFile)+"/thumbnail")).status,404);
+});
+
 test("eligible exact-version thumbnails redirect only to the two pre-generated WebPs", async (t) => {
   const getThumbnail = t.mock.method(thumbnailService, "getThumbnail", () => {
     throw new Error("Guest images cannot retrieve stored bytes");

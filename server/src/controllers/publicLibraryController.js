@@ -2,7 +2,10 @@ const asyncHandler = require("../middleware/asyncHandler");
 const ApiResponse = require("../utils/ApiResponse");
 const library = require("../services/publicLibraryService");
 const { publicPage, resolvePublicId, lookup } = require("../services/resourceSeoService");
-const { PLACEHOLDER_SVG } = require("../services/thumbnailService");
+const thumbnailService = require("../services/thumbnailService");
+const { PLACEHOLDER_SVG } = thumbnailService;
+const nodeModel = require("../models/driveNodeModel");
+const { rasterMime } = require("../services/guestPdfThumbnail");
 const { assertReadable } = require("../services/academicReviewHold");
 const { createPublicMetadataCache } = require("../services/publicMetadataCache");
 const { publicThumbnailUrl } = require("../services/publicThumbnailDelivery");
@@ -51,6 +54,29 @@ module.exports = {
       ancestors: [...ancestors, ...(parent ? [parent] : [])],
     }, width);
     if (cdn) return res.redirect(302, cdn);
+    // Catalog-wide sharing is opt-in. Recheck membership and the current row
+    // rather than trusting cached SEO metadata, then call the same ordinary
+    // thumbnail service as signed-in users. Never call private derivatives.
+    if (process.env.PUBLIC_SHARED_PDF_THUMBNAILS_ENABLED === "true" && node.mimeType === "application/pdf") {
+      const current = await nodeModel.findFileById(id);
+      const inLibrary = await nodeModel.libraryRows(env.google.driveFolderId).where("drive_id", id).first();
+      if (!current || !inLibrary) throw require("../utils/ApiError").notFound("Resource not found");
+      const version = current.modified_time && new Date(current.modified_time).toJSON();
+      if (width && sourceMatches && version &&
+          (req.query.source === undefined || req.query.source === version) &&
+          thumbnailService.sharedPublicPdfEligible(current)) {
+        const image = await thumbnailService.getThumbnail(current, width, { publicOnly: true });
+        assertReadable(id);
+        const currentAfter = await nodeModel.findFileById(id);
+        const stillListed = await nodeModel.libraryRows(env.google.driveFolderId).where("drive_id", id).first();
+        const mime = rasterMime(image?.bytes);
+        if (stillListed && currentAfter && currentAfter.parent_drive_id === current.parent_drive_id &&
+            new Date(currentAfter.modified_time).toJSON() === version && image?.versioned === true && mime && mime === image.mimeType) {
+          return res.type(mime).end(image.bytes);
+        }
+      }
+      return res.type("image/svg+xml").end(PLACEHOLDER_SVG);
+    }
     // The owner-attested page-one lane uses only an explicitly enrolled,
     // current opaque resource and one bounded isolated raster operation.
     if (sourceMatches && width && ownerThumbnailEligible(req.params.nodeId, node.ownerGuestThumbnailKey)) {

@@ -168,3 +168,40 @@ test("segmented receipt parser caps each slice and aggregate and rejects duplica
   assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify(a),JSON.stringify([a[0]]))).length,0);
   assert.equal(Object.keys(parseEnrollmentSlices(JSON.stringify(a),undefined)).length,150);
 });
+
+test("current provider metadata and isolated raster reuse precede source reservation", async () => {
+  const { createCanvas } = require("@napi-rs/canvas");
+  const canvas = createCanvas(320, 420);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, 320, 420);
+  assert.equal(await renderOwnerPageOne(canvas.toBuffer("image/png"), { raster: true }), null);
+  ctx.fillStyle = "black";
+  ctx.fillRect(10, 30, 300, 14);
+  const bytes = canvas.toBuffer("image/png");
+  const calls = [];
+  let saved = null, reservations = 0;
+  const provider = createOwnerPageProvider({
+    config: () => ({ clientId: "fixture", clientSecret: "fixture", refreshToken: "fixture" }),
+    store: {
+      currentRaster: async () => saved,
+      storePage: async (id, version, image) => { saved = { bytes: image, mime_type: "image/webp", id, version }; },
+    },
+    fetchImpl: async url => {
+      calls.push(String(url));
+      if (String(url).includes("oauth2")) return Response.json({ access_token: "fixture" });
+      if (String(url).includes("googleusercontent")) return new Response(bytes, { headers: { "content-type": "image/png" } });
+      return Response.json({ id: node.nodeId, trashed: false, mimeType: node.mimeType, parents: [node.parentNodeId],
+        size: String(node.sizeBytes), modifiedTime: node.modifiedTime, version: "1", sha256Checksum: "a".repeat(64),
+        thumbnailLink: "https://lh3.googleusercontent.com/fixture=s220" });
+    },
+  });
+  const opts = { expectedModifiedTime: node.modifiedTime, expectedParentId: node.parentNodeId,
+    expectedSizeBytes: node.sizeBytes, signal: new AbortController().signal, reserveSource: () => { reservations++; return false; } };
+  assert.ok(isSafeRaster((await provider(node.nodeId, opts))?.bytes));
+  assert.equal(saved.version, node.modifiedTime);
+  assert.ok(isSafeRaster((await provider(node.nodeId, opts))?.bytes));
+  assert.equal(calls.filter(url => url.includes("googleusercontent")).length, 1);
+  assert.equal(reservations, 0);
+  assert.equal(await provider(node.nodeId, { ...opts, expectedParentId: "moved" }), null);
+});

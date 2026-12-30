@@ -86,7 +86,7 @@ async function collectCandidates(model, query, filters, toHit) {
 }
 
 function decorateHit(user, hit, ancestorsById, entitlement) {
-  const { parentDriveId, ...publicHit } = hit;
+  const { parentDriveId } = hit;
   const ancestors = ancestorsById.get(hit.nodeId) || [];
   const decision = authorizeMaterial(user, {
     kind: hit.kind,
@@ -95,7 +95,7 @@ function decorateHit(user, hit, ancestorsById, entitlement) {
     ancestors,
   }, entitlement);
   return {
-    ...publicHit,
+    ...hit,
     ancestors,
     hasPrivateThumbnail: hit.source === "drive" && hasPrivateListThumbnail({
       drive_id: hit.nodeId,

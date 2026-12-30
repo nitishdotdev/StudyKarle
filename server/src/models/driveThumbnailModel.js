@@ -16,6 +16,20 @@ module.exports = {
     return query.first();
   },
 
+  async currentRaster(id, version) {
+    return db(TABLE).select("mime_type", "bytes")
+      .where({ drive_id: id, source_modified_time: version })
+      .whereRaw("octet_length(bytes) between 1 and ?", [512 * 1024]).first();
+  },
+
+  // A delayed fill must never overwrite a newer or same-version private raster.
+  async storePage(id, version, bytes) {
+    await db(TABLE).insert({ drive_id: id, source_modified_time: version,
+      generated_at: new Date(), mime_type: "image/webp", bytes })
+      .onConflict("drive_id").merge(["mime_type", "bytes", "generated_at", "source_modified_time"])
+      .whereRaw("(drive_thumbnails.source_modified_time IS NULL OR drive_thumbnails.source_modified_time < excluded.source_modified_time)");
+  },
+
   async upsert(data) {
     // Only the thumbnail read path needs its binary result. Insert/update
     // atomically on the existing unique key without reading the old payload.

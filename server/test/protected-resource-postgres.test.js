@@ -179,6 +179,27 @@ test("explicit owner-approved page-one raster works for guest, not full PDF or r
   assert.equal(meta.hasGuestThumbnail,true);
   assert.ok(!JSON.stringify(meta).includes(ownerFingerprint));
   assert.ok(!JSON.stringify(meta).includes(ownerFile));
+  const rasterStore = require("../src/models/driveThumbnailModel");
+  t.after(() => db("drive_thumbnails").where({drive_id:ownerFile}).del());
+  await rasterStore.storePage(ownerFile, cdnModified, raster);
+  await rasterStore.storePage(ownerFile, "2020-01-01T00:00:00Z", Buffer.from("stale"));
+  assert.deepEqual((await rasterStore.currentRaster(ownerFile, cdnModified)).bytes, raster);
+  assert.equal(await rasterStore.currentRaster(ownerFile, "2020-01-01T00:00:00Z"), undefined);
+  const view = require("../src/services/applicationResourceView");
+  const row = await db("drive_nodes").where({drive_id:ownerFile}).first();
+  const model = { publicIds: async () => new Map([[ownerFile,ownerPublicId],[ownerUnitFolder,randomUUID()]]) };
+  for (const canPreview of [false, true]) {
+    const file = { nodeId:ownerFile, parentNodeId:ownerUnitFolder, name:row.name, kind:row.kind,
+      mimeType:row.mime_type, modifiedTime:row.modified_time, sizeBytes:row.size_bytes, path:row.path, canPreview };
+    const listing = await view.listing({files:[file]}, model);
+    const saved = await view.savedFiles([{...row,driveId:ownerFile,canPreview}], model);
+    const search = await view.searchHits([{...file,source:"drive",parentDriveId:ownerUnitFolder}],model);
+    for (const item of [listing.files[0], saved[0], search[0]]) {
+      assert.equal(item.hasGuestThumbnail,true);
+      assert.equal(item.canPreview,canPreview);
+      assert.ok(!JSON.stringify(item).includes(ownerFingerprint));
+    }
+  }
   const guest=await request("/api/public/library/files/"+ownerPublicId+"/thumbnail");
   assert.equal(guest.status,200);assert.match(guest.headers.get("content-type"),/^image\/webp/);
   assert.equal(guest.headers.get("cache-control"),"no-store");

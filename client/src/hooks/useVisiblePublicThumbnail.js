@@ -8,12 +8,12 @@ const request = createPublicThumbnailQueue(async (url, signal) => {
   if (response.status === 429 && response.headers.get("X-Studykarle-Thumbnail-Deferred") === "1") {
     return { deferred: true };
   }
-  const type = (response.headers.get("content-type") || "").split(";")[0];
+  const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!response.ok || !/^image\/(webp|jpeg|png)$/.test(type)) return null;
   const declared = Number(response.headers.get("content-length"));
   if (declared > MAX_IMAGE_BYTES) return null;
   const image = await response.blob();
-  return image.size > 0 && image.size <= MAX_IMAGE_BYTES ? { image } : null;
+  return image.size > 0 && image.size <= MAX_IMAGE_BYTES ? { image: image.slice(0, image.size, type) } : null;
 });
 
 export default function useVisiblePublicThumbnail(url) {
@@ -22,10 +22,15 @@ export default function useVisiblePublicThumbnail(url) {
   const [image, setImage] = useState(null);
   const visible = ticket && ticket.element === element && ticket.url === url ? ticket : null;
   useEffect(() => {
-    if (!element || !url || !window.IntersectionObserver) return;
+    if (!element || !url) return;
     const token = { element, url };
+    if (!window.IntersectionObserver) {
+      setTicket(token);
+      return () => setTicket(current => current === token ? null : current);
+    }
     let active = true;
-    const observer = new IntersectionObserver(([entry]) => {
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries.at(-1);
       if (!active || entry?.target !== element) return;
       const { width, height } = entry.intersectionRect;
       setTicket(entry.isIntersecting && width > 0 && height > 0 ? token : null);

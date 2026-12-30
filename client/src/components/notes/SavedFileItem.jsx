@@ -10,6 +10,8 @@ export default function SavedFileItem({ file, live = false }) {
     <div className="bg-white rounded-xl p-5 border border-border-subtle shadow-sm hover:shadow-md transition-all flex flex-col md:flex-row items-center gap-6">
       <PrivateListThumbnail
         nodeId={file.driveId}
+        approved={live && file.hasGuestThumbnail === true}
+        modifiedTime={file.modified_time}
         eligible={live && file.canPreview === true && file.hasPrivateThumbnail === true}
         className="w-16 h-20 bg-error-container/30 rounded-lg flex flex-col items-center justify-center shrink-0"
       >

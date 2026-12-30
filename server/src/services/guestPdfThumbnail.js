@@ -104,4 +104,4 @@ function createGuestPdfThumbnail({ enabled = guestEnabled, receipts = manifest,
 }
 
 const guestPdfThumbnail = createGuestPdfThumbnail();
-module.exports = { parseGuestThumbnailManifest, guestPdfThumbnailEligible, createGuestPdfThumbnail, guestPdfThumbnail };
+module.exports = { rasterMime, parseGuestThumbnailManifest, guestPdfThumbnailEligible, createGuestPdfThumbnail, guestPdfThumbnail };

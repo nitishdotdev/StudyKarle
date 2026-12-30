@@ -18,7 +18,7 @@ const PLACEHOLDER_SVG = Buffer.from(
 
 function cacheFresh(row, node) {
   if (!row) return false;
-  if (!node || !node.modified_time || !row.source_modified_time) return true;
+  if (!node?.modified_time || !row.source_modified_time) return false;
   return new Date(row.source_modified_time).getTime() === new Date(node.modified_time).getTime();
 }
 
@@ -102,7 +102,10 @@ async function loadThumbnail(node) {
 
   if (typeof driveService.getThumbnail === "function") {
     try {
-      const fetched = await driveService.getThumbnail(node.drive_id);
+      const fetched = await driveService.getThumbnail(node.drive_id, {
+        maxBytes: MAX_IMAGE,
+        expectedModifiedTime: node.mime_type === "application/pdf" ? node.modified_time : undefined,
+      });
       if (fetched && fetched.buffer) {
         let versioned = false;
         try {

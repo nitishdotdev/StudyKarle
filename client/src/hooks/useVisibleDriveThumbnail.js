@@ -43,8 +43,8 @@ export default function useVisibleDriveThumbnail(nodeId, { privateOnly = false }
     request(user, path, () => axiosClient.get(path, {
       responseType: "blob", skipCache: true, timeout: 10000,
     })).then(({ data }) => {
-      if (cancelled || !data || data.size > MAX_IMAGE_BYTES ||
-          (privateOnly ? data.type !== "image/webp" : !/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(data.type))) return;
+      if (cancelled || !data || !data.size || data.size > MAX_IMAGE_BYTES ||
+          (privateOnly ? data.type !== "image/webp" : !/^image\/(?:png|jpeg|webp|gif)$/.test(data.type))) return;
       src = URL.createObjectURL(data);
       setImage({ ticket: visible, src });
     }).catch(() => { /* A declined, unavailable, or missing image stays a placeholder. */ });

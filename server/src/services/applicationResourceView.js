@@ -1,6 +1,16 @@
 const ApiError = require("../utils/ApiError");
 const { mappedId } = require("./driveResourceView");
 
+const { sourceFingerprint, ownerThumbnailEligible } = require("./ownerGuestThumbnail");
+const { guestPdfThumbnailEligible } = require("./guestPdfThumbnail");
+
+// Presentation hint only. Public delivery rechecks catalog membership, holds
+// and the version-bound receipt, independent of document permissions.
+function thumbnailHint(node, uuid) {
+  return guestPdfThumbnailEligible(node) || ownerThumbnailEligible(uuid, sourceFingerprint(node))
+    ? { hasGuestThumbnail: true } : {};
+}
+
 const mapping = () => require("../models/driveResourceIdModel");
 
 async function resolveApplicationResource(resourceId) {
@@ -18,6 +28,7 @@ function listingNode(node, identities) {
   if (!node) return null;
   return {
     nodeId: mappedId(node.nodeId, identities),
+    ...thumbnailHint(node, mappedId(node.nodeId, identities)),
     parentNodeId: node.parentNodeId ? mappedId(node.parentNodeId, identities) : null,
     name: node.name, kind: node.kind, mimeType: node.mimeType,
     sizeBytes: node.sizeBytes ?? null, createdTime: node.createdTime ?? null,
@@ -50,6 +61,7 @@ async function listing(data, model = mapping()) {
 async function savedFiles(rows, model = mapping()) {
   const identities = await model.publicIds(rows.map(row => row.driveId));
   return rows.map(row => ({
+    ...thumbnailHint({ ...row, drive_id: row.driveId }, mappedId(row.driveId, identities)),
     driveId: mappedId(row.driveId, identities), name: row.name,
     size_bytes: row.size_bytes, modified_time: row.modified_time, saved_at: row.saved_at,
     protected: row.protected, canPreview: row.canPreview, canDownload: row.canDownload,
@@ -64,6 +76,7 @@ async function searchHits(rows, model = mapping()) {
     const isDrive = row.source === "drive";
     const nodeId = isDrive ? mappedId(row.nodeId, identities) : undefined;
     return {
+      ...(isDrive && thumbnailHint({ ...row, parentNodeId: row.parentDriveId }, nodeId)),
       source: row.source, ...(isDrive ? { nodeId } : { id: row.id }),
       title: row.title, kind: row.kind, path: row.path, description: row.description,
       mimeType: row.mimeType, sizeBytes: row.sizeBytes, modifiedTime: row.modifiedTime,

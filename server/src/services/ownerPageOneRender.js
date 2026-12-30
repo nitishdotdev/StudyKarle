@@ -57,7 +57,7 @@ function inspectChildRss(readStatus, isAlive, limit=CHILD_RSS, readStatm) {
   return Number(match[1])*1024>limit ? "rss-limit" : "ok";
 }
 let busy=false;
-async function renderOwnerPageOne(pdf, { signal, onDiagnostic } = {}) {
+async function renderOwnerPageOne(pdf, { signal, onDiagnostic, raster = false } = {}) {
   const diagnose=reason=>{try {onDiagnostic?.(reason);} catch { /* nonessential */ }};
   if (busy || process.platform !== "linux" || !Buffer.isBuffer(pdf) ||
       pdf.length < 8 || pdf.length > MAX_INPUT || signal?.aborted ||
@@ -74,7 +74,7 @@ async function renderOwnerPageOne(pdf, { signal, onDiagnostic } = {}) {
       // trap-handler virtual region under the same RLIMIT_AS.
       const child=spawn("/usr/bin/prlimit", ["--as=4294967296","--cpu=5","--core=0","--nofile=64","--fsize=0",
         "--",process.execPath,"--max-old-space-size=72","--max-semi-space-size=4","--disable-wasm-trap-handler","--permission","--allow-addons",
-        "--allow-fs-read="+worker,"--allow-fs-read="+modules,"--allow-fs-read="+pkg,worker],
+        "--allow-fs-read="+worker,"--allow-fs-read="+modules,"--allow-fs-read="+pkg,worker,raster ? "raster" : "pdf"],
         { cwd:"/", env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8",HOME:"/nonexistent"}, stdio:["pipe","pipe","ignore"] });
       const chunks=[];
       let size=0, failed=false, timer, monitor;

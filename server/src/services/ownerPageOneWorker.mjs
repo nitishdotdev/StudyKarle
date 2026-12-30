@@ -1,7 +1,7 @@
 // Runs only in a separate, bounded subprocess with no runtime credentials.
 // Input is one complete, version-verified PDF (bounded upstream); stdout is
 // only a sanitized raster of page 1. Never execute document JavaScript/actions.
-import { createCanvas, DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
+import { loadImage, createCanvas, DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 globalThis.DOMMatrix ??= DOMMatrix;
 globalThis.ImageData ??= ImageData;
 globalThis.Path2D ??= Path2D;
@@ -29,6 +29,34 @@ function stripCanvasMetadata(encoded) {
   const header=Buffer.alloc(12);header.write("RIFF");header.writeUInt32LE(4+frame.length,4);header.write("WEBP",8);
   return Buffer.concat([header,frame]);
 }
+function output(canvas) {
+    // PDF.js may omit an oversized scan while reporting a successful render.
+    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    let ink = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.min(pixels[i], pixels[i+1], pixels[i+2]) < 235) ink++;
+    }
+    if (ink < 8) throw Error("Empty page");
+    // Prefer a readable thumbnail close to 1 KiB. Try progressively lower
+    // WebP quality, then a 96px-wide thumbnail. Never invent a size or replace
+    // the page with a blank image; the strict encoded ceiling is 8 KiB.
+    let image = stripCanvasMetadata(canvas.toBuffer("image/webp", 40));
+    for (const quality of [20, 8]) {
+      if (image.length <= TARGET) break;
+      const candidate = stripCanvasMetadata(canvas.toBuffer("image/webp", quality));
+      if (candidate.length < image.length) image = candidate;
+    }
+    if (image.length > TARGET && canvas.width > 96) {
+      const factor = 96 / canvas.width;
+      const smaller = createCanvas(96,Math.max(1,Math.round(canvas.height*factor)));
+      smaller.getContext("2d").drawImage(canvas,0,0,smaller.width,smaller.height);
+      const candidate=stripCanvasMetadata(smaller.toBuffer("image/webp",15));
+      if (candidate.length < image.length) image=candidate;
+    }
+    if (!image.length || image.length > MAX_OUTPUT) throw Error("Raster exceeds budget");
+    process.stdout.write(image);
+}
+
 async function run() {
   const chunks = [];
   let size = 0;
@@ -38,6 +66,19 @@ async function run() {
     chunks.push(chunk);
   }
   const data = new Uint8Array(Buffer.concat(chunks, size));
+  if (process.argv[2] === "raster") {
+    if (size > 512 * 1024) throw Error("Oversized raster");
+    const image = await loadImage(Buffer.from(data));
+    if (!image.width || !image.height || image.width * image.height > 1048576) throw Error("Invalid raster");
+    const scale = Math.min(1, 160 / image.width, 240 / image.height);
+    const canvas = createCanvas(Math.ceil(image.width * scale), Math.ceil(image.height * scale));
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    output(canvas);
+    return;
+  }
   if (size < 8 || Buffer.from(data.subarray(0, 5)).toString() !== "%PDF-") throw Error("Unsupported document");
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = getDocument({
@@ -62,24 +103,7 @@ async function run() {
     context.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvas, canvasContext: context, viewport, annotationMode: 0 }).promise;
     page.cleanup();
-    // Prefer a readable thumbnail close to 1 KiB. Try progressively lower
-    // WebP quality, then a 96px-wide thumbnail. Never invent a size or replace
-    // the page with a blank image; the strict encoded ceiling is 8 KiB.
-    let image = stripCanvasMetadata(canvas.toBuffer("image/webp", 40));
-    for (const quality of [20, 8]) {
-      if (image.length <= TARGET) break;
-      const candidate = stripCanvasMetadata(canvas.toBuffer("image/webp", quality));
-      if (candidate.length < image.length) image = candidate;
-    }
-    if (image.length > TARGET && canvas.width > 96) {
-      const factor = 96 / canvas.width;
-      const smaller = createCanvas(96,Math.max(1,Math.round(canvas.height*factor)));
-      smaller.getContext("2d").drawImage(canvas,0,0,smaller.width,smaller.height);
-      const candidate=stripCanvasMetadata(smaller.toBuffer("image/webp",15));
-      if (candidate.length < image.length) image=candidate;
-    }
-    if (!image.length || image.length > MAX_OUTPUT) throw Error("Raster exceeds budget");
-    process.stdout.write(image);
+    output(canvas);
   } finally {
     if (pdf) await pdf.destroy(); else await task.destroy();
   }

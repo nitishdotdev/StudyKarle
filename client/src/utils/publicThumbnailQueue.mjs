@@ -3,7 +3,7 @@
 export function createPublicThumbnailQueue(load, { maxEntries = 12, maxAttempts = 3,
   retryMs = 15000, timeoutMs = 20000, now = Date.now } = {}) {
   const jobs = new Map();
-  let active = null, timer = null, nextAt = 0;
+  let active = null, timer = null;
   function settle(job, image) {
     if (jobs.get(job.url) === job) jobs.delete(job.url);
     for (const sub of job.subs) {
@@ -14,12 +14,14 @@ export function createPublicThumbnailQueue(load, { maxEntries = 12, maxAttempts 
   }
   function drain() {
     if (active || timer || !jobs.size) return;
-    const delay = nextAt - now();
+    const timestamp = now();
+    const job = Array.from(jobs.values()).find(candidate => candidate.nextAt <= timestamp);
+    const delay = job ? 0 : Math.min(...Array.from(jobs.values(), candidate => candidate.nextAt)) - timestamp;
     if (delay > 0) {
       timer = setTimeout(() => { timer = null; drain(); }, delay);
       return;
     }
-    const job = jobs.values().next().value;
+
     if (!job.subs.size) { jobs.delete(job.url); drain(); return; }
     const controller = new AbortController();
     active = { job, controller };
@@ -28,7 +30,7 @@ export function createPublicThumbnailQueue(load, { maxEntries = 12, maxAttempts 
     Promise.resolve().then(() => load(job.url, controller.signal)).then(result => {
       if (controller.signal.aborted || !job.subs.size) { settle(job, null); return; }
       if (result?.deferred) {
-        nextAt = now() + retryMs;
+        job.nextAt = now() + retryMs;
         if (job.attempts < maxAttempts) {
           // Rotate the contended row behind other visible rows.
           jobs.delete(job.url);
@@ -49,8 +51,9 @@ export function createPublicThumbnailQueue(load, { maxEntries = 12, maxAttempts 
       let job = jobs.get(url);
       if (!job) {
         if (jobs.size >= maxEntries) { resolve(null); return; }
-        job = { url, attempts: 0, subs: new Set() };
+        job = { url, nextAt: 0, attempts: 0, subs: new Set() };
         jobs.set(url, job);
+        if (timer) { clearTimeout(timer); timer = null; }
       }
       const sub = { signal, resolve, abort: null };
       sub.abort = () => {

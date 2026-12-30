@@ -84,10 +84,11 @@ async function ownerToken(fetchImpl, config, signal) {
 
 function createOwnerPageProvider({store, fetchImpl=globalThis.fetch, config=()=>require("../config/env").google,
   render=(pdf,options)=>require("./ownerPageOneRender").renderOwnerPageOne(pdf,options)}={}) {
-  return async function getOwnerPageThumbnail(id, {expectedModifiedTime,expectedParentId,expectedSizeBytes,signal,reserveSource=()=>true}) {
+  return async function getOwnerPageThumbnail(id, {expectedModifiedTime,expectedParentId,expectedSizeBytes,signal,reserveSource=()=>true,report=()=>{}}) {
     try {
       signal.throwIfAborted();
       if(!Number.isSafeInteger(expectedSizeBytes) || expectedSizeBytes<8 || expectedSizeBytes>6*1024*1024) return null;
+      report("provider-auth");
       const token=await ownerToken(fetchImpl,config,signal);
       signal.throwIfAborted();
       if(!token) return null;
@@ -97,6 +98,7 @@ function createOwnerPageProvider({store, fetchImpl=globalThis.fetch, config=()=>
       // Fetch metadata before and after the bounded PDF read. The receipt is
       // bound to mirror version metadata; current provider version and digest
       // must also be real and agree across the read. No full PDF is returned.
+      report("metadata-check");
       const meta=await readJson(await fetchImpl(metaUrl,{headers,redirect:"error",signal}));
       signal.throwIfAborted();
       const matches=m=>m?.id===id && m.trashed===false && m.mimeType==="application/pdf" &&
@@ -109,6 +111,7 @@ function createOwnerPageProvider({store, fetchImpl=globalThis.fetch, config=()=>
       const finish = async image => {
         signal.throwIfAborted();
         if (!image) return null;
+        if (store) report("cache-write");
         if (store) await store.storePage(id, expectedModifiedTime, image);
         return { mimeType: "image/webp", bytes: image };
       };
@@ -119,12 +122,14 @@ function createOwnerPageProvider({store, fetchImpl=globalThis.fetch, config=()=>
           if (!type || type !== mime?.split(";")[0].trim().toLowerCase()) return null;
           return render(bytes, { signal, raster: true });
         };
+        report("cache-read");
         const row = await store.currentRaster(id, expectedModifiedTime);
         if (row) {
           const image = await sanitize(row.bytes, row.mime_type);
           if (image) return { mimeType: "image/webp", bytes: image };
         }
         if (meta.thumbnailLink) {
+          report("provider-raster");
           const url = new URL(meta.thumbnailLink.replace(/=s\d+$/, "=s320"));
           if (url.protocol === "https:" && !url.username && !url.password && !url.port &&
               /^lh[0-9]+\.googleusercontent\.com$/.test(url.hostname)) {
@@ -140,6 +145,7 @@ function createOwnerPageProvider({store, fetchImpl=globalThis.fetch, config=()=>
       }
       signal.throwIfAborted();
       if (!reserveSource()) return null;
+      report("source-verification");
       const response=await fetchImpl(sourceUrl+"?alt=media",{headers,redirect:"error",signal});
       if(response.headers.get("content-type")?.split(";")[0]!=="application/pdf") {await response.body?.cancel();return null;}
       const bytes=await readBytes(response,expectedSizeBytes);
@@ -149,6 +155,7 @@ function createOwnerPageProvider({store, fetchImpl=globalThis.fetch, config=()=>
       const after=await readJson(await fetchImpl(metaUrl,{headers,redirect:"error",signal}));
       signal.throwIfAborted();
       if(!matches(after) || after.version!==meta.version || after.sha256Checksum!==meta.sha256Checksum) return null;
+      report("page-render");
       const image=await render(bytes,{signal});
       signal.throwIfAborted();
       return await finish(image);

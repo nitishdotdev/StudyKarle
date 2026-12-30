@@ -55,7 +55,10 @@ module.exports = {
     // current opaque resource and one bounded isolated raster operation.
     if (sourceMatches && width && ownerThumbnailEligible(req.params.nodeId, node.ownerGuestThumbnailKey)) {
       let deferred = false;
-      const image = await ownerThumbnail(req.params.nodeId, { ...node, parentNodeId: parent?.nodeId || env.google.driveFolderId }, { onDeferred: () => { deferred = true; } });
+      const image = await ownerThumbnail(req.params.nodeId, { ...node, parentNodeId: parent?.nodeId || env.google.driveFolderId }, {
+        onDeferred: () => { deferred = true; },
+        onMiss: reason => res.set("X-Studykarle-Thumbnail-Miss", reason),
+      });
       assertReadable(id);
       if (image) return res.type("image/webp").end(image.bytes);
       if (deferred) {

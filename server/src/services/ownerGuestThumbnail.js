@@ -81,7 +81,7 @@ function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
   const cache=new Map();
   let flight=null, lastCold=null, budgetStart=now(), reserved=0;
   const eligible=(uuid,node)=>ownerThumbnailEligible(uuid,node?.ownerGuestThumbnailKey,active(),enrollment);
-  return async function ownerThumbnail(uuid,node,{signal,onDeferred}={}) {
+  return async function ownerThumbnail(uuid,node,{signal,onDeferred,onMiss}={}) {
     if(!eligible(uuid,node)||signal?.aborted)return null;
     const id=node.nodeId, parent=node.parentNodeId, size=Number(node.sizeBytes);
     const time=node.modifiedTime&&new Date(node.modifiedTime).toISOString();
@@ -89,20 +89,25 @@ function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
         isHeld(id)||isHeld(parent))return null;
     const key=uuid.toLowerCase()+":"+node.ownerGuestThumbnailKey;
     const existing=cache.get(key);
-    if(existing?.until>now())return existing.image;
+    if (existing?.until > now()) {
+      if (!existing.image) onMiss?.(existing.reason);
+      return existing.image;
+    }
     if(existing)cache.delete(key);
     // Only temporary contention is retryable. Expired/ineligible sources,
     // failed renders, and the transfer-budget ceiling remain placeholders.
     const defer=()=>{onDeferred?.();return null;};
     if(flight)return flight.key===key ? flight.result:defer();
     let delayed = false;
+    let reason = "unavailable";
+    const report = stage => { reason = stage; };
     function reserveSource() {
       if (lastCold !== null && now() - lastCold < minimumGapMs) {
         delayed = true;
         return false;
       }
       if (now() - budgetStart >= TRANSFER_WINDOW) { budgetStart = now(); reserved = 0; }
-      if (reserved + size > transferBudget) return false;
+      if (reserved + size > transferBudget) { report("source-budget"); return false; }
       reserved += size;
       lastCold = now();
       return true;
@@ -112,14 +117,16 @@ function createOwnerThumbnails({active=enabled,enrollment=receipts,now=Date.now,
     const controller=new AbortController();
     let timer;
     const deadline=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},deadlineMs);});
-    const work=Promise.resolve().then(()=>provider(id,{reserveSource,expectedParentId:parent,expectedModifiedTime:time,expectedSizeBytes:size,signal:controller.signal}))
+    const work=Promise.resolve().then(()=>provider(id,{report,reserveSource,expectedParentId:parent,expectedModifiedTime:time,expectedSizeBytes:size,signal:controller.signal}))
       .catch(()=>null);
     const result=Promise.race([work,deadline]).then(image=>{
-      if(controller.signal.aborted||!eligible(uuid,node)||isHeld(id)||isHeld(parent))return null;
+      if (controller.signal.aborted) { onMiss?.("deadline"); return null; }
+      if(!eligible(uuid,node)||isHeld(id)||isHeld(parent))return null;
       if (delayed) return defer();
       const safe=image?.mimeType==="image/webp"&&image.bytes?.length<=MAX_RASTER&&isSafeRaster(image.bytes)?image:null;
       while(cache.size>=MAX_ENTRIES)cache.delete(cache.keys().next().value);
-      cache.set(key,{image:safe,until:now()+(safe?TTL:MISS_TTL)});
+      if (!safe) onMiss?.(reason);
+      cache.set(key,{image:safe,reason,until:now()+(safe?TTL:MISS_TTL)});
       return safe;
     }).finally(()=>{clearTimeout(timer);controller.abort();});
     // A deadline bounds the response, but don't reopen the only source/render

@@ -121,11 +121,11 @@ async function fixture(t, { student = false, mobile = false, yearTwo, resource, 
       { driveId: fixtureId("saved-unenrolled"), name: "Saved unenrolled.pdf", canPreview: true, hasPrivateThumbnail: false },
     ] });
     if (path.endsWith("/thumbnail")) {
-      if (listThumbnails && path.endsWith("/" + fixtureId("saved-private") + "/thumbnail")) return route.fulfill({
+      if (thumbnailFixture && path.includes(fixtureId("thumb-fixture-16"))) return respond(null, 402);
+      if (thumbnailFixture || (listThumbnails && path.endsWith("/" + fixtureId("saved-private") + "/thumbnail"))) return route.fulfill({
         contentType: "image/webp",
         body: Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64"),
       });
-      if (thumbnailFixture && path.includes(fixtureId("thumb-fixture-16"))) return respond(null, 402);
       if (rootMode === "broken-thumbnail") return route.abort();
       return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
     }
@@ -1893,4 +1893,47 @@ test("visible approved guest raster retries temporary contention without using a
   assert.equal(attempts,2);
   assert.equal(await card.getAttribute("href"),"/access/guest?resource="+file.nodeId);
   assert.deepEqual(requests,Array(2).fill("/api/public/library/files/"+file.nodeId+"/thumbnail"));
+});
+
+test("approved signed-in cards load only the public raster across preview decisions", async t => {
+  for (const role of ["unpaid", "entitled", "admin"]) {
+    const { page } = await fixture(t, { mobile: true, viewerRole: role === "admin" ? "admin" : "student" });
+    const requests = [];
+    await page.route("**/api/drive/nodes/*", route => route.fulfill({ json: { success: true, data: {
+      node: folders[0], ancestors: [], folders: [],
+      files: [{ ...file, canPreview: role !== "unpaid", hasGuestThumbnail: true }],
+    } } }));
+    await page.route("**/api/**/files/*/thumbnail*", route => {
+      requests.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ contentType: "image/webp; charset=binary",
+        body: Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64") });
+    });
+    await page.goto(origin + "/drive/folder/" + folders[0].nodeId);
+    const card = page.getByRole("link", { name: /Fixture Notes\.pdf/ });
+    await card.scrollIntoViewIfNeeded({timeout:5000});
+    const img = card.locator('img[src^="data:image/webp;base64,"]');
+    assert.equal(await img.evaluate(i => i.decode().then(() => i.naturalWidth), undefined, {timeout:5000}), 160);
+    assert.deepEqual(requests, ["/api/public/library/files/" + file.nodeId + "/thumbnail"]);
+  }
+});
+
+test("unpaid Search and Saved show approved rasters without private receipts", async t => {
+  const {page} = await fixture(t, {student:true, mobile:true});
+  const row = {...file, source:"drive", title:file.name, driveId:file.nodeId,
+    hasGuestThumbnail:true, canPreview:false, hasPrivateThumbnail:false};
+  await page.route("**/api/search?*", route => route.fulfill({
+    json:{success:true,data:[row],meta:{total:1,totalPages:1}},
+  }));
+  await page.route("**/api/saved", route => route.fulfill({json:{success:true,data:{notes:[],files:[row]}}}));
+  const urls = [];
+  await page.route("**/api/**/files/*/thumbnail*", route => {
+    urls.push(new URL(route.request().url()).pathname);
+    return route.fulfill({contentType:"image/webp",body:Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64")});
+  });
+  for (const path of ["/search?q=fixture", "/saved"]) {
+    await page.goto(origin + path);
+    const img = page.locator('img[src^="data:image/webp;base64,"]');
+    assert.equal(await img.evaluate(i => i.decode().then(() => i.naturalWidth), undefined, {timeout:7000}), 160);
+  }
+  assert.deepEqual(urls, Array(2).fill("/api/public/library/files/" + file.nodeId + "/thumbnail"));
 });

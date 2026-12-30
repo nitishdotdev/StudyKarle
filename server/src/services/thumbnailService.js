@@ -56,10 +56,23 @@ function hasPrivateListThumbnail(node, decision) {
     decision?.canPreview === true && Boolean(privateDelivery.match(node, 160));
 }
 
-async function getThumbnail(node, width = 320, { privateOnly = false } = {}) {
+// Opt-in catalog-wide first-page artwork. No filename, PDF byte-size or payment filter.
+// Public callers must independently verify current library membership before reading.
+function sharedPublicPdfEligible(node) {
+  const modified = node?.modifiedTime || node?.modified_time;
+  return process.env.PUBLIC_SHARED_PDF_THUMBNAILS_ENABLED === "true" &&
+    process.env.PUBLIC_PDF_THUMBNAILS_ENABLED !== "false" && node?.kind === "file" &&
+    (node.mimeType || node.mime_type) === "application/pdf" &&
+    !!modified && Number.isFinite(new Date(modified).getTime());
+}
+
+async function getThumbnail(node, width = 320, { privateOnly = false, publicOnly = false } = {}) {
   assertReadable(node.drive_id);
   const version = node.modified_time && new Date(node.modified_time).getTime();
-  const receipt = privateDelivery.match(node, width);
+  // Public artwork uses the ordinary versioned Neon/Drive cache, never the
+  // separately enrolled private derivative store.
+  if (publicOnly && (privateOnly || !sharedPublicPdfEligible(node))) return placeholder();
+  const receipt = publicOnly ? null : privateDelivery.match(node, width);
   // A stale or absent list receipt must never trigger a legacy binary fetch.
   if (privateOnly && (process.env.PRIVATE_LIST_THUMBNAILS_ENABLED !== "true" || !receipt || !Number.isFinite(version))) {
     return placeholder();
@@ -73,7 +86,7 @@ async function getThumbnail(node, width = 320, { privateOnly = false } = {}) {
   }
   if (entry && !receipt) return entry.image;
   if (flights.has(key)) return flights.get(key);
-  if (flights.size >= MAX_ENTRIES) return receipt ? placeholder() : loadThumbnail(node);
+  if (flights.size >= MAX_ENTRIES) return receipt || publicOnly ? placeholder() : loadThumbnail(node);
   const load = receipt ? privateDelivery.read(receipt, entry?.image.bytes) : loadThumbnail(node);
   const pending = load.then(image => {
     if (!image && hot.has(key)) remove(key);
@@ -140,6 +153,7 @@ function placeholder() {
 
 module.exports = {
   getThumbnail,
+  sharedPublicPdfEligible,
   hasPrivateListThumbnail,
   PLACEHOLDER_SVG,
 };

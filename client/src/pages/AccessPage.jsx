@@ -113,13 +113,13 @@ function Card({ children, className }) {
   );
 }
 
-function PaymentDisclosure({ price, expanded = false }) {
+function PaymentDisclosure({ price }) {
   return (
     <section aria-label="Important information" className="text-body-sm">
       <p className="mt-3 leading-relaxed text-text-secondary">
         {"For educational and reference purposes only. View-only access; original PDF downloads and direct Google Drive access are not included. Rights in third-party materials remain with their respective rights holders."}
       </p>
-      <details open={expanded || undefined}>
+      <details>
         <summary className="min-h-[44px] cursor-pointer py-3 font-semibold text-primary">
           Viewing rights, educational use and content removal
         </summary>
@@ -457,7 +457,7 @@ export default function AccessPage() {
                 <p className="mt-5 text-body-sm text-text-secondary">
                   An administrator reviews each payment. Uploading a screenshot does not automatically unlock access.
                 </p>
-                <PaymentDisclosure price={price} />
+                <PaymentDisclosure key="offer-disclosure" price={price} />
                 {!available ? (
                   <p
                     className="mt-6 rounded-lg bg-error-container px-4 py-3 text-body-sm text-error"
@@ -542,7 +542,7 @@ export default function AccessPage() {
                 <p className="mt-3 text-body-md leading-relaxed text-text-secondary">
                   Pay, then tap I have paid — complete setup.
                 </p>
-                <PaymentDisclosure price={checkoutPrice} expanded />
+                <PaymentDisclosure key="pay-disclosure" price={checkoutPrice} />
                 <div className="mt-8 flex flex-col items-start gap-8 sm:flex-row">
                   {checkout.qrDataUrl && !qrFailed ? (
                     <img

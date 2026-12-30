@@ -1937,3 +1937,43 @@ test("unpaid Search and Saved show approved rasters without private receipts", a
   }
   assert.deepEqual(urls, Array(2).fill("/api/public/library/files/" + file.nodeId + "/thumbnail"));
 });
+
+
+test("guest search uses the same approved raster as signed-in search and a safe fallback for other PDFs", async t => {
+  const approved = {...file, source:"drive", title:file.name, hasGuestThumbnail:true, canPreview:false, hasPrivateThumbnail:false};
+  const other = {...file, nodeId:fixtureId("unapproved-search-pdf"), name:"Unapproved fixture.pdf", hasGuestThumbnail:false};
+  const imageBytes = Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64");
+  const expected = "data:image/webp;base64," + imageBytes.toString("base64");
+  const expectedPath = "/api/public/library/files/" + file.nodeId + "/thumbnail";
+  for (const role of ["guest", "unpaid", "entitled", "admin"]) {
+    const {page} = await fixture(t, {mobile:true, viewerRole:role === "admin" ? "admin" : role === "guest" ? "guest" : "student"});
+    const requests = [];
+    await page.route("**/api/public/library/search?*", route => route.fulfill({
+      json:{success:true,data:{items:[approved,other]}},
+    }));
+    await page.route("**/api/search?*", route => route.fulfill({
+      json:{success:true,data:[{...approved,canPreview:role === "admin" || role === "entitled"}],meta:{total:1,totalPages:1}},
+    }));
+    await page.route("**/api/**/files/*/thumbnail*", route => {
+      requests.push(new URL(route.request().url()).pathname);
+      return route.fulfill({contentType:"image/webp",body:imageBytes});
+    });
+    await page.goto(origin + (role === "guest" ? "/explore/search?q=fixture" : "/search?q=fixture"));
+    const img = page.locator('img[src^="data:image/webp;base64,"]');
+    await img.waitFor();
+    assert.equal(await img.evaluate(i => i.decode().then(() => i.naturalWidth)),160);
+    assert.equal(await img.getAttribute("src"),expected);
+    if (role === "guest") {
+      const fallback = page.locator("li").filter({hasText:other.name}).locator('img[src="/catalog-thumbnail.svg"]');
+      await fallback.waitFor();
+      await fallback.scrollIntoViewIfNeeded();
+      assert.ok(await fallback.isVisible(), "fallback must be visible");
+      const decoded = await fallback.evaluate(async image => {
+        await image.decode();
+        return image.complete && image.naturalWidth > 0 && image.naturalHeight > 0;
+      });
+      assert.equal(decoded, true, "the local SVG must decode; its intrinsic pixel dimensions may vary by browser");
+    }
+    assert.deepEqual(requests,[expectedPath]);
+  }
+});

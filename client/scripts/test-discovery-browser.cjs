@@ -1945,14 +1945,14 @@ test("guest search uses the same approved raster as signed-in search and a safe 
   const imageBytes = Buffer.from("UklGRiQAAABXRUJQVlA4TBcAAAAvn8APAAdQyMJ0rf9hABLC//1SRP9TfwA=", "base64");
   const expected = "data:image/webp;base64," + imageBytes.toString("base64");
   const expectedPath = "/api/public/library/files/" + file.nodeId + "/thumbnail";
-  for (const role of ["guest", "student", "admin"]) {
-    const {page} = await fixture(t, {mobile:true, viewerRole:role});
+  for (const role of ["guest", "unpaid", "entitled", "admin"]) {
+    const {page} = await fixture(t, {mobile:true, viewerRole:role === "admin" ? "admin" : role === "guest" ? "guest" : "student"});
     const requests = [];
     await page.route("**/api/public/library/search?*", route => route.fulfill({
       json:{success:true,data:{items:[approved,other]}},
     }));
     await page.route("**/api/search?*", route => route.fulfill({
-      json:{success:true,data:[{...approved,canPreview:role === "admin"}],meta:{total:1,totalPages:1}},
+      json:{success:true,data:[{...approved,canPreview:role === "admin" || role === "entitled"}],meta:{total:1,totalPages:1}},
     }));
     await page.route("**/api/**/files/*/thumbnail*", route => {
       requests.push(new URL(route.request().url()).pathname);
@@ -1966,7 +1966,13 @@ test("guest search uses the same approved raster as signed-in search and a safe 
     if (role === "guest") {
       const fallback = page.locator("li").filter({hasText:other.name}).locator('img[src="/catalog-thumbnail.svg"]');
       await fallback.waitFor();
-      assert.equal(await fallback.evaluate(i => i.decode().then(() => i.naturalWidth)),320);
+      await fallback.scrollIntoViewIfNeeded();
+      assert.ok(await fallback.isVisible(), "fallback must be visible");
+      const decoded = await fallback.evaluate(async image => {
+        await image.decode();
+        return image.complete && image.naturalWidth > 0 && image.naturalHeight > 0;
+      });
+      assert.equal(decoded, true, "the local SVG must decode; its intrinsic pixel dimensions may vary by browser");
     }
     assert.deepEqual(requests,[expectedPath]);
   }

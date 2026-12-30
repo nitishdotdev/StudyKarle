@@ -3,11 +3,12 @@ const { mappedId } = require("./driveResourceView");
 
 const { sourceFingerprint, ownerThumbnailEligible } = require("./ownerGuestThumbnail");
 const { guestPdfThumbnailEligible } = require("./guestPdfThumbnail");
+const { sharedPublicPdfEligible } = require("./thumbnailService");
 
 // Presentation hint only. Public delivery rechecks catalog membership, holds
 // and the version-bound receipt, independent of document permissions.
 function thumbnailHint(node, uuid) {
-  return guestPdfThumbnailEligible(node) || ownerThumbnailEligible(uuid, sourceFingerprint(node))
+  return sharedPublicPdfEligible(node) || guestPdfThumbnailEligible(node) || ownerThumbnailEligible(uuid, sourceFingerprint(node))
     ? { hasGuestThumbnail: true } : {};
 }
 

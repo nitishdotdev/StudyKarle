@@ -9,10 +9,6 @@ function normalizeSearchText(value) {
     .trim();
 }
 
-function tokens(value) {
-  return normalizeSearchText(value).split(" ").filter(Boolean);
-}
-
 // searchValidator accepts 100 characters. No edit path costing at most
 // three can reach a title longer than 103 or stray farther than three
 // cells from the diagonal. Return 4 for all out-of-budget comparisons.
@@ -47,8 +43,8 @@ function levenshtein(a, b) {
   return Math.min(prev[b.length], BUDGET + 1);
 }
 
-function acronym(value) {
-  return tokens(value)
+function acronym(parts) {
+  return parts
     .map(function (part) {
       return part.charAt(0);
     })
@@ -57,29 +53,32 @@ function acronym(value) {
 
 function scoreSearchHit(query, hit) {
   const q = normalizeSearchText(query);
-  const title = normalizeSearchText(hit && hit.title);
-  const path = normalizeSearchText(hit && hit.path);
-  const description = normalizeSearchText(hit && hit.description);
+  return scoreNormalizedHit(q, q.split(" "), hit);
+}
+
+function scoreNormalizedHit(q, qTokens, hit) {
   if (!q || !hit) {
     return { rank: 0, reason: null };
   }
 
+  const title = normalizeSearchText(hit.title);
   if (title === q) {
     return {
       rank: hit.kind === "folder" ? 100 : 95,
       reason: "exact",
     };
   }
-  if (title.startsWith(q + " ") || title.startsWith(q)) {
+  if (title.startsWith(q)) {
     return { rank: 80, reason: "prefix" };
   }
   if (title.indexOf(q) !== -1) {
     return { rank: 60, reason: "contains" };
   }
-  if (acronym(title) === q) {
+  const titleTokens = title ? title.split(" ") : [];
+  if (acronym(titleTokens) === q) {
     return { rank: 50, reason: "acronym" };
   }
-  if (path.indexOf(q) !== -1 || description.indexOf(q) !== -1) {
+  if (normalizeSearchText(hit.path).includes(q) || normalizeSearchText(hit.description).includes(q)) {
     return { rank: 40, reason: "path" };
   }
 
@@ -90,14 +89,12 @@ function scoreSearchHit(query, hit) {
     return { rank: 25, reason: "fuzzy" };
   }
 
-  const qTokens = tokens(q);
-  const titleTokens = tokens(title);
-  const overlap = qTokens.filter(function (qt) {
+  const overlap = qTokens.every(function (qt) {
     return titleTokens.some(function (tt) {
       return tt === qt || levenshtein(qt, tt) <= 1;
     });
-  }).length;
-  if (overlap && overlap === qTokens.length && qTokens.length > 0) {
+  });
+  if (overlap) {
     return { rank: 20, reason: "tokens" };
   }
 
@@ -106,8 +103,10 @@ function scoreSearchHit(query, hit) {
 
 function sortSearchHits(hits, query) {
   if (!Array.isArray(hits)) return [];
+  const q = normalizeSearchText(query);
+  const qTokens = q.split(" ");
   return hits
-    .map(hit => ({ hit, rank: scoreSearchHit(query, hit).rank }))
+    .map(hit => ({ hit, rank: scoreNormalizedHit(q, qTokens, hit).rank }))
     .filter(row => row.rank > 0)
     .sort((a, b) => {
       if (a.rank !== b.rank) return b.rank - a.rank;
@@ -203,6 +202,7 @@ function suggestCorrection(query, corpus) {
   if (!q || q.length <= 3 || !Array.isArray(corpus) || !corpus.length) {
     return null;
   }
+  const qTokens = q.split(" ");
   let best = null;
   let bestScore = Infinity;
   for (let i = 0; i < corpus.length; i++) {
@@ -213,7 +213,7 @@ function suggestCorrection(query, corpus) {
     const maxLen = Math.max(q.length, n.length);
     const allowed = maxLen <= 12 ? 2 : 3;
     if (distance === 0 || distance > allowed) continue;
-    const tokenOverlap = tokens(q).filter(function (t) {
+    const tokenOverlap = qTokens.filter(function (t) {
       return n.indexOf(t) !== -1;
     }).length;
     const score = distance - tokenOverlap * 0.25;

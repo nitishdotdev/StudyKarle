@@ -1,4 +1,5 @@
 import test from "node:test";
+import { memoryStorage } from "./fixtures/memory-storage.mjs";
 import assert from "node:assert/strict";
 import {
   isSafeReturnPath,
@@ -7,21 +8,6 @@ import {
   clearReturnTo,
   authReturnQuery,
 } from "../../client/src/utils/sessionReturn.js";
-
-function memoryStorage() {
-  const map = new Map();
-  return {
-    getItem: function (key) {
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem: function (key, value) {
-      map.set(key, String(value));
-    },
-    removeItem: function (key) {
-      map.delete(key);
-    },
-  };
-}
 
 test("isSafeReturnPath accepts in-app paths with search", () => {
   assert.equal(isSafeReturnPath("/notes/1"), true);

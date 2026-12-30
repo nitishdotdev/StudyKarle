@@ -145,11 +145,14 @@ test("full-length suggestions agree with the reference distance across the band 
 
 test("ranking preserves ties and identity without rescoring in the comparator", function () {
   let reads = 0;
+  // Force every hit through description matching to count scoring passes.
   const hits = Object.freeze(["OS Lab", "OS", "OS Lab", "OS Map", "Unrelated"].map(title =>
-    Object.freeze({ title, get description() { reads++; return ""; } })
+    Object.freeze({ title, get description() { reads++; return title === "Unrelated" ? "" : "systems"; } })
   ));
-  const ranked = ranking.sortSearchHits(hits, "os");
-  assert.equal(reads, hits.length);
-  assert.equal(ranked.length, 4);
-  [1, 0, 2, 3].forEach((source, index) => assert.equal(ranked[index], hits[source]));
+  for (const query of ["systems", "os"]) {
+    const ranked = ranking.sortSearchHits(hits, query);
+    if (query === "systems") assert.equal(reads, hits.length);
+    assert.equal(ranked.length, 4);
+    [1, 0, 2, 3].forEach((source, index) => assert.equal(ranked[index], hits[source]));
+  }
 });

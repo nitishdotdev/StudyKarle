@@ -1,25 +1,11 @@
 import test from "node:test";
+import { memoryStorage } from "./fixtures/memory-storage.mjs";
 import assert from "node:assert/strict";
 import {
   savePdfPosition,
   readPdfPosition,
   clearPdfPosition,
 } from "../../client/src/utils/pdfPositionStore.js";
-
-function memoryStorage() {
-  const map = new Map();
-  return {
-    getItem: function (key) {
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem: function (key, value) {
-      map.set(key, String(value));
-    },
-    removeItem: function (key) {
-      map.delete(key);
-    },
-  };
-}
 
 test("pdf reading position is restored for the same user and note", () => {
   const storage = memoryStorage();

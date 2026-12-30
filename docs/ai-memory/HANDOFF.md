@@ -4,6 +4,12 @@
 > before trusting notes. Source code and CI outrank this file.
 > Do not commit, push, or merge solely to keep this file current.
 
+## Catalog search and finder review
+
+Branch `perf/catalog-search-work` started at verified main `c56386e`. Search reuses query tokens and defers secondary-field normalization. The finder reserves space during deferred startup. Repeated visibility-write suppression was tested and dropped because mobile CPU results were mixed. The [public benchmark](../performance/public-benchmark.md) now targets the live UUID folder pages and the catalog's final response URL. The sitemap and canonical URL remain unchanged.
+
+Release hold at inspection. Render reported the base revision live. Cloudflare reported Worker `14f75b32-6b78-41e1-8e0f-78ef183877c3` at 100%, while the pre-enforcement application workflow requires `f6057311-0ce2-4506-a914-b3016bdf24ea`. Recheck both providers and resolve the rollback baseline through authorized review. Do not replace the guard just to pass deployment. Local synthetic database upgrade and restore succeeded, including historical compatibility checks. This does not qualify production recovery or mandatory enforcement.
+
 ## Semester access and UPI checkout
 
 - The offer uses the authenticated price and end date. Guests keep the fixed ₹9 display until checkout without an extra request. Rights and support details expand above Continue and above UPI controls. See [checkout verification and rollback](../upi-checkout/README.md). Run the discovery browser suite against local preview with synthetic API fixtures.

@@ -590,7 +590,10 @@ for (const student of [false, true]) {
       await page.getByText(/Uploading a screenshot does not automatically unlock/).waitFor();
       assert.equal(await page.getByRole("link", { name: "@nitishdotdev" }).getAttribute("href"),
         "https://www.instagram.com/nitishdotdev/");
+      const details = disclosure.locator("details");
+      assert.equal(await details.evaluate(el => el.open), false, "Offer disclosure starts collapsed");
       await page.locator("summary").filter({ hasText: "Viewing rights" }).click();
+      assert.equal(await details.evaluate(el => el.open), true);
       await disclosure.waitFor();
       assert.match(await disclosure.innerText(), /Downloading original PDFs and direct Google Drive access are not included/);
       assert.match(await disclosure.innerText(), /Rights in third-party materials remain with their respective rights holders/);
@@ -603,6 +606,12 @@ for (const student of [false, true]) {
       await page.getByRole("heading", { name: "Pay ₹9" }).waitFor();
       await essentialNotice.waitFor({ state: "visible" });
       await disclosure.waitFor();
+      assert.equal(await details.evaluate(el => el.open), false, "Checkout disclosure starts collapsed even if expanded on the offer");
+      await disclosure.locator("summary").click();
+      assert.equal(await details.evaluate(el => el.open), true);
+      await disclosure.getByRole("link", { name: "Contact & Support" }).waitFor({ state: "visible" });
+      await disclosure.locator("summary").click();
+      assert.equal(await details.evaluate(el => el.open), false);
       assert.equal(checkoutRequests, 1);
       const paymentControl = mobile
         ? page.getByRole("img", { name: "UPI payment QR code" })

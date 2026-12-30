@@ -74,9 +74,13 @@ export default function PublicSearchPage() {
         <ul className="mt-6 space-y-3">
           {items.map((item) => (
             <li key={item.nodeId} className="rounded-xl border bg-white p-4">
-              {item.hasGuestThumbnail === true && (
-                <PrivateListThumbnail approved nodeId={item.nodeId} modifiedTime={item.modifiedTime}
-                  className="float-left mr-3 h-14 w-10 rounded bg-surface-low" />
+              {item.kind === "file" && item.mimeType === "application/pdf" && (
+                <PrivateListThumbnail approved={item.hasGuestThumbnail === true}
+                  nodeId={item.nodeId} modifiedTime={item.modifiedTime}
+                  className="float-left mr-3 h-14 w-10 rounded bg-surface-low">
+                  <img src="/catalog-thumbnail.svg" alt="" width="320" height="420"
+                    loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+                </PrivateListThumbnail>
               )}
               <p className="font-semibold">{item.name}</p>
               <p className="text-sm text-text-secondary">{item.path}</p>

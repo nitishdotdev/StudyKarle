@@ -1,3 +1,4 @@
+import { buildHomepage } from "./render-homepage.mjs";
 import { checkPublicCatalog } from "../src/utils/catalogBootstrap.mjs";
 import { accessGuide } from "../src/content/access-guide.mjs";
 import { academicDiscoveryLinks } from "../src/content/academic-collections.mjs";
@@ -90,6 +91,8 @@ function removeSchemaScript(html) {
   return html.slice(0, start) + html.slice(end + endMarker.length);
 }
 
+const homepage = await buildHomepage();
+
 function renderPage(path, page) {
   const canonical = `${site}${path === "/" ? "/" : path}`;
   const schema = JSON.stringify({
@@ -152,7 +155,9 @@ function renderPage(path, page) {
         helper ? `<p>${escapeHtml(helper.question)} <a class="text-primary underline" href="${escapeHtml(helper.path)}">${escapeHtml(helper.label)}</a>.</p>` : ""
       }</li>`).join("") + '</ol>'
     : "";
-  const body = `
+  const body = path === "/"
+    ? `<div id="root" data-homepage-year="${homepage.year}">${homepage.markup}</div>`
+    : `
     <div id="root">
       <main class="mx-auto max-w-4xl space-y-4 px-4 py-8 sm:px-8">
         <nav aria-label="Primary" class="flex flex-wrap gap-4 text-primary">
@@ -174,8 +179,8 @@ function renderPage(path, page) {
     .replace(/<meta name="twitter:[^"]+"[\s\S]*?\/>/g, "")
     .replace(/<meta property="og:[^"]+"[\s\S]*?\/>/g, "")
     .replace(/<link rel="canonical"[\s\S]*?\/>/g, "")
-    .replace(/<body>[\s\S]*?<\/body>/, `<body>${body}</body>`)
-    .replace("</head>", `${head}\n  </head>`);
+    .replace(/<body>[\s\S]*?<\/body>/, () => `<body>${body}</body>`)
+    .replace("</head>", () => `${head}${path === "/" ? '\n    <script src="/homepage-route.js"></script>' : ""}\n  </head>`);
 }
 
 for (const [path, page] of Object.entries(pages)) {

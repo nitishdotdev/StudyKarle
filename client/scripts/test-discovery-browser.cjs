@@ -1992,3 +1992,65 @@ test("guest search uses the same approved raster as signed-in search and a safe 
     assert.deepEqual(requests,[expectedPath]);
   }
 });
+
+
+test("complete homepage is readable and styled without JavaScript", { timeout: 30000 }, async (t) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+  t.after(() => context.close());
+  await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  await page.goto(origin + "/", { timeout: 15000 });
+  assert.equal(await page.locator('header').count(), 1);
+  assert.equal(await page.locator('footer').count(), 1);
+  assert.ok(await page.getByRole("heading", { name: "Engineering Notes, PYQs and Study Materials" }).isVisible());
+  assert.ok(await page.getByRole("link", { name: /Get Started/ }).isVisible());
+  assert.equal(await page.getByRole("link", { name: /Get Started/ }).getAttribute("href"), "/explore");
+  // Avoid evaluating JavaScript in a JS-disabled Firefox document. Verify
+  // the actual static asset through Playwright request instead.
+  const hero = page.getByRole("img", { name: "StudyKarle student illustration" });
+  const src = await hero.getAttribute("src");
+  assert.ok(src && src.startsWith("/assets/"));
+  const image = await context.request.get(origin + src, { timeout: 10000 });
+  assert.ok(image.ok());
+  assert.match(image.headers()["content-type"], /image\/webp/);
+});
+
+test("homepage cold load and refresh retain the same DOM through delayed hydration", { timeout: 45000 }, async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && /hydrat|did not match|server html|Minified React error/i.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  let release;
+  let gate;
+  await page.route("**/assets/*.js", async route => {
+    await gate;
+    return route.continue();
+  });
+  for (const reload of [false, true]) {
+    gate = new Promise(resolve => { release = resolve; });
+    try {
+      await (reload ? page.reload({ waitUntil: "commit" }) : page.goto(origin + "/", { waitUntil: "commit" }));
+      const heading = page.getByRole("heading", { name: "Engineering Notes, PYQs and Study Materials" });
+      await heading.waitFor({ state: "visible" });
+      assert.ok(await page.getByRole("link", { name: /Get Started/ }).isVisible());
+      assert.equal(await page.getByText("Loading StudyKarle", { exact: true }).count(), 0);
+      // A DOM property survives hydration but not a createRoot replacement.
+      await heading.evaluate(node => { node.__staticHomepageHeading = true; });
+      const session = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/me");
+      release();
+      await session;
+      await page.getByRole("button", { name: "Toggle menu" }).click();
+      assert.ok(await page.getByRole("link", { name: "Login / Signup", exact: true }).isVisible());
+      assert.equal(await heading.evaluate(node => node.__staticHomepageHeading), true);
+      assert.equal(await page.getByText("Loading StudyKarle", { exact: true }).count(), 0);
+    } finally {
+      release();
+    }
+  }
+  assert.deepEqual(errors, []);
+});

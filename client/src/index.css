@@ -176,3 +176,8 @@
 ) {
   font-family: 'Material Symbols Login';
 }
+
+/* index.html also backs SPA routes; never display the homepage at another URL. */
+html[data-homepage-route-mismatch] #root[data-homepage-year] {
+  display: none;
+}

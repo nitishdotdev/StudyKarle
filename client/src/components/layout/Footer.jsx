@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { SOCIAL_LINKS, SOCIAL_REL } from "../../utils/socialLinks";
 import { materialSymbolClass } from "../../utils/publicMaterialSymbols.mjs";
@@ -53,7 +53,10 @@ const footerColumns = [
   },
 ];
 
-export default function Footer() {
+export default function Footer({ initialYear } = {}) {
+  // Match the deployed HTML across calendar-year boundaries, then update.
+  const [year, setYear] = useState(() => initialYear ?? new Date().getFullYear());
+  useEffect(() => { setYear(new Date().getFullYear()); }, []);
   return (
     <footer className="relative overflow-hidden bg-white">
       <div
@@ -142,7 +145,7 @@ export default function Footer() {
         <div className="mt-12 border-t border-border-subtle/70 pt-5">
           <div className="flex flex-col gap-3 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
             <p className="text-label-sm text-text-muted">
-              © {new Date().getFullYear()} StudyKarle. All rights reserved.
+              © {year} StudyKarle. All rights reserved.
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5">

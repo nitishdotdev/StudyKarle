@@ -60,6 +60,12 @@ for (const page of pages) {
   if (!heading) throw new Error(`${page.file}: H1 must not be empty`);
   if (html.includes("/aktu-study-guide")) throw new Error(`${page.file}: retired guide link found`);
   if (page.path === "/") {
+    if (!/<div id="root" data-homepage-year="\d{4}">/.test(html) ||
+        !html.includes("Built for engineering students") || !html.includes("Get Started") ||
+        !/<header\b/.test(html) || !/<footer\b/.test(html) ||
+        !html.includes('src="/homepage-route.js"')) {
+      throw new Error("Homepage must contain the complete React public layout before JavaScript runs");
+    }
     matchOne(landingSource, /<h1\b/gi, "React homepage H1", "LandingPage.jsx");
     const visibleH1 = matchOne(landingSource, /<h1\b[^>]*>[\s\S]*?<\/h1>/gi, "complete React homepage H1", "LandingPage.jsx");
     const visibleHeading = visibleH1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();

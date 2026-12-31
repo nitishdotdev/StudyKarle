@@ -4,10 +4,10 @@ This document describes the keep-alive workaround, session-retry behavior, and t
 
 ## Verified backend health URL
 
-Production backend origin (from `client/vercel.json` and `server/.env.example`):
+Production backend origin (from `client/worker/index.mjs` and `.github/workflows/keep-alive.yml`):
 
-- Health (preferred keep-alive target): `https://studykarle-backend.onrender.com/health`
-- Compatibility alias: `https://studykarle-backend.onrender.com/api/health`
+- Health (preferred keep-alive target): `https://studykarle-backend-4ppc.onrender.com/health`
+- Compatibility alias: `https://studykarle-backend-4ppc.onrender.com/api/health`
 - Local: `http://localhost:5000/health` and `http://localhost:5000/api/health`
 
 Both routes are public `GET` handlers. They return HTTP 200 and:
@@ -32,7 +32,7 @@ An in-process `setInterval` cannot wake a sleeping Free instance. Keep-alive mus
 
 Workflow: `.github/workflows/keep-alive.yml`
 
-- Schedule: every 10 minutes at minute offsets 7, 17, 27, 37, 47, 57 (`cron: "7,17,27,37,47,57 * * * *"`).
+- Schedule: every 15 minutes at minute offsets 7, 22, 37, 52 (`cron: "7,22,37,52 * * * *"`).
 - Manual run: Actions > Keep-alive > Run workflow (`workflow_dispatch`).
 - Runner: `ubuntu-latest`.
 - Permissions: `contents: read` only.

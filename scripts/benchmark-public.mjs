@@ -5,9 +5,9 @@ const site = 'https://www.studykarle.me';
 const api = 'https://studykarle-backend-4ppc.onrender.com';
 const targets = Object.freeze({
   homepage: `${site}/`,
-  catalog: `${site}/explore`,
-  year2: `${site}/explore/f/1v9GjQnJAO9pxnT7vIA53u4iqxpzhp_oc/year-2`,
-  coa: `${site}/explore/f/1Kc5mrfKnJMuySP2pLy86taQ2DOv5YdGi/coa`,
+  catalog: `${site}/explore/`,
+  year2: `${site}/explore/f/ba992a32-fa9a-49d1-8fa6-c91ded260e38/year-2`,
+  coa: `${site}/explore/f/d238c72b-f5f9-4c83-893d-77231a18b1fd/coa`,
   liveness: `${api}/api/health`,
 });
 

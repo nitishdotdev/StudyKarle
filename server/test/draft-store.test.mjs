@@ -1,4 +1,5 @@
 import test from "node:test";
+import { memoryStorage } from "./fixtures/memory-storage.mjs";
 import assert from "node:assert/strict";
 import {
   saveDraft,
@@ -7,21 +8,6 @@ import {
   isDraftNewer,
   shouldRestoreDraft,
 } from "../../client/src/utils/draftStore.js";
-
-function memoryStorage() {
-  const map = new Map();
-  return {
-    getItem: function (key) {
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem: function (key, value) {
-      map.set(key, String(value));
-    },
-    removeItem: function (key) {
-      map.delete(key);
-    },
-  };
-}
 
 test("saveDraft and readDraft restore non-sensitive fields", () => {
   const storage = memoryStorage();

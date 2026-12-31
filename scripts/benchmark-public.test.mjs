@@ -13,6 +13,13 @@ test('samples only allowlisted public resources without following redirects or s
     return new Response('abc');
   } });
   assert.deepEqual(seen.map((u) => u.hostname), Array(4).fill('www.studykarle.me').concat('studykarle-backend-4ppc.onrender.com'));
+  assert.equal(seen[1].pathname, "/explore/");
+  for (const [index, slug] of [[2, "year-2"], [3, "coa"]]) {
+    const parts = seen[index].pathname.split("/");
+    assert.deepEqual(parts.slice(0, 3), ["", "explore", "f"]);
+    assert.match(parts[3], /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
+    assert.deepEqual(parts.slice(4), [slug]);
+  }
   assert.ok(seen.every((u) => !u.search && !u.hash && !u.pathname.startsWith('/access')));
   assert.deepEqual(result.homepage[0], { status: 200, headersMs: 5, totalMs: 10, bodyBytes: 3 });
 });

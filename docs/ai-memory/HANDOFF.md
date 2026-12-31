@@ -4,6 +4,18 @@
 > before trusting notes. Source code and CI outrank this file.
 > Do not commit, push, or merge solely to keep this file current.
 
+## Phase II qualification
+
+The implementation at `97244cd` passed the Node 22.24.0 and 24.24.0 matrices on identical read-only builds. Each runtime passed 76 tests per browser in pinned Playwright 1.57.0 and 565 server plus 95 release/PostgreSQL checks. Local WebKit used temporary Debian libraries. The signed operator instructions lost in `2288fc0` are restored in [the release guide](../turnstile-deployment.md). No release workflow was edited.
+
+The pinned Worker is labeled for `4b4bfbb`. Two unlabelled Wrangler deployments followed. The current frontend asset sample matches the shared client tree of `4098251` and `c56386e`. This does not prove which SHA built the Worker. Verify deployment provenance, recovery eligibility, current mode and controlled accounts before authorization. Keep the release hold until owner review.
+
+## Catalog search and finder review
+
+Branch `perf/catalog-search-work` started at verified main `c56386e`. Search reuses query tokens and defers secondary-field normalization. The finder reserves space during deferred startup. Repeated visibility-write suppression was tested and dropped because mobile CPU results were mixed. The [public benchmark](../performance/public-benchmark.md) now targets the live UUID folder pages and the catalog's final response URL. The sitemap and canonical URL remain unchanged.
+
+Release hold at inspection. Render reported the base revision live. Cloudflare reported Worker `14f75b32-6b78-41e1-8e0f-78ef183877c3` at 100%, while the pre-enforcement application workflow requires `f6057311-0ce2-4506-a914-b3016bdf24ea`. Recheck both providers and resolve the rollback baseline through authorized review. Do not replace the guard just to pass deployment. Local synthetic database upgrade and restore succeeded, including historical compatibility checks. This does not qualify production recovery or mandatory enforcement.
+
 ## Semester access and UPI checkout
 
 - The offer uses the authenticated price and end date. Guests keep the fixed ₹9 display until checkout without an extra request. Rights and support details expand above Continue and above UPI controls. See [checkout verification and rollback](../upi-checkout/README.md). Run the discovery browser suite against local preview with synthetic API fixtures.

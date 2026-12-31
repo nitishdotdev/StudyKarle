@@ -247,6 +247,21 @@ test("the public dashboard links to Year 2 and client navigation applies the cat
   }
 });
 
+test("subject finder filters reserve space until the script loads", async (t) => {
+  const { page } = await fixture(t, { mobile: true });
+  const script = origin + "/subject-code-finder.js";
+  // Load the script manually after measuring the static results.
+  await page.route(script, route => route.abort(), { times: 1 });
+  await page.goto(origin + "/tools/aktu-subject-code-finder/index.html");
+  const results = page.locator("#finder-results");
+  assert.equal(await page.locator("#finder-filter").isVisible(), false);
+  assert.equal(await results.locator("[data-code]:visible").count(), 104);
+  const before = await results.boundingBox();
+  await page.addScriptTag({ url: script });
+  await page.getByRole("searchbox").waitFor();
+  assert.equal((await results.boundingBox()).y, before.y);
+});
+
 test("catalog opens the standalone Finder, where lab filtering stays on the device", async (t) => {
   const { page, writes } = await fixture(t, { mobile: true });
   const { subjectCodeFinderPath } = await import("../src/content/academic-collections.mjs");

@@ -128,3 +128,14 @@ test("applySearchFilters type=pdf keeps PDFs and drops folders", function () {
   assert.equal(pdfs.length, 1);
   assert.equal(pdfs[0].title, "Notes.pdf");
 });
+
+test("sorting parses the query once and stops reading fields at the first match", function () {
+  let parses = 0;
+  const query = { toString() { parses++; return "Binary_Tree"; } };
+  const hits = [
+    { title: "Binary Tree Notes", get path() { assert.fail("unneeded path"); } },
+    { title: "Lecture 4", path: "DSA/Binary Tree", get description() { assert.fail("unneeded description"); } },
+  ];
+  assert.deepEqual(ranking.sortSearchHits(hits, query), hits);
+  assert.equal(parses, 1);
+});

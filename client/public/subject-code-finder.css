@@ -21,3 +21,9 @@ input, select { width: 100%; max-width: 100%; min-width: 0; font: inherit; borde
 #finder-status { margin-block: .5rem 0; }
 footer { margin-top: 2rem; border-top: 1px solid #d7e0ec; padding-top: 1rem; }
 [hidden] { display: none !important; }
+
+/* Keep the results in place while the deferred filter script loads. */
+@media (scripting: enabled) {
+  #finder-filter[hidden] { display: block !important; visibility: hidden; }
+  #finder-status { min-height: 1lh; }
+}

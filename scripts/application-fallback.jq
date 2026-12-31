@@ -3,4 +3,4 @@
 (.result.deployments[0].versions |
   type == "array" and length == 1 and
   .[0].percentage == 100 and
-  .[0].version_id == "14f75b32-6b78-41e1-8e0f-78ef183877c3")
+  .[0].version_id == "daccf6a2-4e7a-4c01-94f1-4d15157deb71")

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const filter = fileURLToPath(new URL("./application-fallback.jq", import.meta.url));
-const live = { version_id: "14f75b32-6b78-41e1-8e0f-78ef183877c3", percentage: 100 };
+const live = { version_id: "daccf6a2-4e7a-4c01-94f1-4d15157deb71", percentage: 100 };
 const old = { ...live, version_id: "f6057311-0ce2-4506-a914-b3016bdf24ea" };
 const response = (...versions) => ({ success: true, result: { deployments: [{ versions }] } });
 
@@ -13,6 +13,7 @@ test("only the qualified single-version deployment is accepted", () => {
   for (const [payload, expected] of [
     [response(live), 0],
     [response(old), 1],
+    [response({ ...live, version_id: "14f75b32-6b78-41e1-8e0f-78ef183877c3" }), 1], // v10
     [response({ ...live, percentage: 99 }), 1],
     [response(live, { ...old, percentage: 0 }), 1],
     [response(), 1],

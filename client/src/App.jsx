@@ -140,7 +140,7 @@ function ApplicationResourceRoute({ children, fallback = "/explore", allowOffice
   return uuid || office ? children : <Navigate to={fallback} replace />;
 }
 
-export default function App() {
+export default function App({ initialLandingPage: InitialLandingPage, initialYear } = {}) {
   const { isAdmin, isAuthenticated } = useAuth();
   useEffect(() => {
     if (!UUID_CACHE_DEFAULT) return;
@@ -153,8 +153,8 @@ export default function App() {
   return (
     <>
       <Routes>
-      <Route element={<PublicLayout />}>
-        <Route path="/" element={<SuspenseRoute><LandingPage /></SuspenseRoute>} />
+      <Route element={<PublicLayout initialYear={initialYear} />}>
+        <Route path="/" element={InitialLandingPage ? <InitialLandingPage /> : <SuspenseRoute><LandingPage /></SuspenseRoute>} />
         <Route path="/courses" element={<Navigate to="/explore" replace />} />
         <Route path="/courses/:slug" element={<Navigate to="/explore" replace />} />
         <Route path="/features" element={<SuspenseRoute><FeaturesPage /></SuspenseRoute>} />

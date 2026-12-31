@@ -6,6 +6,26 @@ Freeze competing releases, including dashboard operations. Record the UTC time, 
 
 A Worker script ETag alone cannot identify its static assets. Match the deployment record and release message to a reviewed revision and verify the served assets. If the live version differs from the expected rollback version, stop. Resolve provenance and rollback compatibility through owner review before any authorized change to a release guard. Never use an old version from this document as a deployment target.
 
+## Recovery evidence for PR #163 (2026-12-31 UTC)
+
+The Cloudflare build 7caddf38-af96-457c-b206-bfb6444e5ae7 and Render
+dep-dcqas60473hc73afleog both came from c56386e852062145bba6b896d67a16604c5dd095.
+Worker 14f75b32-6b78-41e1-8e0f-78ef183877c3 was retrievable and served 100%.
+The independent main build trigger now validates only. Render auto-deploy is off.
+The owner confirmed the matching application pin. No linked groups or activation
+fields were observed. For recovery use the same full commit and matching pin
+with unchanged OAuth and session settings, then follow the ordering below.
+
+A clean Node 24.24.0 rebuild passed the build and restart gates with matching
+fixture configuration. Worker dry run passed and the entry JS and finder CSS
+matched served hashes. The isolated main → candidate → main PostgreSQL exercise
+passed release, access and protected-resource tests at each step with no schema
+delta. Live unpaid and paid sessions survived reload and showed the expected
+different access to the same PDF. Admin overview, analytics and payment filters
+loaded. Neon reported six hours of rolling history. Recheck retention and the
+actual restore target before any database recovery. No production restore or
+rollback was run. Recheck live state immediately before promotion.
+
 ## Application release before enforcement
 
 Use this path only for a confirmed pre-enforcement service. Never use it to revert an activated service. In server/scripts/auth-release.cjs, applicationOnly requires the exact Render revision pin, service and Google redirect URI. The activation, evidence and signature fields must all be absent, including blank values. Never clear these fields to make the check pass.

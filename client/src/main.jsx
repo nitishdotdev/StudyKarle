@@ -9,14 +9,36 @@ import { initializePaymentSetupLink } from './utils/paymentSetupLink.mjs';
 
 initializePaymentSetupLink(window);
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
-  </React.StrictMode>
-);
+function application(initialLandingPage, initialYear) {
+  return (
+    <React.StrictMode>
+      <BrowserRouter>
+        <ToastProvider>
+          <AuthProvider>
+            <App initialLandingPage={initialLandingPage} initialYear={initialYear} />
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </React.StrictMode>
+  );
+}
+
+const root = document.getElementById("root");
+const initialYear = Number(root.dataset.homepageYear);
+if (window.location.pathname === "/" && Number.isInteger(initialYear) && initialYear > 2000) {
+  // Keep the complete HTML visible while the landing chunk downloads.
+  import("./pages/LandingPage").then(({ default: LandingPage }) => {
+    ReactDOM.hydrateRoot(root, application(LandingPage, initialYear));
+  }).catch((error) => {
+    // The static document remains readable if initialization fails.
+    console.error("StudyKarle homepage initialization failed", error);
+  });
+} else {
+  // The static SPA fallback is not the homepage at other URLs.
+  if (root.hasAttribute("data-homepage-year")) {
+    root.replaceChildren();
+    root.removeAttribute("data-homepage-year");
+  }
+  document.documentElement.removeAttribute("data-homepage-route-mismatch");
+  ReactDOM.createRoot(root).render(application());
+}
